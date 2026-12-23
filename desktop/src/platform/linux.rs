@@ -1,0 +1,179 @@
+//! Linux is used for development and automated tests.
+
+use crate::{Msg, Proxy, Source, block, keys, store::Settings, view::Host};
+use gtk::{gdk, gio, glib, glib::translate::ToGlibPtr, prelude::*};
+use muda::ContextMenu;
+use std::{cell::Cell, ffi::CString, path::Path, process::Command, ptr, rc::Rc};
+use tao::{platform::unix::WindowExtUnix, window::Window};
+use webkit2gtk::{SettingsExt, WebViewExt};
+use webkit2gtk_sys as ffi;
+use wry::{NewWindowOpener, NewWindowResponse, WebView, WebViewBuilder, WebViewBuilderExtUnix, WebViewExtUnix};
+
+thread_local!(static FILTER: Cell<*mut ffi::WebKitUserContentFilter> = const { Cell::new(ptr::null_mut()) });
+
+pub fn configure<'a>(builder: WebViewBuilder<'a>, _host: &Host, _ui: bool) -> WebViewBuilder<'a> {
+    builder
+}
+
+pub fn configure_popup<'a>(builder: WebViewBuilder<'a>, opener: &NewWindowOpener) -> WebViewBuilder<'a> {
+    builder.with_related_view(opener.webview.clone())
+}
+
+pub fn popup_response(view: &WebView) -> NewWindowResponse {
+    NewWindowResponse::Create { webview: view.webview() }
+}
+
+pub fn popup_allowed() -> bool {
+    true
+}
+
+pub fn hook(view: &WebView, source: Source, proxy: &Proxy) {
+    let Source::Tab(id) = source else { return };
+    let webview = view.webview();
+    let send = |msg: Msg, proxy: &Proxy| {
+        let _ = proxy.send_event(msg);
+    };
+    let p = proxy.clone();
+    webview.connect_uri_notify(move |w| send(Msg::Url(id, w.uri().map(String::from).unwrap_or_default()), &p));
+    let p = proxy.clone();
+    webview.connect_is_playing_audio_notify(move |_| send(Msg::Audio(id), &p));
+    let p = proxy.clone();
+    webview.connect_close(move |_| send(Msg::CloseTab(id), &p));
+    let p = proxy.clone();
+    webview.connect_web_process_terminated(move |_, _| send(Msg::Crashed(id), &p));
+    let p = proxy.clone();
+    webview.connect_enter_fullscreen(move |_| {
+        send(Msg::Fullscreen(id, true), &p);
+        true
+    });
+    let p = proxy.clone();
+    webview.connect_leave_fullscreen(move |_| {
+        send(Msg::Fullscreen(id, false), &p);
+        true
+    });
+}
+
+pub fn tune_tab(view: &WebView, _host: &Host) {
+    if let Some(settings) = WebViewExt::settings(&view.webview()) {
+        settings.set_javascript_can_open_windows_automatically(false);
+    }
+}
+
+pub fn prepare_filter(settings: &Settings, proxy: &Proxy) {
+    if !settings.block {
+        FILTER.set(ptr::null_mut());
+        let _ = proxy.send_event(Msg::FilterReady);
+        return;
+    }
+    unsafe extern "C" fn saved(store: *mut glib::gobject_ffi::GObject, result: *mut gio::ffi::GAsyncResult, data: glib::ffi::gpointer) {
+        // SAFETY: `data` is the box made below, and GIO calls this once.
+        unsafe {
+            let proxy = Box::from_raw(data.cast::<Proxy>());
+            let mut error = ptr::null_mut();
+            let filter = ffi::webkit_user_content_filter_store_save_finish(store.cast(), result, &mut error);
+            if filter.is_null() {
+                eprintln!("ad blocking unavailable: {}", glib::translate::from_glib_full::<_, glib::Error>(error));
+            }
+            FILTER.set(filter);
+            let _ = proxy.send_event(Msg::FilterReady);
+        }
+    }
+    let path = CString::new(crate::data_dir().join("filters").to_string_lossy().into_owned()).unwrap_or_default();
+    let rules = glib::Bytes::from_owned(block::webkit_rules(&settings.block_off));
+    unsafe {
+        let store = ffi::webkit_user_content_filter_store_new(path.as_ptr());
+        ffi::webkit_user_content_filter_store_save(
+            store,
+            c"ingun".as_ptr(),
+            rules.to_glib_none().0,
+            ptr::null_mut(),
+            Some(saved),
+            Box::into_raw(Box::new(proxy.clone())).cast(),
+        );
+    }
+}
+
+pub fn apply_filter(view: &WebView) {
+    let Some(manager) = view.webview().user_content_manager() else { return };
+    unsafe {
+        ffi::webkit_user_content_manager_remove_all_filters(manager.to_glib_none().0);
+        if !FILTER.get().is_null() {
+            ffi::webkit_user_content_manager_add_filter(manager.to_glib_none().0, FILTER.get());
+        }
+    }
+}
+
+pub fn set_background(_view: &WebView, _background: bool) {}
+
+pub fn set_theme(_view: &WebView, dark: bool) {
+    if let Some(settings) = gtk::Settings::default() {
+        settings.set_gtk_application_prefer_dark_theme(dark);
+    }
+}
+
+pub fn is_playing(view: &WebView) -> bool {
+    view.webview().is_playing_audio()
+}
+
+pub fn set_muted(view: &WebView, muted: bool) {
+    view.webview().set_is_muted(muted);
+}
+
+/// Puts the views in a scroller so that their size requests do not stop the window from shrinking.
+pub fn prepare_window(host: &Rc<Host>) {
+    let scroller = gtk::ScrolledWindow::new(gtk::Adjustment::NONE, gtk::Adjustment::NONE);
+    scroller.set_policy(gtk::PolicyType::External, gtk::PolicyType::External);
+    scroller.add(&host.fixed);
+    if let Some(container) = host.window.default_vbox() {
+        container.pack_start(&scroller, true, true, 0);
+        container.show_all();
+    }
+    let (proxy, id) = (host.proxy.clone(), host.id);
+    host.window.gtk_window().connect_key_press_event(move |_, event| {
+        let state = event.state();
+        let mods = keys::Mods {
+            ctrl: state.contains(gdk::ModifierType::CONTROL_MASK),
+            shift: state.contains(gdk::ModifierType::SHIFT_MASK),
+            alt: state.contains(gdk::ModifierType::MOD1_MASK),
+        };
+        let command = key_name(u32::from(event.hardware_keycode())).and_then(|k| keys::lookup(mods, &k));
+        let handled = command.is_some();
+        if let Some(command) = command {
+            let _ = proxy.send_event(Msg::Key(Source::Ui(id), command));
+        }
+        handled.into()
+    });
+}
+
+/// Reads the key in the first keyboard layout, so shortcuts also work while typing Thai.
+fn key_name(code: u32) -> Option<String> {
+    let (value, ..) = gdk::Keymap::for_display(&gdk::Display::default()?)?.translate_keyboard_state(code, gdk::ModifierType::empty(), 0)?;
+    let name = gdk::keys::Key::from(value).name()?.to_lowercase();
+    Some(match name.strip_prefix("kp_").unwrap_or(&name) {
+        "page_up" | "prior" => "pageup".into(),
+        "page_down" | "next" => "pagedown".into(),
+        "equal" | "add" => "plus".into(),
+        "subtract" => "minus".into(),
+        other => other.into(),
+    })
+}
+
+pub fn show_menu(window: &Window, menu: &muda::Menu) {
+    menu.show_context_menu_for_gtk_window(window.gtk_window().upcast_ref(), None);
+}
+
+pub fn open_external(target: &str) {
+    let _ = Command::new("xdg-open").arg(target).spawn();
+}
+
+pub fn reveal(path: &Path) {
+    if let Some(folder) = path.parent() {
+        open_external(&folder.to_string_lossy());
+    }
+}
+
+pub fn default_browser_settings() {}
+
+pub fn missing_engine(error: &str) {
+    eprintln!("WebKitGTK is unavailable: {error}");
+}

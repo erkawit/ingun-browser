@@ -1,0 +1,1498 @@
+//! Windows, tabs and the commands that act on them.
+
+use crate::{
+    Msg, Proxy, Source, TabId, WinId, address, menu, platform,
+    store::{Bookmark, Download, File, SavedTab, SavedWindow, Store, now},
+    view::{self, Host},
+};
+use serde_json::{Value, json};
+use std::{
+    cell::{Cell, RefCell},
+    collections::HashMap,
+    path::PathBuf,
+    rc::Rc,
+    time::{Duration, Instant},
+};
+use tao::{
+    dpi::LogicalSize,
+    event_loop::EventLoopWindowTarget,
+    window::{Fullscreen, Icon, Theme, WindowBuilder, WindowId},
+};
+use wry::{WebContext, WebView};
+
+const HOME: &str = "ingun:home";
+const ZOOM_STEPS: &[f64] = &[0.3, 0.5, 0.67, 0.8, 0.9, 1.0, 1.1, 1.2, 1.33, 1.5, 1.7, 2.0, 2.4, 3.0, 4.0, 5.0];
+const TRAIL_LIMIT: usize = 30;
+
+type Target = EventLoopWindowTarget<Msg>;
+
+struct Tab {
+    id: TabId,
+    url: String,
+    title: String,
+    icon: String,
+    /// None while the tab sleeps or shows a built-in page.
+    view: Option<WebView>,
+    loading: bool,
+    pinned: bool,
+    muted: bool,
+    playing: bool,
+    /// "crash" or "error" when the interface shows a message in place of the page.
+    problem: &'static str,
+    used: Instant,
+    /// Addresses visited in the current view, ending with the current one.
+    trail: Vec<String>,
+    /// Addresses from before the current view was made. Engines cannot restore these themselves.
+    earlier: Vec<String>,
+    /// Scroll position to return to after waking.
+    scroll: Option<(f64, f64)>,
+}
+
+impl Tab {
+    fn new(id: TabId, url: &str) -> Self {
+        Self {
+            id,
+            url: url.into(),
+            title: String::new(),
+            icon: String::new(),
+            view: None,
+            loading: false,
+            pinned: false,
+            muted: false,
+            playing: false,
+            problem: "",
+            used: Instant::now(),
+            trail: Vec::new(),
+            earlier: Vec::new(),
+            scroll: None,
+        }
+    }
+
+    fn from_saved(saved: &SavedTab) -> Self {
+        Self {
+            title: saved.title.clone(),
+            icon: saved.icon.clone(),
+            pinned: saved.pinned,
+            ..Self::new(view::new_tab_id(), &saved.url)
+        }
+    }
+
+    fn saved(&self) -> SavedTab {
+        SavedTab { url: self.url.clone(), title: self.title.clone(), icon: self.icon.clone(), pinned: self.pinned }
+    }
+
+    fn drop_view(&mut self) -> Option<WebView> {
+        self.loading = false;
+        self.playing = false;
+        self.trail.pop();
+        self.earlier.append(&mut self.trail);
+        let excess = self.earlier.len().saturating_sub(TRAIL_LIMIT);
+        self.earlier.drain(..excess);
+        #[cfg(target_os = "macos")]
+        platform::forget(self.id);
+        self.view.take()
+    }
+
+    /// Keeps `trail` in step with the engine: a move to the previous address is a step back.
+    fn moved(&mut self, url: &str) {
+        self.url = url.into();
+        let len = self.trail.len();
+        if self.trail.last().is_some_and(|u| u == url) {
+        } else if len >= 2 && self.trail[len - 2] == url {
+            self.trail.pop();
+        } else {
+            self.trail.push(url.into());
+        }
+    }
+
+    fn can_go_back(&self) -> bool {
+        self.view.as_ref().is_some_and(|v| v.can_go_back().unwrap_or(false)) || !self.earlier.is_empty()
+    }
+
+    fn can_go_forward(&self) -> bool {
+        self.view.as_ref().is_some_and(|v| v.can_go_forward().unwrap_or(false))
+    }
+
+    fn run(&self, script: &str) {
+        if let Some(view) = &self.view {
+            let _ = view.evaluate_script(script);
+        }
+    }
+}
+
+struct Win {
+    // Views are declared first so that they are dropped before the window they are in.
+    ui: WebView,
+    tabs: Vec<Tab>,
+    active: TabId,
+    ready: bool,
+    /// Heights the interface asked for: the toolbars, and open suggestions that push the page down.
+    top: f64,
+    shift: f64,
+    /// The page itself is full screen, as with a video.
+    page_fullscreen: bool,
+    closed: Vec<(usize, SavedTab)>,
+    query: String,
+    last_state: String,
+    host: Rc<Host>,
+}
+
+impl Win {
+    fn tab(&self, id: TabId) -> Option<&Tab> {
+        self.tabs.iter().find(|t| t.id == id)
+    }
+
+    fn tab_mut(&mut self, id: TabId) -> Option<&mut Tab> {
+        self.tabs.iter_mut().find(|t| t.id == id)
+    }
+
+    fn index(&self, id: TabId) -> usize {
+        self.tabs.iter().position(|t| t.id == id).unwrap_or(0)
+    }
+
+    fn send(&self, message: &Value) {
+        if self.ready {
+            let _ = self.ui.evaluate_script(&format!("receive({message})"));
+        }
+    }
+
+    fn saved(&self) -> SavedWindow {
+        SavedWindow { tabs: self.tabs.iter().map(Tab::saved).collect(), active: self.index(self.active) }
+    }
+
+    fn layout(&self) {
+        let (w, h) = self.host.size();
+        let _ = self.ui.set_bounds(view::rect(0.0, 0.0, w, h));
+        let (top, shift) = if self.page_fullscreen { (0.0, 0.0) } else { (self.top, self.shift) };
+        // The page moves down without changing size, so it does not have to be laid out again.
+        let height = h - top - if cfg!(target_os = "linux") { shift } else { 0.0 };
+        self.host.area.set(view::rect(0.0, top + shift, w, height));
+        if let Some(view) = self.tab(self.active).and_then(|t| t.view.as_ref()) {
+            let _ = view.set_bounds(self.host.area.get());
+        }
+    }
+}
+
+pub struct App {
+    wins: Vec<Win>,
+    /// Views of closed tabs that still have a download running.
+    parked: Vec<(TabId, WebView)>,
+    /// Running downloads and the tab each one came from.
+    active_downloads: HashMap<u64, TabId>,
+    store: Store,
+    context: Rc<RefCell<WebContext>>,
+    proxy: Proxy,
+    /// The tab to reload once the changed block list is in force.
+    reload_when_filtered: Option<(WinId, TabId)>,
+    focused: WinId,
+    next_win: WinId,
+    system_thai: bool,
+    changed: bool,
+    session_changed: bool,
+    last_tick: Instant,
+    last_sweep: Instant,
+    done: bool,
+    #[cfg(target_os = "macos")]
+    menu_bar: Option<muda::Menu>,
+}
+
+impl App {
+    pub fn new(dir: PathBuf, proxy: Proxy) -> Self {
+        Self {
+            wins: Vec::new(),
+            parked: Vec::new(),
+            active_downloads: HashMap::new(),
+            context: Rc::new(RefCell::new(WebContext::new(Some(dir.join("engine"))))),
+            store: Store::open(dir),
+            proxy,
+            reload_when_filtered: None,
+            focused: 0,
+            next_win: 1,
+            system_thai: false,
+            changed: true,
+            session_changed: false,
+            last_tick: Instant::now(),
+            last_sweep: Instant::now(),
+            done: false,
+            #[cfg(target_os = "macos")]
+            menu_bar: None,
+        }
+    }
+
+    pub fn finished(&self) -> bool {
+        self.done
+    }
+
+    // ---- Windows ----
+
+    pub fn start(&mut self, target: &Target, urls: Vec<String>, private: bool) {
+        platform::prepare_filter(&self.store.settings, &self.proxy);
+        self.rebuild_menu_bar();
+        let session = std::mem::take(&mut self.store.session);
+        if private {
+            self.open_window(target, true, SavedWindow::default());
+        } else if self.store.settings.restore {
+            for window in session.into_iter().filter(|w| !w.tabs.is_empty()) {
+                self.open_window(target, false, window);
+            }
+        }
+        if self.wins.is_empty() {
+            let tabs = if urls.is_empty() { vec![self.home_tab()] } else { Vec::new() };
+            self.open_window(target, false, SavedWindow { tabs, active: 0 });
+        }
+        self.open_urls(&urls);
+        if self.wins.is_empty() {
+            self.done = true;
+        }
+    }
+
+    fn home(&self) -> String {
+        let home = &self.store.settings.homepage;
+        if home.is_empty() { HOME.into() } else { address::resolve(home, &self.store.settings.engine) }
+    }
+
+    fn home_tab(&self) -> SavedTab {
+        SavedTab { url: self.home(), ..SavedTab::default() }
+    }
+
+    fn open_window(&mut self, target: &Target, private: bool, saved: SavedWindow) {
+        let icon = Icon::from_rgba(include_bytes!(concat!(env!("OUT_DIR"), "/icon.rgba")).to_vec(), 64, 64).ok();
+        let window = WindowBuilder::new()
+            .with_title("IngUn Browser")
+            .with_inner_size(LogicalSize::new(1200.0, 800.0))
+            .with_min_inner_size(LogicalSize::new(420.0, 320.0))
+            .with_theme(self.theme())
+            .with_window_icon(icon)
+            .build(target);
+        let window = match window {
+            Ok(window) => window,
+            Err(e) => return eprintln!("could not open a window: {e}"),
+        };
+        let id = self.next_win;
+        self.next_win += 1;
+        let dark = window.theme() == Theme::Dark;
+        let host = Rc::new(Host {
+            window,
+            id,
+            private,
+            proxy: self.proxy.clone(),
+            context: self.context.clone(),
+            save_passwords: Cell::new(self.store.settings.save_passwords),
+            dark: Cell::new(dark),
+            download_dir: RefCell::new(view::download_dir(&self.store.settings)),
+            area: Cell::new(view::rect(0.0, 84.0, 1200.0, 716.0)),
+            #[cfg(target_os = "linux")]
+            fixed: gtk::Fixed::new(),
+        });
+        platform::prepare_window(&host);
+        let ui = match view::build_ui(&host) {
+            Ok(ui) => ui,
+            Err(e) => {
+                platform::missing_engine(&e.to_string());
+                return;
+            }
+        };
+        let mut tabs: Vec<Tab> = saved.tabs.iter().map(Tab::from_saved).collect();
+        if tabs.is_empty() {
+            tabs.push(Tab::new(view::new_tab_id(), HOME));
+        }
+        let active = tabs[saved.active.min(tabs.len() - 1)].id;
+        self.wins.push(Win {
+            ui,
+            tabs,
+            active,
+            ready: false,
+            top: 84.0,
+            shift: 0.0,
+            page_fullscreen: false,
+            closed: Vec::new(),
+            query: String::new(),
+            last_state: String::new(),
+            host,
+        });
+        self.focused = id;
+        self.select(id, active);
+    }
+
+    fn win(&self, id: WinId) -> Option<&Win> {
+        self.wins.iter().find(|w| w.host.id == id)
+    }
+
+    fn win_mut(&mut self, id: WinId) -> Option<&mut Win> {
+        self.wins.iter_mut().find(|w| w.host.id == id)
+    }
+
+    fn by_window(&self, id: WindowId) -> Option<WinId> {
+        self.wins.iter().find(|w| w.host.window.id() == id).map(|w| w.host.id)
+    }
+
+    fn owner(&self, tab: TabId) -> Option<WinId> {
+        self.wins.iter().find(|w| w.tab(tab).is_some()).map(|w| w.host.id)
+    }
+
+    fn tab_mut(&mut self, id: TabId) -> Option<&mut Tab> {
+        self.wins.iter_mut().find_map(|w| w.tab_mut(id))
+    }
+
+    pub fn focused(&mut self, id: WindowId) {
+        if let Some(id) = self.by_window(id) {
+            self.focused = id;
+        }
+    }
+
+    pub fn resized(&mut self, id: WindowId) {
+        if let Some(win) = self.by_window(id).and_then(|id| self.win(id)) {
+            win.layout();
+        }
+    }
+
+    pub fn close_window(&mut self, id: WindowId) {
+        if let Some(id) = self.by_window(id) {
+            self.remove_window(id);
+        }
+    }
+
+    fn remove_window(&mut self, id: WinId) {
+        let normal = self.wins.iter().filter(|w| !w.host.private).count();
+        if self.win(id).is_some_and(|w| !w.host.private) && normal == 1 {
+            // The last window is what the next start restores.
+            self.save_session();
+        }
+        self.wins.retain(|w| w.host.id != id);
+        if self.wins.is_empty() {
+            self.done = true;
+        } else {
+            self.focused = self.wins[self.wins.len() - 1].host.id;
+            if self.wins.iter().any(|w| !w.host.private) {
+                self.session_changed = true;
+            }
+        }
+    }
+
+    fn save_session(&mut self) {
+        self.store.session = self.wins.iter().filter(|w| !w.host.private).map(Win::saved).collect();
+        self.store.touch(File::Session);
+        self.session_changed = false;
+    }
+
+    pub fn shutdown(&mut self) {
+        if self.wins.iter().any(|w| !w.host.private) {
+            self.save_session();
+        }
+        self.store.flush();
+        self.wins.clear();
+    }
+
+    // ---- Appearance ----
+
+    fn thai(&self) -> bool {
+        match self.store.settings.lang.as_str() {
+            "th" => true,
+            "en" => false,
+            _ => self.system_thai,
+        }
+    }
+
+    fn theme(&self) -> Option<Theme> {
+        match self.store.settings.theme.as_str() {
+            "light" => Some(Theme::Light),
+            "dark" => Some(Theme::Dark),
+            _ => None,
+        }
+    }
+
+    pub fn apply_theme(&mut self) {
+        for win in &self.wins {
+            let dark = match self.theme() {
+                Some(theme) => theme == Theme::Dark,
+                None => win.host.window.theme() == Theme::Dark,
+            };
+            win.host.dark.set(dark);
+            platform::set_theme(&win.ui, dark);
+            for view in win.tabs.iter().filter_map(|t| t.view.as_ref()) {
+                platform::set_theme(view, dark);
+            }
+        }
+        self.changed = true;
+    }
+
+    #[cfg(target_os = "macos")]
+    fn rebuild_menu_bar(&mut self) {
+        match menu::menu_bar(self.thai()) {
+            Ok(bar) => {
+                bar.init_for_nsapp();
+                self.menu_bar = Some(bar);
+            }
+            Err(e) => eprintln!("menu bar unavailable: {e}"),
+        }
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    fn rebuild_menu_bar(&mut self) {}
+
+    // ---- Tabs ----
+
+    /// Shows a tab, waking it if it sleeps.
+    fn select(&mut self, win: WinId, id: TabId) {
+        let Some(w) = self.win_mut(win) else { return };
+        if w.tab(id).is_none() {
+            return;
+        }
+        let previous = w.active;
+        w.active = id;
+        w.layout();
+        if previous != id
+            && let Some(old) = w.tab_mut(previous)
+        {
+            old.used = Instant::now();
+            if let Some(view) = &old.view {
+                let _ = view.set_visible(false);
+                platform::set_background(view, true);
+            }
+        }
+        self.wake(win, id);
+        let Some(w) = self.win_mut(win) else { return };
+        if let Some(view) = w.tab(id).and_then(|t| t.view.as_ref()) {
+            platform::set_background(view, false);
+            let _ = view.set_bounds(w.host.area.get());
+            let _ = view.set_visible(true);
+            let _ = view.focus();
+        } else {
+            let _ = w.ui.focus();
+        }
+        self.changed = true;
+        self.session_changed = true;
+    }
+
+    /// Makes the web view of a tab that has a web address but no view.
+    fn wake(&mut self, win: WinId, id: TabId) {
+        let zooms = self.store.settings.zoom.clone();
+        let Some(w) = self.win_mut(win) else { return };
+        let host = w.host.clone();
+        let Some(tab) = w.tab_mut(id) else { return };
+        tab.used = Instant::now();
+        if tab.view.is_some() || address::is_internal(&tab.url) || !tab.problem.is_empty() {
+            return;
+        }
+        match view::build_tab(&host, id, &tab.url) {
+            Ok(view) => {
+                platform::apply_filter(&view);
+                if tab.muted {
+                    platform::set_muted(&view, true);
+                }
+                if let Some(zoom) = address::host(&tab.url).and_then(|h| zooms.get(&h).copied()) {
+                    let _ = view.zoom(zoom);
+                }
+                tab.loading = true;
+                tab.trail = vec![tab.url.clone()];
+                tab.view = Some(view);
+            }
+            Err(e) => {
+                eprintln!("could not open a tab: {e}");
+                tab.problem = "error";
+            }
+        }
+    }
+
+    fn sleep(&mut self, id: TabId, scroll: Option<(f64, f64)>) {
+        if let Some(tab) = self.tab_mut(id)
+            && tab.view.is_some()
+        {
+            tab.scroll = scroll;
+            tab.drop_view();
+            self.changed = true;
+        }
+    }
+
+    fn add_tab(&mut self, win: WinId, url: &str, after: Option<TabId>, show: bool) -> Option<TabId> {
+        let w = self.win_mut(win)?;
+        let tab = Tab::new(view::new_tab_id(), url);
+        let id = tab.id;
+        let at = after.map_or(w.tabs.len(), |t| w.index(t) + 1);
+        let pinned = w.tabs.iter().filter(|t| t.pinned).count();
+        w.tabs.insert(at.max(pinned), tab);
+        self.changed = true;
+        self.session_changed = true;
+        if show {
+            self.select(win, id);
+        }
+        Some(id)
+    }
+
+    fn close_tab(&mut self, win: WinId, id: TabId) {
+        let downloading = self.active_downloads.values().any(|t| *t == id);
+        let Some(w) = self.win_mut(win) else { return };
+        if w.tab(id).is_none() {
+            return;
+        }
+        let index = w.index(id);
+        let mut tab = w.tabs.remove(index);
+        let saved = tab.saved();
+        let view = tab.drop_view();
+        if saved.url != HOME && !w.host.private {
+            w.closed.push((index, saved));
+            if w.closed.len() > 20 {
+                w.closed.remove(0);
+            }
+        }
+        let next = (w.active == id).then(|| w.tabs.get(index.min(w.tabs.len().saturating_sub(1))).map(|t| t.id));
+        if let (true, Some(view)) = (downloading, view) {
+            let _ = view.set_visible(false);
+            self.parked.push((id, view));
+        }
+        self.changed = true;
+        self.session_changed = true;
+        match next {
+            Some(Some(next)) => self.select(win, next),
+            Some(None) => self.remove_window(win),
+            None => {}
+        }
+    }
+
+    /// Sends a tab to an address, replacing what it shows.
+    fn go(&mut self, win: WinId, id: TabId, url: &str) {
+        let zoom = address::host(url).and_then(|h| self.store.settings.zoom.get(&h).copied()).unwrap_or(1.0);
+        let Some(tab) = self.win_mut(win).and_then(|w| w.tab_mut(id)) else { return };
+        tab.problem = "";
+        tab.scroll = None;
+        match &tab.view {
+            Some(view) if !address::is_internal(url) => {
+                tab.loading = true;
+                let _ = view.zoom(zoom);
+                let _ = view.load_url(url);
+                let _ = view.focus();
+            }
+            _ => {
+                if tab.url != url {
+                    let current = tab.url.clone();
+                    tab.drop_view();
+                    tab.earlier.push(current);
+                }
+                tab.url = url.into();
+                tab.title.clear();
+                tab.icon.clear();
+                self.show_again(win, id);
+            }
+        }
+        self.changed = true;
+        self.session_changed = true;
+    }
+
+    fn show_again(&mut self, win: WinId, id: TabId) {
+        if self.win(win).is_some_and(|w| w.active == id) {
+            self.select(win, id);
+        }
+    }
+
+    fn back(&mut self, win: WinId, id: TabId) {
+        let Some(tab) = self.win_mut(win).and_then(|w| w.tab_mut(id)) else { return };
+        tab.problem = "";
+        if let Some(view) = tab.view.as_ref().filter(|v| v.can_go_back().unwrap_or(false)) {
+            let _ = view.go_back();
+        } else if let Some(url) = tab.earlier.pop() {
+            tab.drop_view();
+            tab.url = url;
+            tab.title.clear();
+            tab.icon.clear();
+            self.show_again(win, id);
+        }
+        self.changed = true;
+    }
+
+    fn reload(&mut self, win: WinId, id: TabId, hard: bool) {
+        let Some(tab) = self.win_mut(win).and_then(|w| w.tab_mut(id)) else { return };
+        tab.problem = "";
+        match &tab.view {
+            Some(_) if hard => tab.run("location.reload(true)"),
+            Some(view) => drop(view.reload()),
+            None => self.show_again(win, id),
+        }
+        self.changed = true;
+    }
+
+    fn zoom(&mut self, win: WinId, step: i32) {
+        let Some(tab) = self.win(win).and_then(|w| w.tab(w.active)) else { return };
+        let (Some(view), Some(host)) = (&tab.view, address::host(&tab.url)) else { return };
+        let now = self.store.settings.zoom.get(&host).copied().unwrap_or(1.0);
+        let next = match step {
+            1 => ZOOM_STEPS.iter().copied().find(|z| *z > now + 0.001).unwrap_or(5.0),
+            -1 => ZOOM_STEPS.iter().rev().copied().find(|z| *z < now - 0.001).unwrap_or(0.3),
+            _ => 1.0,
+        };
+        let _ = view.zoom(next);
+        if next == 1.0 {
+            self.store.settings.zoom.remove(&host);
+        } else {
+            self.store.settings.zoom.insert(host, next);
+        }
+        self.store.touch(File::Settings);
+        self.changed = true;
+    }
+
+    fn open_urls(&mut self, urls: &[String]) {
+        let id = match self.wins.iter().find(|w| w.host.id == self.focused && !w.host.private).or(self.wins.iter().find(|w| !w.host.private)) {
+            Some(w) => w.host.id,
+            None => match self.wins.first() {
+                Some(w) => w.host.id,
+                None => return,
+            },
+        };
+        for url in urls {
+            let url = address::resolve(url, &self.store.settings.engine);
+            let blank = self.win(id).and_then(|w| w.tab(w.active)).filter(|t| t.url == HOME && t.earlier.is_empty()).map(|t| t.id);
+            match blank {
+                Some(tab) => self.go(id, tab, &url),
+                None => drop(self.add_tab(id, &url, None, true)),
+            }
+        }
+        if let Some(win) = self.win(id) {
+            win.host.window.set_minimized(false);
+            win.host.window.set_focus();
+        }
+    }
+
+    // ---- Saving memory ----
+
+    pub fn next_tick(&self) -> Instant {
+        self.last_tick + Self::tick_length()
+    }
+
+    /// Only macOS needs a frequent tick, because WebKit does not report in-page address changes there.
+    fn tick_length() -> Duration {
+        Duration::from_secs(if cfg!(target_os = "macos") { 1 } else { 10 })
+    }
+
+    pub fn tick(&mut self) {
+        self.last_tick = Instant::now();
+        #[cfg(target_os = "macos")]
+        self.poll();
+        if self.last_sweep.elapsed() >= Duration::from_secs(10) || Self::tick_length() >= Duration::from_secs(10) {
+            self.last_sweep = Instant::now();
+            self.sweep();
+            if self.session_changed {
+                self.save_session();
+            }
+            self.store.flush();
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    fn poll(&mut self) {
+        let mut messages = Vec::new();
+        for win in &self.wins {
+            let Some(tab) = win.tab(win.active) else { continue };
+            let Some(view) = &tab.view else { continue };
+            if tab.loading && !platform::is_loading(view) && tab.used.elapsed() > Duration::from_secs(2) {
+                messages.push(Msg::LoadFailed(tab.id));
+            } else if let Ok(url) = view.url()
+                && url != tab.url
+                && !url.is_empty()
+                && !tab.loading
+            {
+                messages.push(Msg::Url(tab.id, url));
+            }
+        }
+        for message in messages {
+            let _ = self.proxy.send_event(message);
+        }
+    }
+
+    /// Asks tabs that have been unused for long enough whether they can sleep.
+    fn sweep(&self) {
+        let Some((minutes, limit)) = self.store.settings.sleep_policy() else { return };
+        let mut idle: Vec<&Tab> = self
+            .wins
+            .iter()
+            .flat_map(|w| w.tabs.iter().filter(|t| t.id != w.active))
+            .filter(|t| t.view.is_some() && !t.loading && !t.playing && !self.active_downloads.values().any(|d| *d == t.id))
+            .collect();
+        idle.sort_by_key(|t| t.used);
+        let awake = self.wins.iter().flat_map(|w| &w.tabs).filter(|t| t.view.is_some()).count();
+        let over = awake.saturating_sub(limit);
+        for (i, tab) in idle.into_iter().enumerate() {
+            let unused = tab.used.elapsed();
+            if unused >= Duration::from_secs(minutes * 60) || (i < over && unused >= Duration::from_secs(10)) {
+                self.probe(tab);
+            }
+        }
+    }
+
+    fn probe(&self, tab: &Tab) {
+        let (proxy, id) = (self.proxy.clone(), tab.id);
+        if let Some(view) = &tab.view {
+            let _ = view.evaluate_script_with_callback(view::PROBE_SCRIPT, move |result| {
+                let _ = proxy.send_event(Msg::Probe(id, result));
+            });
+        }
+    }
+
+    // ---- Messages ----
+
+    pub fn handle(&mut self, target: &Target, msg: Msg) {
+        match msg {
+            Msg::Ui(win, text) => {
+                if let Ok(command) = serde_json::from_str(&text) {
+                    self.command(target, win, &command);
+                }
+            }
+            Msg::Key(source, command) => {
+                let win = match source {
+                    Source::Ui(id) => Some(id),
+                    Source::Tab(id) => self.owner(id),
+                };
+                if let Some(win) = win {
+                    self.command(target, win, &command);
+                }
+            }
+            Msg::Menu(text) => {
+                if let Ok(command) = serde_json::from_str(&text) {
+                    self.command(target, self.focused, &command);
+                }
+            }
+            Msg::Title(id, title) => {
+                let private = self.is_private(id);
+                if let Some(tab) = self.tab_mut(id) {
+                    tab.title = title.chars().take(300).collect();
+                    let (url, title) = (tab.url.clone(), tab.title.clone());
+                    if !private {
+                        self.store.retitle(&url, &title);
+                    }
+                    self.session_changed = true;
+                }
+                self.changed = true;
+            }
+            Msg::Url(id, url) => self.url_changed(id, &url),
+            Msg::Load(id, started, url) => self.load_changed(id, started, &url),
+            Msg::Icon(id, icon) => {
+                let icon: String = serde_json::from_str(&icon).unwrap_or_default();
+                if let Some(tab) = self.tab_mut(id) {
+                    tab.icon = if address::is_web(&icon) && icon.len() < 2000 { icon } else { String::new() };
+                    self.changed = true;
+                    self.session_changed = true;
+                }
+            }
+            Msg::Audio(id) => {
+                if let Some(tab) = self.tab_mut(id) {
+                    tab.playing = tab.view.as_ref().is_some_and(platform::is_playing);
+                    self.changed = true;
+                }
+            }
+            Msg::Fullscreen(id, on) => {
+                if let Some(win) = self.owner(id).and_then(|w| self.win_mut(w)) {
+                    win.page_fullscreen = on;
+                    win.host.window.set_fullscreen(on.then_some(Fullscreen::Borderless(None)));
+                    win.layout();
+                }
+            }
+            Msg::Adopt { opener, id, url, background } => self.adopt(opener, id, &url, background),
+            Msg::CloseTab(id) => {
+                if let Some(win) = self.owner(id) {
+                    self.close_tab(win, id);
+                }
+            }
+            Msg::Crashed(id) => self.fail(id, "crash"),
+            #[cfg(target_os = "macos")]
+            Msg::LoadFailed(id) => {
+                if self.active_downloads.values().any(|t| *t == id) {
+                    if let Some(tab) = self.tab_mut(id) {
+                        tab.loading = false;
+                    }
+                    self.changed = true;
+                } else {
+                    self.fail(id, "error");
+                }
+            }
+            Msg::Probe(id, text) => {
+                let state: Value = serde_json::from_str(&text).unwrap_or_default();
+                let active = self.wins.iter().any(|w| w.active == id);
+                let busy = state["dirty"] != json!(false) || state["playing"] != json!(false);
+                if !active && !busy {
+                    self.sleep(id, state["x"].as_f64().zip(state["y"].as_f64()));
+                }
+            }
+            Msg::DownloadStart { tab, id, url, path } => {
+                // WebKitGTK reports downloads to the first view, so prefer the tab that is opening the file.
+                let opening = |t: &&Tab| t.url == url && t.title.is_empty() && t.view.is_some();
+                let tab = self.wins.iter().flat_map(|w| &w.tabs).find(opening).map_or(tab, |t| t.id);
+                let private = self.is_private(tab);
+                self.active_downloads.insert(id, tab);
+                self.store.add_download(Download { id, url, path, state: "active".into(), time: now(), private });
+                let mut empty = false;
+                if let Some(t) = self.tab_mut(tab) {
+                    t.loading = false;
+                    empty = t.title.is_empty() && t.trail.len() < 2 && t.earlier.is_empty();
+                }
+                // A link that only started a download leaves an empty new tab behind.
+                if empty
+                    && let Some(win) = self.owner(tab)
+                    && self.win(win).is_some_and(|w| w.tabs.len() > 1)
+                {
+                    self.close_tab(win, tab);
+                    if let Some(w) = self.win_mut(win) {
+                        w.closed.pop();
+                    }
+                }
+                self.changed = true;
+                self.refresh("downloads");
+            }
+            Msg::DownloadEnd { url, path, ok } => self.download_ended(&url, path, ok),
+            Msg::FilterReady => {
+                for view in self.wins.iter().flat_map(|w| &w.tabs).filter_map(|t| t.view.as_ref()) {
+                    platform::apply_filter(view);
+                }
+                if let Some((win, tab)) = self.reload_when_filtered.take() {
+                    self.reload(win, tab, false);
+                }
+            }
+            Msg::Open(urls) => {
+                if urls.is_empty() {
+                    self.open_window(target, false, SavedWindow { tabs: vec![self.home_tab()], active: 0 });
+                } else {
+                    self.open_urls(&urls);
+                }
+            }
+            #[cfg(feature = "testing")]
+            Msg::Test(line) => self.test(target, &line),
+        }
+    }
+
+    fn is_private(&self, tab: TabId) -> bool {
+        self.wins.iter().find(|w| w.tab(tab).is_some()).is_none_or(|w| w.host.private)
+    }
+
+    fn url_changed(&mut self, id: TabId, url: &str) {
+        let private = self.is_private(id);
+        let Some(tab) = self.tab_mut(id) else { return };
+        if url.is_empty() || tab.view.is_none() || tab.url == url {
+            return;
+        }
+        let title = tab.title.clone();
+        let loading = tab.loading;
+        tab.moved(url);
+        // Pages that change their address without loading, such as video sites, count as visits too.
+        if !private && !loading && view::is_recordable(url) {
+            self.store.visit(url, &title);
+        }
+        self.changed = true;
+        self.session_changed = true;
+    }
+
+    fn load_changed(&mut self, id: TabId, started: bool, url: &str) {
+        let private = self.is_private(id);
+        let zooms = self.store.settings.zoom.clone();
+        let proxy = self.proxy.clone();
+        let Some(tab) = self.tab_mut(id) else { return };
+        if tab.view.is_none() {
+            return;
+        }
+        tab.loading = started;
+        tab.problem = "";
+        if started {
+            tab.used = Instant::now();
+            if !url.is_empty() && address::host(url) != address::host(&tab.url) {
+                tab.icon.clear();
+            }
+        } else {
+            if !url.is_empty() {
+                tab.moved(url);
+            }
+            if let Some((x, y)) = tab.scroll.take() {
+                tab.run(&format!("scrollTo({x},{y})"));
+            }
+            if let Some(view) = &tab.view {
+                let zoom = address::host(&tab.url).and_then(|h| zooms.get(&h).copied()).unwrap_or(1.0);
+                let _ = view.zoom(zoom);
+                let _ = view.evaluate_script_with_callback(view::ICON_SCRIPT, move |icon| {
+                    let _ = proxy.send_event(Msg::Icon(id, icon));
+                });
+            }
+            // An empty address means nothing was shown, for example because the link was a download.
+            let title = tab.title.clone();
+            if !private && view::is_recordable(url) {
+                self.store.visit(url, &title);
+            }
+        }
+        self.changed = true;
+        self.session_changed = true;
+    }
+
+    fn fail(&mut self, id: TabId, problem: &'static str) {
+        let Some(tab) = self.tab_mut(id) else { return };
+        tab.drop_view();
+        tab.problem = problem;
+        self.changed = true;
+    }
+
+    fn adopt(&mut self, opener: TabId, id: TabId, url: &str, background: bool) {
+        let Some(view) = view::take_adopted(id) else { return };
+        let Some(win) = self.owner(opener) else { return };
+        platform::apply_filter(&view);
+        platform::set_background(&view, background);
+        let mut tab = Tab::new(id, if url.is_empty() { "about:blank" } else { url });
+        tab.loading = !url.is_empty() && url != "about:blank";
+        tab.trail = vec![tab.url.clone()];
+        tab.view = Some(view);
+        let Some(w) = self.win_mut(win) else { return };
+        let at = (w.index(opener) + 1).max(w.tabs.iter().filter(|t| t.pinned).count());
+        w.tabs.insert(at, tab);
+        self.changed = true;
+        self.session_changed = true;
+        if !background {
+            self.select(win, id);
+        }
+    }
+
+    fn download_ended(&mut self, url: &str, path: Option<PathBuf>, ok: bool) {
+        let running = |d: &&mut Download| d.state == "active" && (path.as_ref() == Some(&d.path) || d.url == url);
+        if let Some(download) = self.store.downloads.iter_mut().find(running) {
+            download.state = if ok { "done" } else { "failed" }.into();
+            if let Some(path) = path.clone() {
+                download.path = path;
+            }
+            let id = download.id;
+            self.active_downloads.remove(&id);
+            self.store.touch(File::Downloads);
+            let active = &self.active_downloads;
+            self.parked.retain(|(tab, _)| active.values().any(|t| t == tab));
+        }
+        self.changed = true;
+        self.refresh("downloads");
+    }
+
+    // ---- Interface ----
+
+    /// Sends each interface what it draws, once per batch of events.
+    pub fn sync(&mut self) {
+        if !std::mem::take(&mut self.changed) {
+            return;
+        }
+        let downloads = self.active_downloads.len();
+        let settings = json!({
+            "theme": self.store.settings.theme,
+            "thai": self.thai(),
+            "bookmarkBar": self.store.settings.bookmark_bar,
+            "block": self.store.settings.block,
+        });
+        for win in &mut self.wins {
+            let Some(tab) = win.tab(win.active) else { continue };
+            let host = address::host(&tab.url).unwrap_or_default();
+            let state = json!({
+                "type": "state",
+                "private": win.host.private,
+                "active": win.active,
+                "tabs": win.tabs.iter().map(|t| json!({
+                    "id": t.id, "url": t.url, "title": t.title, "icon": t.icon, "loading": t.loading,
+                    "pinned": t.pinned, "muted": t.muted, "playing": t.playing,
+                    "asleep": t.view.is_none() && !address::is_internal(&t.url) && t.problem.is_empty(),
+                })).collect::<Vec<_>>(),
+                "url": tab.url,
+                "problem": tab.problem,
+                "back": tab.can_go_back(),
+                "forward": tab.can_go_forward(),
+                "bookmarked": self.store.is_bookmarked(&tab.url),
+                "zoom": self.store.settings.zoom.get(&host).copied().unwrap_or(1.0),
+                "blockHere": !self.store.settings.block_off.contains(&host),
+                "bookmarks": if self.store.settings.bookmark_bar { &self.store.bookmarks[..self.store.bookmarks.len().min(40)] } else { &[] },
+                "downloads": downloads,
+                "settings": settings,
+            });
+            let title = if tab.title.is_empty() { "IngUn Browser".into() } else { format!("{} - IngUn Browser", tab.title) };
+            let text = state.to_string();
+            if win.ready && text != win.last_state {
+                win.host.window.set_title(&title);
+                win.send(&state);
+                win.last_state = text;
+            }
+        }
+    }
+
+    /// Updates an open built-in page after its data changed.
+    fn refresh(&self, page: &str) {
+        for win in &self.wins {
+            if win.tab(win.active).is_some_and(|t| t.url == format!("ingun:{page}")) {
+                self.send_data(win, page);
+            }
+        }
+    }
+
+    fn send_data(&self, win: &Win, page: &str) {
+        let s = &self.store;
+        let items = match page {
+            "home" => json!(s.top_sites(8).iter().map(|(url, host)| json!({"url": url, "title": host})).collect::<Vec<_>>()),
+            "bookmarks" => json!(s.bookmarks),
+            "downloads" => json!(
+                s.downloads.iter().rev().filter(|d| !d.private || win.host.private).map(|d| {
+                    let name = d.path.file_name().map(|n| n.to_string_lossy()).unwrap_or_default();
+                    json!({"id": d.id, "name": name, "url": d.url, "state": d.state, "time": d.time, "exists": d.path.exists()})
+                }).collect::<Vec<_>>()
+            ),
+            "history" => {
+                let words: Vec<String> = win.query.to_lowercase().split_whitespace().map(str::to_owned).collect();
+                json!(
+                    s.history.iter().rev()
+                        .filter(|v| words.iter().all(|w| v.url.to_lowercase().contains(w) || v.title.to_lowercase().contains(w)))
+                        .take(300)
+                        .collect::<Vec<_>>()
+                )
+            }
+            "settings" => json!({
+                "values": s.settings,
+                "engines": address::ENGINES.iter().map(|e| json!([e.0, e.1])).collect::<Vec<_>>(),
+                "downloadDir": view::download_dir(&s.settings),
+                "version": env!("CARGO_PKG_VERSION"),
+                "engine": wry::webview_version().unwrap_or_default(),
+                "system": std::env::consts::OS,
+            }),
+            _ => return,
+        };
+        win.send(&json!({"type": "data", "page": page, "items": items}));
+    }
+
+    /// Runs a command from the interface, a shortcut or a menu.
+    fn command(&mut self, target: &Target, win: WinId, command: &Value) {
+        let engine = self.store.settings.engine.clone();
+        let Some(w) = self.win_mut(win) else { return };
+        let active = w.active;
+        let id = command["id"].as_u64().map_or(active, |i| i as TabId);
+        let text = |key: &str| command[key].as_str().unwrap_or_default();
+        match text("c") {
+            "ready" => {
+                w.ready = true;
+                self.changed = true;
+                let thai = text("lang").to_lowercase().starts_with("th");
+                if thai != self.system_thai {
+                    self.system_thai = thai;
+                    self.rebuild_menu_bar();
+                }
+                if let Some(w) = self.win_mut(win) {
+                    w.last_state.clear();
+                }
+            }
+            "layout" => {
+                w.top = command["top"].as_f64().unwrap_or(84.0);
+                w.shift = command["shift"].as_f64().unwrap_or(0.0);
+                w.layout();
+            }
+            "new" => {
+                let url = self.home();
+                self.add_tab(win, &url, None, true);
+                if url == HOME {
+                    self.ask_ui(win, "focusUrl");
+                }
+            }
+            "open" => {
+                // Built-in pages reuse their tab, and other links open in a new one.
+                let url = address::resolve(text("url"), &engine);
+                match w.tabs.iter().find(|t| t.url == url && address::is_internal(&url)).map(|t| t.id) {
+                    Some(open) => self.select(win, open),
+                    None if address::is_internal(&url) && w.tab(active).is_some_and(|t| t.url == HOME) => self.go(win, active, &url),
+                    None => {
+                        let show = !command["background"].as_bool().unwrap_or(false);
+                        self.add_tab(win, &url, Some(active), show);
+                    }
+                }
+            }
+            "go" => {
+                let url = address::resolve(text("text"), &engine);
+                self.go(win, id, &url);
+            }
+            "window" => self.open_window(target, false, SavedWindow { tabs: vec![self.home_tab()], active: 0 }),
+            "private" => self.open_window(target, true, SavedWindow::default()),
+            "close" => self.close_tab(win, id),
+            "closeOthers" => {
+                let others: Vec<TabId> = w.tabs.iter().filter(|t| t.id != id && !t.pinned).map(|t| t.id).collect();
+                self.select(win, id);
+                for other in others {
+                    self.close_tab(win, other);
+                }
+            }
+            "closeWindow" => self.remove_window(win),
+            "quit" => {
+                if self.wins.iter().any(|w| !w.host.private) {
+                    self.save_session();
+                }
+                self.wins.clear();
+                self.done = true;
+            }
+            "reopen" => {
+                if let Some((index, saved)) = w.closed.pop() {
+                    let tab = Tab::from_saved(&saved);
+                    let id = tab.id;
+                    w.tabs.insert(index.min(w.tabs.len()), tab);
+                    self.select(win, id);
+                }
+            }
+            "duplicate" => {
+                if let Some(url) = w.tab(id).map(|t| t.url.clone()) {
+                    self.add_tab(win, &url, Some(id), true);
+                }
+            }
+            "select" => self.select(win, id),
+            "next" | "prev" => {
+                let count = w.tabs.len();
+                let step = if text("c") == "next" { 1 } else { count - 1 };
+                let next = w.tabs[(w.index(active) + step) % count].id;
+                self.select(win, next);
+            }
+            "nth" => {
+                // As in Firefox, 9 is the last tab.
+                let n = command["n"].as_u64().unwrap_or(1) as usize;
+                let tab = if n == 9 { w.tabs.last() } else { w.tabs.get(n.saturating_sub(1)) };
+                if let Some(id) = tab.map(|t| t.id) {
+                    self.select(win, id);
+                }
+            }
+            "move" => {
+                let from = w.index(id);
+                let tab = w.tabs.remove(from);
+                let pinned = w.tabs.iter().filter(|t| t.pinned).count();
+                let to = command["to"].as_u64().unwrap_or(0) as usize;
+                let to = if tab.pinned { to.min(pinned) } else { to.clamp(pinned, w.tabs.len()) };
+                w.tabs.insert(to, tab);
+                self.changed = true;
+                self.session_changed = true;
+            }
+            "pin" => {
+                let from = w.index(id);
+                let mut tab = w.tabs.remove(from);
+                tab.pinned = !tab.pinned;
+                let to = w.tabs.iter().filter(|t| t.pinned).count();
+                w.tabs.insert(to, tab);
+                self.changed = true;
+                self.session_changed = true;
+            }
+            "mute" => {
+                if let Some(tab) = w.tab_mut(id) {
+                    tab.muted = !tab.muted;
+                    if let Some(view) = &tab.view {
+                        platform::set_muted(view, tab.muted);
+                    }
+                    self.changed = true;
+                }
+            }
+            "sleep" => {
+                if id != active {
+                    self.sleep(id, None);
+                } else if let Some(other) = w.tabs.iter().filter(|t| t.id != id).max_by_key(|t| t.used).map(|t| t.id) {
+                    self.select(win, other);
+                    self.sleep(id, None);
+                }
+            }
+            "back" => self.back(win, id),
+            "fwd" => {
+                if let Some(view) = w.tab(id).and_then(|t| t.view.as_ref()) {
+                    let _ = view.go_forward();
+                }
+            }
+            "home" => {
+                let url = self.home();
+                self.go(win, id, &url);
+            }
+            "reload" => self.reload(win, id, false),
+            "hardReload" => self.reload(win, id, true),
+            "stop" => {
+                if let Some(tab) = w.tab_mut(id) {
+                    tab.run("stop()");
+                    tab.loading = false;
+                    self.changed = true;
+                }
+            }
+            "zoomIn" => self.zoom(win, 1),
+            "zoomOut" => self.zoom(win, -1),
+            "zoomReset" => self.zoom(win, 0),
+            "print" => {
+                if let Some(view) = w.tab(id).and_then(|t| t.view.as_ref()) {
+                    let _ = view.print();
+                }
+            }
+            "source" => {
+                if let Some(url) = w.tab(id).map(|t| t.url.clone()).filter(|u| cfg!(windows) && address::is_web(u)) {
+                    self.add_tab(win, &format!("view-source:{url}"), Some(id), true);
+                }
+            }
+            "devtools" => {
+                if let Some(view) = w.tab(id).and_then(|t| t.view.as_ref()) {
+                    view.open_devtools();
+                }
+            }
+            "fullscreen" => {
+                let on = w.host.window.fullscreen().is_none();
+                w.page_fullscreen = false;
+                w.host.window.set_fullscreen(on.then_some(Fullscreen::Borderless(None)));
+            }
+            "focusUrl" | "find" | "findNext" | "findPrev" => self.ask_ui(win, text("c")),
+            "search" => {
+                if let Some(tab) = w.tab(active) {
+                    let query = Value::from(text("text"));
+                    let back = command["back"].as_bool().unwrap_or(false);
+                    if command["fresh"].as_bool().unwrap_or(false) {
+                        tab.run("getSelection().removeAllRanges()");
+                    }
+                    tab.run(&format!("window.find({query},false,{back},true,false,true)"));
+                }
+            }
+            "focusPage" => {
+                if let Some(view) = w.tab(active).and_then(|t| t.view.as_ref()) {
+                    let _ = view.focus();
+                }
+            }
+            "suggest" => {
+                let query = text("text");
+                let items: Vec<Value> = self
+                    .store
+                    .suggest(query, 7)
+                    .into_iter()
+                    .map(|(kind, url, title)| json!({"kind": kind, "url": url, "title": title}))
+                    .collect();
+                let resolved = address::resolve(query, &engine);
+                let is_search = resolved == address::search(query.trim(), &engine);
+                if let Some(w) = self.win(win) {
+                    w.send(&json!({"type": "suggest", "text": query, "search": is_search, "items": items}));
+                }
+            }
+            "menu" => {
+                let zoom = w.tab(active).and_then(|t| address::host(&t.url)).and_then(|h| self.store.settings.zoom.get(&h).copied());
+                let menu = menu::main(self.thai(), zoom.unwrap_or(1.0));
+                self.focused = win;
+                if let Some(w) = self.win(win) {
+                    platform::show_menu(&w.host.window, &menu);
+                }
+            }
+            "tabMenu" => {
+                let many = w.tabs.len() > 1;
+                if let Some(facts) =
+                    w.tab(id).map(|t| menu::TabFacts { pinned: t.pinned, muted: t.muted, awake: t.view.is_some() && many, many })
+                {
+                    let menu = menu::tab(self.thai(), id, &facts);
+                    self.focused = win;
+                    if let Some(w) = self.win(win) {
+                        platform::show_menu(&w.host.window, &menu);
+                    }
+                }
+            }
+            "data" => {
+                w.query = text("text").into();
+                if let Some(w) = self.win(win) {
+                    self.send_data(w, text("page"));
+                }
+            }
+            "bookmark" => {
+                if let Some((url, title)) = w.tab(id).map(|t| (t.url.clone(), t.title.clone())).filter(|(u, _)| !address::is_internal(u)) {
+                    if self.store.is_bookmarked(&url) {
+                        self.store.bookmarks.retain(|b| b.url != url);
+                    } else {
+                        let title = if title.is_empty() { url.clone() } else { title };
+                        self.store.bookmarks.push(Bookmark { url, title });
+                    }
+                    self.bookmarks_changed();
+                }
+            }
+            "bookmarkRemove" => {
+                self.store.bookmarks.retain(|b| b.url != text("url"));
+                self.bookmarks_changed();
+            }
+            "bookmarkEdit" => {
+                if let Some(b) = self.store.bookmarks.iter_mut().find(|b| b.url == text("url")) {
+                    b.title = text("title").into();
+                }
+                self.bookmarks_changed();
+            }
+            "bookmarkImport" => {
+                for item in command["items"].as_array().into_iter().flatten() {
+                    let url = item["url"].as_str().unwrap_or_default();
+                    if address::is_web(url) && !self.store.is_bookmarked(url) {
+                        let title = item["title"].as_str().filter(|t| !t.is_empty()).unwrap_or(url);
+                        self.store.bookmarks.push(Bookmark { url: url.into(), title: title.into() });
+                    }
+                }
+                self.bookmarks_changed();
+            }
+            "bookmarkExport" => self.export_bookmarks(),
+            "bookmarkBar" => {
+                self.store.settings.bookmark_bar = !self.store.settings.bookmark_bar;
+                self.settings_changed();
+            }
+            "historyRemove" => {
+                self.store.history.retain(|v| v.url != text("url"));
+                self.store.touch(File::History);
+                self.refresh("history");
+            }
+            "clear" => self.clear(command),
+            "downloadOpen" | "downloadShow" | "downloadRemove" => {
+                let Some(download) = self.store.downloads.iter().find(|d| Some(d.id) == command["id"].as_u64()) else { return };
+                match text("c") {
+                    "downloadOpen" if download.state == "done" => platform::open_external(&download.path.to_string_lossy()),
+                    "downloadShow" => platform::reveal(&download.path),
+                    "downloadRemove" => {
+                        let id = download.id;
+                        self.store.downloads.retain(|d| d.id != id);
+                        self.store.touch(File::Downloads);
+                        self.refresh("downloads");
+                    }
+                    _ => {}
+                }
+            }
+            "set" => self.set(text("key"), &command["value"]),
+            "blockHere" => {
+                if let Some(host) = w.tab(active).and_then(|t| address::host(&t.url)) {
+                    let off = &mut self.store.settings.block_off;
+                    match off.iter().position(|h| *h == host) {
+                        Some(i) => drop(off.remove(i)),
+                        None => off.push(host),
+                    }
+                    self.settings_changed();
+                    self.reload_when_filtered = Some((win, active));
+                    platform::prepare_filter(&self.store.settings, &self.proxy);
+                }
+            }
+            "defaultBrowser" => platform::default_browser_settings(),
+            _ => {}
+        }
+    }
+
+    fn ask_ui(&self, win: WinId, what: &str) {
+        if let Some(w) = self.win(win) {
+            let _ = w.ui.focus();
+            w.send(&json!({"type": what}));
+        }
+    }
+
+    fn bookmarks_changed(&mut self) {
+        self.store.touch(File::Bookmarks);
+        self.changed = true;
+        self.refresh("bookmarks");
+    }
+
+    fn settings_changed(&mut self) {
+        self.store.touch(File::Settings);
+        self.changed = true;
+        self.refresh("settings");
+    }
+
+    fn set(&mut self, key: &str, value: &Value) {
+        let mut all = serde_json::to_value(&self.store.settings).unwrap_or_default();
+        if key == "zoom" || key == "block_off" && !value.is_array() || all.get(key).is_none() {
+            return;
+        }
+        all[key] = value.clone();
+        // A value of the wrong type leaves the settings as they were.
+        let Ok(settings) = serde_json::from_value(all) else { return };
+        self.store.settings = settings;
+        match key {
+            "theme" => {
+                for win in &self.wins {
+                    win.host.window.set_theme(self.theme());
+                }
+                self.apply_theme();
+            }
+            "lang" => self.rebuild_menu_bar(),
+            "block" | "block_off" => platform::prepare_filter(&self.store.settings, &self.proxy),
+            "save_passwords" | "download_dir" => {
+                for win in &self.wins {
+                    win.host.save_passwords.set(self.store.settings.save_passwords);
+                    win.host.download_dir.replace(view::download_dir(&self.store.settings));
+                    for view in win.tabs.iter().filter_map(|t| t.view.as_ref()) {
+                        platform::tune_tab(view, &win.host);
+                    }
+                }
+            }
+            _ => {}
+        }
+        self.settings_changed();
+    }
+
+    fn clear(&mut self, what: &Value) {
+        let on = |key: &str| what[key].as_bool().unwrap_or(false);
+        if on("history") {
+            self.store.history.clear();
+            self.store.touch(File::History);
+            for win in &mut self.wins {
+                win.closed.clear();
+            }
+        }
+        if on("downloads") {
+            self.store.downloads.retain(|d| d.state == "active");
+            self.store.touch(File::Downloads);
+        }
+        if on("site") {
+            // Any normal view clears the whole profile. The interface shares it except on Linux.
+            let views = self.wins.iter().filter(|w| !w.host.private);
+            for view in views.flat_map(|w| std::iter::once(&w.ui).chain(w.tabs.iter().filter_map(|t| t.view.as_ref()))) {
+                let _ = view.clear_all_browsing_data();
+            }
+        }
+        for page in ["history", "downloads", "home"] {
+            self.refresh(page);
+        }
+        self.store.flush();
+        self.changed = true;
+    }
+
+    fn export_bookmarks(&mut self) {
+        let escape = |s: &str| s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;");
+        let mut html = String::from(
+            "<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<META HTTP-EQUIV=\"Content-Type\" CONTENT=\"text/html; charset=UTF-8\">\n<TITLE>Bookmarks</TITLE>\n<H1>Bookmarks</H1>\n<DL><p>\n",
+        );
+        for b in &self.store.bookmarks {
+            html += &format!("<DT><A HREF=\"{}\">{}</A>\n", escape(&b.url), escape(&b.title));
+        }
+        html += "</DL><p>\n";
+        let path = view::download_dir(&self.store.settings).join("ingun-bookmarks.html");
+        match std::fs::write(&path, html) {
+            Ok(()) => platform::reveal(&path),
+            Err(e) => eprintln!("could not export bookmarks: {e}"),
+        }
+    }
+
+    /// `{"c":...}` runs a command, `{"dump":true}` prints the state and `{"eval":...}` asks the page
+    /// (or, with `"ui":true`, the interface). Each answer is one line of JSON on stdout.
+    #[cfg(feature = "testing")]
+    fn test(&mut self, target: &Target, line: &str) {
+        let Ok(command) = serde_json::from_str::<Value>(line) else { return };
+        let Some(win) = self.wins.iter().find(|w| w.host.id == self.focused).or(self.wins.first()) else {
+            println!("{{\"ready\":false}}");
+            return;
+        };
+        if let Some(script) = command["eval"].as_str() {
+            let view = if command["ui"] == json!(true) { Some(&win.ui) } else { win.tab(win.active).and_then(|t| t.view.as_ref()) };
+            let answered = view.map(|v| v.evaluate_script_with_callback(script, |r| println!("{{\"eval\":{}}}", if r.is_empty() { "null" } else { &r })));
+            if !matches!(answered, Some(Ok(()))) {
+                println!("{{\"eval\":null,\"error\":\"no view\"}}");
+            }
+        } else if command["dump"].is_boolean() {
+            let state: Value = serde_json::from_str(&win.last_state).unwrap_or_default();
+            println!("{}", json!({
+                "dump": state, "windows": self.wins.len(), "size": win.host.size(),
+                "awake": self.wins.iter().flat_map(|w| &w.tabs).filter(|t| t.view.is_some()).count(),
+                "history": self.store.history, "downloads": self.store.downloads, "top": win.top,
+                "ready": win.ready,
+            }));
+        } else if command["sweep"].is_boolean() {
+            for tab in self.wins.iter().flat_map(|w| w.tabs.iter().filter(|t| t.id != w.active)) {
+                self.probe(tab);
+            }
+        } else {
+            let win = win.host.id;
+            self.command(target, win, &command);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn trail_follows_back_and_survives_sleep() {
+        let mut tab = Tab::new(1, "a");
+        tab.trail = vec!["a".into()];
+        tab.moved("b");
+        tab.moved("c");
+        tab.moved("b");
+        assert_eq!(tab.trail, ["a", "b"]);
+        tab.drop_view();
+        assert_eq!(tab.earlier, ["a"]);
+        assert_eq!(tab.url, "b");
+        assert!(tab.can_go_back());
+    }
+}

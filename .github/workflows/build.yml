@@ -1,0 +1,99 @@
+name: Build
+
+on:
+  pull_request:
+    paths-ignore: ["website/**", "**.md"]
+  push:
+    branches: [main]
+    tags: ["v*"]
+    paths-ignore: ["website/**", "**.md"]
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: Unit tests
+        run: cargo test --locked
+        working-directory: desktop
+      - name: Build for the end-to-end test
+        run: cargo build --locked --features testing
+        working-directory: desktop
+      - name: End-to-end test
+        run: python tests/e2e.py target/debug/ingun-browser.exe ../shots
+        working-directory: desktop
+        timeout-minutes: 12
+        env:
+          PYTHONIOENCODING: utf-8
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: screenshots-windows
+          path: shots
+      - name: Package
+        shell: pwsh
+        run: |
+          cargo build --locked --release --manifest-path desktop/Cargo.toml
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item desktop/target/release/ingun-browser.exe dist/IngUnBrowser.exe
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup --no-progress -y }
+          $version = (Select-String -Path desktop/Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          & $iscc "/DVersion=$version" desktop/package/windows.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Move-Item dist/IngUnBrowser.exe dist/IngUn-Browser-Portable-x64.exe
+          Get-ChildItem dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: dist
+
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "12.0"
+    steps:
+      - uses: actions/checkout@v7
+      - name: Unit tests
+        run: cargo test --locked
+        working-directory: desktop
+      - name: Build for the end-to-end test
+        run: |
+          cargo build --locked --features testing
+          package/macos.sh target/debug/ingun-browser target/e2e
+        working-directory: desktop
+      - name: End-to-end test
+        run: python3 tests/e2e.py "target/e2e/IngUn Browser.app/Contents/MacOS/ingun-browser" ../shots
+        working-directory: desktop
+        timeout-minutes: 12
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: screenshots-macos
+          path: shots
+      - name: Package
+        run: |
+          rustup target add x86_64-apple-darwin aarch64-apple-darwin
+          for target in x86_64-apple-darwin aarch64-apple-darwin; do
+            cargo build --locked --release --manifest-path desktop/Cargo.toml --target $target
+          done
+          mkdir -p dist stage
+          lipo -create -output ingun-browser desktop/target/{x86_64,aarch64}-apple-darwin/release/ingun-browser
+          desktop/package/macos.sh ingun-browser stage
+          ln -s /Applications stage/Applications
+          hdiutil create -volname "IngUn Browser" -srcfolder stage -format ULMO dist/IngUn-Browser-macOS-universal.dmg
+          ls -l dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos
+          path: dist
