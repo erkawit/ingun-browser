@@ -244,7 +244,7 @@ mod tests {
         assert_eq!(name("report.pdf", ""), "report.pdf");
         assert_eq!(name("", "https://a.example/x/file.zip?token=1"), "file.zip");
         assert_eq!(name("", "https://a.example/"), "download");
-        assert_eq!(name("a:b?.txt", ""), "a_b_.txt");
+        assert_eq!(name("a*b?.txt", ""), "a_b_.txt");
         assert_eq!(name("", "https://a.example/%2e%2e"), "download");
         assert_eq!(name("รูปแมว.png", ""), "รูปแมว.png");
     }
