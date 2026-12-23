@@ -3,7 +3,7 @@ name = "ingun-browser"
 version = "0.1.0"
 edition = "2024"
 description = "IngUn Browser: a lightweight browser on the system web engine"
-license = "MIT"
+publish = false
 repository = "https://github.com/erkawit/ingun-browser"
 
 [features]

@@ -16,7 +16,9 @@ adb shell cmd uimode night yes
 shot page-dark 5
 adb shell am start -W -a android.intent.action.VIEW -d https://www.wikipedia.org/ $app
 sleep 8
-adb shell dumpsys meminfo $app | head -40
+# The page itself is drawn by a separate WebView process, so both count.
+adb shell dumpsys meminfo $app | grep "TOTAL PSS"
+adb shell dumpsys meminfo | grep -m2 -E "$app|sandboxed_process"
 adb shell cmd uimode night no
 adb shell pidof $app
 if adb logcat -d -b crash | grep -A30 "$app"; then

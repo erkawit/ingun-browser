@@ -1,1 +1,60 @@
-# ingun-browser
+# IngUn Browser
+
+เบราว์เซอร์น้ำหนักเบาสำหรับ Windows, macOS และ Android ใช้เอนจินเว็บที่มากับระบบ จึงไม่ต้องพกเอนจินของตัวเอง
+และได้รับเอนจินรุ่นใหม่พร้อมกับการอัปเดตของระบบ
+
+| ระบบ | เอนจิน | ต้องการ |
+|---|---|---|
+| Windows | WebView2 (Chromium) | Windows 10 หรือ 11 แบบ 64 บิต |
+| macOS | WebKit (Safari) | macOS 12 ขึ้นไป ทั้ง Apple silicon และ Intel |
+| Android | Android System WebView (Chromium) | Android 8 ขึ้นไป |
+
+## ทำอะไรได้บ้าง
+
+- แท็บ เปิดแท็บที่ปิดไปแล้วกลับมา คืนแท็บเดิมเมื่อเปิดโปรแกรม และหน้าต่างส่วนตัว
+- พักแท็บที่ไม่ได้ใช้โดยอัตโนมัติเพื่อคืนหน่วยความจำ เลือกได้สามระดับ: ประหยัดสุด สมดุล หรือปิด
+- บล็อกตัวติดตามและโฆษณา ปิดเป็นรายเว็บไซต์ได้
+- บุ๊กมาร์ก ประวัติ ดาวน์โหลด ค้นหาในหน้า ซูม พิมพ์ และเต็มจอ
+- ธีมสว่างและมืด ภาษาไทยและอังกฤษ
+- คีย์ลัดแบบ Firefox บนเดสก์ท็อป
+
+## ข้อจำกัด
+
+- ติดตั้งส่วนเสริมของ Firefox หรือ Chrome ไม่ได้
+- ตัวติดตั้งยังไม่ได้ลงลายเซ็นดิจิทัล Windows และ macOS จึงเตือนเมื่อเปิดครั้งแรก
+- แท็บที่ถูกพักจะโหลดหน้าใหม่เมื่อกลับมาเปิด
+- การจำรหัสผ่านบนเดสก์ท็อปมีเฉพาะบน Windows
+- บน macOS ปิดเสียงแท็บไม่ได้ และแท็บส่วนตัวแต่ละแท็บไม่ใช้คุกกี้ร่วมกัน
+
+## Development
+
+`desktop/` is a Rust app (wry and tao) and `android/` is a Java app. Both read the tracker list in `shared/blocklist.txt`.
+The presentation website lives in `website/`.
+
+```sh
+# Desktop (on Linux: apt install libwebkit2gtk-4.1-dev, for development only)
+cd desktop
+cargo run
+cargo test
+cargo build --features testing && python3 tests/e2e.py target/debug/ingun-browser shots
+
+# Windows only: compare memory use with the other browsers that are installed
+python tests/memory.py target/release/ingun-browser.exe
+
+# Android (needs JDK 17 or later and the Android SDK)
+cd android
+./gradlew testDebugUnitTest assembleRelease
+./gradlew connectedDebugAndroidTest   # with a device or emulator
+```
+
+GitHub Actions builds and tests all three platforms for each pull request. The installers are the `windows`, `macos` and
+`android` artifacts of the run. Pushing a tag such as `v0.1.0` publishes them as a release.
+
+### Signing the Android app
+
+Without a key, each build is signed with a new debug key, and Android refuses to update an app signed with another key.
+Before the first release, create a keystore and add these repository secrets:
+
+- `INGUN_KEYSTORE_DATA`: the keystore file in Base64
+- `INGUN_KEYSTORE_PASSWORD`: its password
+- `INGUN_KEY_ALIAS`: the name of the key in it

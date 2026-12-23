@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: build-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -44,7 +44,7 @@ jobs:
         shell: python
         run: &show |
           import base64, glob, subprocess, sys
-          subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--break-system-packages", "pillow"])
+          subprocess.run(["sudo", "apt-get", "install", "-yq", "python3-pil"], stdout=subprocess.DEVNULL) if sys.platform == "linux" else subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--break-system-packages", "pillow"])
           from PIL import Image
           for path in sorted(glob.glob("shots/*.png")):
               image = Image.open(path).convert("RGB")
@@ -68,6 +68,20 @@ jobs:
         with:
           name: windows
           path: dist
+
+  # The numbers are in the log of this job.
+  memory:
+    needs: windows
+    if: github.event_name != 'push'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          name: windows
+          path: dist
+      - run: python desktop/tests/memory.py dist/IngUn-Browser-Portable-x64.exe
 
   macos:
     runs-on: macos-latest
@@ -172,3 +186,19 @@ jobs:
         with:
           name: android
           path: dist
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, macos, android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: "{windows,macos,android}"
+          merge-multiple: true
+          path: dist
+      - run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "IngUn Browser $GITHUB_REF_NAME" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
