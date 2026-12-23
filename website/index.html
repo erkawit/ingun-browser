@@ -65,7 +65,7 @@
 <a class="skip" href="#main" data-i="skip">ข้ามไปเนื้อหา</a>
 <header><div class="in">
   <a class="logo" href="#main"><img src="img/logo-192.webp" alt="" width="44" height="44"><span>IngUn <b>Browser</b></span></a>
-  <nav><a href="#light" data-i="n1">ทำไมถึงเบา</a><a href="#engine" data-i="n2">Web engine</a><a href="#features" data-i="n3">ความสามารถ</a><a href="#look" data-i="n4">โทนสี</a><a href="#download" data-i="n5">ดาวน์โหลด</a></nav>
+  <nav><a href="#light" data-i="n1">ทำไมถึงเบา</a><a href="#ram" data-i="n6">ผลวัด RAM</a><a href="#engine" data-i="n2">Web engine</a><a href="#features" data-i="n3">ความสามารถ</a><a href="#look" data-i="n4">โทนสี</a><a href="#download" data-i="n5">ดาวน์โหลด</a></nav>
   <button class="tog" id="lang" type="button" lang="en">English</button>
   <div class="seg" role="group" id="theme"><button type="button" data-t="light"><svg class="i" aria-hidden="true"><use href="#i-sun"/></svg></button><button type="button" data-t="dark"><svg class="i" aria-hidden="true"><use href="#i-moon"/></svg></button></div>
 </div></header>
@@ -86,12 +86,19 @@
 </div></section>
 
 <section class="band" id="light"><div class="in two">
-  <div><h2 data-i="a1">แท็บที่ไม่ได้ดู ควรได้พัก</h2><p data-i="a2">RAM ส่วนใหญ่ของเบราว์เซอร์หมดไปกับเว็บที่เปิดค้างไว้ IngUn Browser จึงวางให้พักแท็บที่ไม่ได้ใช้ แล้วโหลดกลับมาเมื่อคุณกดเข้าไปอีกครั้ง</p><p data-i="a3">ลองเลื่อนเวลาดูว่าแท็บไหนจะได้พัก แท็บที่ปักหมุดหรือกำลังเล่นเสียงจะทำงานต่อ</p></div>
+  <div><h2 data-i="a1">แท็บที่ไม่ได้ดู ควรได้พัก</h2><p data-i="a2">RAM ส่วนใหญ่ของเบราว์เซอร์หมดไปกับเว็บที่เปิดค้างไว้ IngUn Browser จึงพักแท็บที่ไม่ได้ใช้ แล้วโหลดหน้านั้นใหม่เมื่อคุณกดกลับเข้าไป</p><p data-i="a3">เลือกได้สามระดับ แท็บที่กำลังเล่นเสียงหรือมีข้อความที่พิมพ์ค้างไว้จะทำงานต่อ ตัวอย่างนี้เป็นเวลาบน Windows และ Mac</p></div>
   <div class="tool">
-    <label for="mins"><span data-i="a4">พักแท็บที่ไม่ได้ใช้นานกว่า</span> <output id="mout" for="mins"></output></label>
-    <input type="range" id="mins" min="5" max="120" step="5" value="30">
+    <h3 data-i="a4">พักแท็บที่ไม่ได้ใช้</h3>
+    <div class="seg txt lv" role="group" id="lv"><button type="button" data-l="off" data-i="v1">ไม่พัก</button><button type="button" data-l="balanced" data-i="v2">สมดุล (5 นาที)</button><button type="button" data-l="max" data-i="v3">ประหยัดสุด (1 นาที)</button></div>
     <ul class="naps" id="naps"></ul><p class="sum" id="nsum" aria-live="polite"></p>
   </div>
+</div></section>
+
+<section class="band tint" id="ram"><div class="in">
+  <div class="split"><h2 data-i="r1">หน้าเริ่มต้นใช้ RAM 62 MB</h2><p data-i="r2">เราวัดเทียบกับ Chrome, Edge และ Firefox บน Windows ชุดเดียวกัน ถ้าเปิดทุกแท็บไว้โดยไม่พัก IngUn Browser ใช้น้อยกว่า Chrome และ Edge เล็กน้อย ส่วนที่ลดลงมากมาจากการพักแท็บ</p></div>
+  <div class="bars" id="bars"></div>
+  <p class="cap" data-i="r3">วัดเมื่อ 23 ธันวาคม 2026 บน Windows ของ GitHub Actions ด้วยโปรไฟล์ใหม่และค่ากลางจาก 3 ครั้ง หน้าเริ่มต้นวัดหลังเปิด 20 วินาที ห้าเว็บวัดหลังเปิด 45 วินาที ยกเว้นแถวที่พักแท็บซึ่งวัดหลัง 2 นาที เว็บที่เปิดคือ Wikipedia, GitHub, BBC News, MDN และ Hacker News ผลบนเครื่องของคุณอาจต่างไป</p>
+  <p class="cap"><a id="method" data-i="r4">ดูสคริปต์ที่ใช้วัด</a></p>
 </div></section>
 
 <section class="band deep" id="engine"><div class="in">
@@ -105,14 +112,14 @@
 </div></section>
 
 <section class="band" id="features"><div class="in">
-  <div class="split"><h2 data-i="f1">เครื่องมือครบ คุ้น⁠มือแบบ Firefox</h2><p data-i="f2">นี่คือสิ่งที่วางไว้สำหรับรุ่นแรก รายการอาจเปลี่ยนระหว่างพัฒนา</p></div>
+  <div class="split"><h2 data-i="f1">เครื่องมือครบ คุ้น⁠มือแบบ Firefox</h2><p data-i="f2">สิ่งที่มีในรุ่นแรก บน Windows, Mac และ Android</p></div>
   <div class="feat">
-    <div><h3 data-i="g1">แท็บ</h3><ul><li data-i="g1a">เปิดหลายแท็บและสลับได้เร็ว</li><li data-i="g1b">เปิดแท็บที่เพิ่งปิดกลับมา</li><li data-i="g1c">พักแท็บที่ไม่ได้ใช้</li></ul></div>
+    <div><h3 data-i="g1">แท็บ</h3><ul><li data-i="g1a">เปิดแท็บเดิมเมื่อเริ่มโปรแกรม</li><li data-i="g1b">เปิดแท็บที่เพิ่งปิดกลับมา</li><li data-i="g1c">พักแท็บที่ไม่ได้ใช้</li></ul></div>
     <div><h3 data-i="g2">ค้นหาและเก็บไว้</h3><ul><li data-i="g2a">พิมพ์ที่อยู่หรือคำค้นในช่องเดียว</li><li data-i="g2b">บุ๊กมาร์กและประวัติ</li><li data-i="g2c">จัดการไฟล์ดาวน์โหลด</li></ul></div>
-    <div><h3 data-i="g3">ความเป็นส่วนตัว</h3><ul><li data-i="g3a">หน้าต่างส่วนตัว ปิดแล้วไม่เก็บประวัติ</li><li data-i="g3b">บล็อกตัวติดตามจากเว็บอื่น</li><li data-i="g3c">ล้างข้อมูลการท่องเว็บ</li></ul></div>
+    <div><h3 data-i="g3">ความเป็นส่วนตัว</h3><ul><li data-i="g3a">หน้าต่างส่วนตัว ปิดแล้วไม่เก็บประวัติ</li><li data-i="g3b">บล็อกโฆษณาและตัวติดตาม ปิดเฉพาะบางเว็บได้</li><li data-i="g3c">ล้างข้อมูลการท่องเว็บ</li></ul></div>
     <div><h3 data-i="g4">การอ่าน</h3><ul><li data-i="g4a">ค้นหาคำในหน้า</li><li data-i="g4b">ขยายและย่อหน้าเว็บ</li><li data-i="g4c">โทนสว่างและมืด</li></ul></div>
   </div>
-  <div class="keys"><div class="kh"><h3 data-i="k0">ปุ่มลัดชุดเดิมที่คุณใช้อยู่</h3><div class="seg txt" role="group" id="os"><button type="button" data-o="win">Windows</button><button type="button" data-o="mac">Mac</button></div></div><dl id="keys"></dl></div>
+  <div class="keys"><div class="kh"><h3 data-i="k0">ปุ่มลัดแบบ Firefox บนคอมพิวเตอร์</h3><div class="seg txt" role="group" id="os"><button type="button" data-o="win">Windows</button><button type="button" data-o="mac">Mac</button></div></div><dl id="keys"></dl></div>
 </div></section>
 
 <section class="band tint" id="look"><div class="in">
@@ -121,7 +128,7 @@
 </div></section>
 
 <section class="band" id="download"><div class="in">
-  <div class="split"><h2 id="dh" data-i="d1">กำลังพัฒนารุ่นแรก</h2><p id="dp" data-i="d2">ยังไม่มีไฟล์ให้ดาวน์โหลด และยังไม่มีผลวัด RAM หรือความเร็ว เราจะลงตัวเลขเมื่อได้ทดสอบกับแอพจริงแล้ว</p></div>
+  <div class="split"><h2 id="dh" data-i="d1">กำลังพัฒนารุ่นแรก</h2><p id="dp" data-i="d2">แอพผ่านการทดสอบอัตโนมัติบน Windows, Mac และ Android แล้ว แต่ยังไม่เปิดให้ดาวน์โหลด</p></div>
   <div class="get" id="get"></div>
   <p class="follow"><a class="btn" data-repo data-i="d3">ติดตามความคืบหน้าบน GitHub</a></p>
 </div></section>

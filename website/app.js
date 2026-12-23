@@ -1,19 +1,23 @@
 {
-const $ = id => document.getElementById(id), all = q => document.querySelectorAll(q), root = document.documentElement, R = window.RELEASE;
+const $ = id => document.getElementById(id), all = q => document.querySelectorAll(q), root = document.documentElement, R = window.RELEASE, RAM = window.RAM;
+if (!R.published) for (const p of [R.windows, R.mac, R.android]) p.url = p.portable = p.size = "";
 const EN = {
   skip:"Skip to content", n1:"Why it is light", n2:"Web engine", n3:"Features", n4:"Themes", n5:"Download",
   h1:"The whole web, without weighing down your device", sub:"IngUn Browser is a web browser for Windows, Mac and Android, designed to keep the app small and RAM use low.",
   cta:"See development status", src:"Source code on GitHub", cap:"Mock-up of the app with sample sites. Try switching, closing or opening tabs",
   soi1:"Chicken khao soi in rich coconut broth", soi2:"20 min prep, 40 min simmer, serves 4",
-  a1:"Tabs you are not looking at should rest", a2:"Most of a browser’s RAM goes to pages left open. IngUn Browser is planned to put unused tabs to sleep, then load them again when you come back.", a3:"Move the slider to see which tabs would rest. Pinned tabs and tabs playing sound keep running.", a4:"Rest tabs unused for more than",
+  a1:"Tabs you are not looking at should rest", a2:"Most of a browser’s RAM goes to pages left open. IngUn Browser puts unused tabs to sleep, then reloads the page when you come back.", a3:"Choose from three levels. Tabs that play sound or hold text you typed keep running. The times shown are for Windows and Mac.", a4:"Rest unused tabs",
+  v1:"Never", v2:"Balanced (5 min)", v3:"Save most (1 min)", n6:"RAM results",
+  r1:"The start page uses 62 MB of RAM", r2:"We compared it with Chrome, Edge and Firefox on the same Windows setup. With every tab kept awake, IngUn Browser uses slightly less than Chrome and Edge. The large drop comes from resting tabs.",
+  r3:"Measured on 23 December 2026 on GitHub Actions Windows machines, with new profiles, median of 3 runs. The start page was measured 20 seconds after opening and the five sites after 45 seconds, except the row with resting tabs, measured after 2 minutes. The sites were Wikipedia, GitHub, BBC News, MDN and Hacker News. Results on your device may differ.", r4:"See the measuring script",
   e1:"It uses the web engine your device already has", e2:"Most browsers carry a large engine of their own. IngUn Browser uses the one the system provides, so the app is smaller and the engine gets its security updates along with the system.",
   e3:"Built on Chromium like Microsoft Edge, and updates itself automatically", e4:"The same engine as Safari, updated with macOS", e5:"Built on Chromium and updated through Google Play",
   e6:"The trade-off: Firefox add-ons will not work, and pages may look slightly different between Mac and Windows.",
-  f1:"The tools you need, familiar from Firefox", f2:"This is the plan for the first version. The list may change during development.",
-  g1:"Tabs", g1a:"Open many tabs and switch quickly", g1b:"Reopen a tab you just closed", g1c:"Rest unused tabs", g2:"Search and save", g2a:"One box for addresses and searches", g2b:"Bookmarks and history", g2c:"Download manager",
-  g3:"Privacy", g3a:"Private window that keeps no history once closed", g3b:"Block trackers from other sites", g3c:"Clear browsing data", g4:"Reading", g4a:"Find words in a page", g4b:"Zoom pages in and out", g4c:"Light and dark themes",
-  k0:"The shortcuts you already use", l1:"Light by day, dark by night", l2:"Choose a theme, or follow your device’s setting. Press a picture to try it on this page.",
-  d1:"The first version is in development", d2:"There are no files to download yet, and no RAM or speed results. We will publish numbers once the real app has been tested.", d3:"Follow progress on GitHub",
+  f1:"The tools you need, familiar from Firefox", f2:"What the first version has on Windows, Mac and Android",
+  g1:"Tabs", g1a:"Reopen your tabs when the app starts", g1b:"Reopen a tab you just closed", g1c:"Rest unused tabs", g2:"Search and save", g2a:"One box for addresses and searches", g2b:"Bookmarks and history", g2c:"Download manager",
+  g3:"Privacy", g3a:"Private window that keeps no history once closed", g3b:"Block ads and trackers, with an off switch per site", g3c:"Clear browsing data", g4:"Reading", g4a:"Find words in a page", g4b:"Zoom pages in and out", g4c:"Light and dark themes",
+  k0:"Firefox-style shortcuts on your computer", l1:"Light by day, dark by night", l2:"Choose a theme, or follow your device’s setting. Press a picture to try it on this page.",
+  d1:"The first version is in development", d2:"The app passes its automated tests on Windows, Mac and Android, but it is not open for download yet.", d3:"Follow progress on GitHub",
   dn:"One coffee buys this project a little more time...", db:"Donate with Buy Me a Coffee", top:"Back to top"
 };
 const TH = {}; for (const e of all("[data-i]")) TH[e.dataset.i] ??= e.textContent;
@@ -47,15 +51,23 @@ $("win").addEventListener("click", e => {
   drawWin(f);
 });
 
-// Resting tabs: [Thai, English, colour, minutes unused, reason it stays awake]
-const NAPS = [["เที่ยวน่านหน้าหนาว", "Nan in winter", "#ff7a3c", 0, "now"], ["อีเมล", "Email", "#5b16e0", 95, "pin"], ["เพลงฟังตอนทำงาน", "Music for work", "#d3124f", 50, "sound"], ["สูตรข้าวซอยไก่", "Khao soi recipe", "#2f8f83", 12], ["เทียบราคาตั๋วรถ", "Bus ticket prices", "#1f7ae0", 40], ["ข่าวเช้านี้", "This morning’s news", "#e0a100", 110]];
+// Resting tabs, with the desktop app's rule. [Thai, English, colour, minutes unused, reason it stays awake]
+const NAPS = [["เที่ยวน่านหน้าหนาว", "Nan in winter", "#ff7a3c", 0, "now"], ["อีเมลที่เขียนค้างไว้", "Unfinished email", "#5b16e0", 12, "typed"], ["เพลงฟังตอนทำงาน", "Music for work", "#d3124f", 8, "sound"], ["สูตรข้าวซอยไก่", "Khao soi recipe", "#2f8f83", 3], ["เทียบราคาตั๋วรถ", "Bus ticket prices", "#1f7ae0", 7], ["ข่าวเช้านี้", "This morning’s news", "#e0a100", 30]];
+let level = "balanced";
 function drawNaps() {
-  const m = +$("mins").value, why = { now:T("กำลังดูอยู่", "Viewing now"), pin:T("ปักหมุดไว้", "Pinned"), sound:T("กำลังเล่นเสียง", "Playing sound") }; let n = 0;
-  $("mout").textContent = T(`${m} นาที`, `${m} minutes`);
-  $("naps").innerHTML = NAPS.map(([th, en, c, t, w]) => { const z = !w && t > m; n += z; return `<li${z ? ' class="z"' : ""}><i class="dot" style="background:${c}"></i><span>${T(th, en)}<small>${[why[w], t ? T(`ไม่ได้ใช้ ${t} นาที`, `Unused for ${t} minutes`) : ""].filter(Boolean).join(", ")}</small></span><em>${z ? T("พักอยู่", "Resting") : T("ทำงาน", "Running")}</em></li>`; }).join("");
+  const after = { off:Infinity, balanced:5, max:1 }[level], why = { now:T("กำลังดูอยู่", "Viewing now"), typed:T("มีข้อความที่พิมพ์ค้างไว้", "Holds text you typed"), sound:T("กำลังเล่นเสียง", "Playing sound") }; let n = 0;
+  for (const b of $("lv").children) b.setAttribute("aria-pressed", b.dataset.l === level);
+  $("naps").innerHTML = NAPS.map(([th, en, c, t, w]) => { const z = !w && t >= after; n += z; return `<li${z ? ' class="z"' : ""}><i class="dot" style="background:${c}"></i><span>${T(th, en)}<small>${[why[w], t ? T(`ไม่ได้ใช้ ${t} นาที`, `unused for ${t} minutes`) : ""].filter(Boolean).join(", ")}</small></span><em>${z ? T("พักอยู่", "Resting") : T("ทำงาน", "Running")}</em></li>`; }).join("");
   $("nsum").textContent = T(`พัก ${n} จาก ${NAPS.length} แท็บ`, `${n} of ${NAPS.length} tabs resting`);
 }
-$("mins").addEventListener("input", drawNaps);
+$("lv").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { level = b.dataset.l; drawNaps(); } });
+
+// Memory bars. Both groups share one scale, so lengths compare across them.
+function drawBars() {
+  const max = Math.max(...[...RAM.start, ...RAM.five].map(r => r[1]));
+  const sub = { rest:T("โหมดประหยัดสุด พักแท็บแล้ว", "save-most mode, tabs resting"), awake:T("ไม่พักแท็บ", "every tab awake") };
+  $("bars").innerHTML = [[T("หน้าเริ่มต้น", "Start page"), RAM.start], [T("เปิด 5 เว็บ", "Five sites open"), RAM.five]].map(([h, rows]) => `<div><h3>${h}</h3><ul>${rows.map(([n, v, s]) => `<li${n === "IngUn" ? ' class="us"' : ""}><span>${n}${s ? `<small>${sub[s]}</small>` : ""}</span><div><i style="width:${v / max * 100}%"></i><b>${v.toLocaleString("en")} MB</b></div></li>`).join("")}</ul></div>`).join("");
+}
 
 // Shortcuts: the same keys Firefox uses
 let os = /Mac/.test(navigator.platform) ? "mac" : "win";
@@ -78,7 +90,7 @@ function drawModes() {
 // Downloads, from release.js
 function drawGet() {
   const P = [["Windows", R.windows, "WebView2"], ["Mac", R.mac, "WebKit"], ["Android", R.android, "Android WebView"]], ready = P.some(p => p[1].url);
-  $("get").innerHTML = P.map(([n, p, eng]) => `<div><h3>${n}</h3><p>${[p.requires || T(`ใช้ ${eng}`, `Uses ${eng}`), p.size].filter(Boolean).join(", ")}</p>${p.url ? `<a class="btn" href="${p.url}">${T("ดาวน์โหลด", "Download")} ${R.version}</a>` : `<span class="st">${T("กำลังพัฒนา", "In development")}</span>`}</div>`).join("");
+  $("get").innerHTML = P.map(([n, p, eng]) => `<div><h3>${n}</h3><p>${[p.requires || T(`ใช้ ${eng}`, `Uses ${eng}`), p.size].filter(Boolean).join(", ")}</p>${p.url ? `<a class="btn" href="${p.url}">${T("ดาวน์โหลด", "Download")} ${R.version}</a>${p.portable ? `<p><a href="${p.portable}">${T("รุ่นพกพา ไม่ต้องติดตั้ง", "Portable version, no installation")}</a></p>` : ""}` : `<span class="st">${T("กำลังพัฒนา", "In development")}</span>`}</div>`).join("");
   if (ready) { $("cta").textContent = T("ดาวน์โหลด", "Download"); $("dh").textContent = T("ดาวน์โหลด IngUn Browser", "Download IngUn Browser"); $("dp").textContent = ""; }
 }
 
@@ -89,9 +101,10 @@ function draw() {
   $("theme").setAttribute("aria-label", T("โทนสี", "Theme")); $("os").setAttribute("aria-label", T("ระบบ", "System"));
   $("theme").children[0].setAttribute("aria-label", T("โทนสว่าง", "Light")); $("theme").children[1].setAttribute("aria-label", T("โทนมืด", "Dark"));
   document.title = T("IngUn Browser | เว็บเบราว์เซอร์สำหรับ Windows, Mac และ Android", "IngUn Browser | Web browser for Windows, Mac and Android");
-  drawWin(); drawNaps(); drawKeys(); drawModes(); drawGet(); drawTheme();
+  drawWin(); drawNaps(); drawBars(); drawKeys(); drawModes(); drawGet(); drawTheme();
 }
 for (const a of all("[data-repo]")) a.href = R.repo;
+$("method").href = R.repo + "/blob/cde0047015f888e8403aeb3d7073257a2b894827/desktop/tests/memory.py";
 $("lang").addEventListener("click", () => { lang = lang === "en" ? "th" : "en"; save("lang", lang); draw(); });
 draw();
 }
