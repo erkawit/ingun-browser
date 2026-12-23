@@ -820,7 +820,7 @@ impl App {
                 let mut empty = false;
                 if let Some(t) = self.tab_mut(tab) {
                     t.loading = false;
-                    empty = t.title.is_empty() && t.trail.len() < 2 && t.earlier.is_empty();
+                    empty = t.title.is_empty() && !t.can_go_back();
                 }
                 // A link that only started a download leaves an empty new tab behind.
                 if empty
@@ -864,6 +864,10 @@ impl App {
         let private = self.is_private(id);
         let Some(tab) = self.tab_mut(id) else { return };
         if url.is_empty() || tab.view.is_none() || tab.url == url {
+            return;
+        }
+        // The empty document a new view starts with is not a page the user visited.
+        if url == "about:blank" && tab.loading {
             return;
         }
         let title = tab.title.clone();

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="icon_background">#F6F3FB</color>
+    <color name="bar">#FBFAFF</color>
+    <color name="page">#F6F3FB</color>
+    <color name="card">#FFFFFF</color>
+    <color name="field">#EFEAF7</color>
+    <color name="ink">#21123D</color>
+    <color name="dim">#6A5D84</color>
+    <color name="line">#DCD3EA</color>
+    <color name="accent">#7A1FD1</color>
+    <color name="warn">#D6402B</color>
+    <color name="private_bar">#35136F</color>
+    <color name="private_field">#1F0648</color>
+    <color name="private_ink">#F6F1FF</color>
+    <color name="private_dim">#C3B0E8</color>
+</resources>

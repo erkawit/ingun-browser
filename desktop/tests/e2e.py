@@ -265,7 +265,7 @@ def main():
         b.eval("$('url').focus(),$('url').value='แรก',$('url').dispatchEvent(new Event('input')),1", ui=True)
         b.wait_eval("suggestions", "hints.length>1&&hints[1].title", "หน้าแรกทดสอบ", ui=True)
         screenshot(shots, "suggestions")
-        b.eval("$('url').blur(),1", ui=True)
+        b.eval("$('url').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'})),$('url').blur(),1", ui=True)
         b.wait_eval("suggestions closed", "$('suggest').hidden", True, ui=True)
 
     def find():

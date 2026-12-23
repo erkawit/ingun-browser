@@ -39,6 +39,18 @@ jobs:
         with:
           name: screenshots-windows
           path: shots
+      - name: Show screenshots in the log
+        if: always()
+        shell: python
+        run: &show |
+          import base64, glob, subprocess, sys
+          subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--break-system-packages", "pillow"])
+          from PIL import Image
+          for path in sorted(glob.glob("shots/*.png")):
+              image = Image.open(path).convert("RGB")
+              image.thumbnail((900, 900))
+              image.save("small.jpg", quality=45)
+              print("SHOT", path.replace("\\", "/"), base64.b64encode(open("small.jpg", "rb").read()).decode())
       - name: Package
         shell: pwsh
         run: |
@@ -81,6 +93,10 @@ jobs:
         with:
           name: screenshots-macos
           path: shots
+      - name: Show screenshots in the log
+        if: always()
+        shell: python3 {0}
+        run: *show
       - name: Package
         run: |
           rustup target add x86_64-apple-darwin aarch64-apple-darwin
@@ -96,4 +112,63 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: macos
+          path: dist
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Unit tests and release APK
+        working-directory: android
+        env:
+          INGUN_KEYSTORE_DATA: ${{ secrets.INGUN_KEYSTORE_DATA }}
+          INGUN_KEYSTORE_PASSWORD: ${{ secrets.INGUN_KEYSTORE_PASSWORD }}
+          INGUN_KEY_ALIAS: ${{ secrets.INGUN_KEY_ALIAS }}
+        run: |
+          if [ -n "$INGUN_KEYSTORE_DATA" ]; then
+            echo "$INGUN_KEYSTORE_DATA" | base64 -d > "$RUNNER_TEMP/release.jks"
+            export INGUN_KEYSTORE="$RUNNER_TEMP/release.jks"
+          fi
+          ./gradlew --console=plain testDebugUnitTest assembleRelease assembleDebugAndroidTest
+          mkdir -p ../dist
+          cp app/build/outputs/apk/release/app-release.apk ../dist/IngUn-Browser-Android.apk
+          ls -l ../dist
+      - name: Allow hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Test on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        timeout-minutes: 25
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          working-directory: android
+          script: |
+            ./smoke.sh ../shots ../dist/IngUn-Browser-Android.apk
+            adb uninstall com.erkawit.ingunbrowser
+            ./gradlew --console=plain connectedDebugAndroidTest
+      - name: Show screenshots in the log
+        if: always()
+        shell: python3 {0}
+        run: *show
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: android-test-results
+          path: |
+            shots
+            android/app/build/reports/androidTests
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android
           path: dist

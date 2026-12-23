@@ -1,0 +1,116 @@
+package com.erkawit.ingunbrowser;
+
+import android.content.Context;
+import android.util.Log;
+import android.webkit.CookieManager;
+import androidx.webkit.Profile;
+import androidx.webkit.ProfileStore;
+import androidx.webkit.WebViewFeature;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.List;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/** The open tabs. Lives as long as the process, so it survives a change of theme or language. */
+final class Session {
+    static final String PRIVATE_PROFILE = "private";
+    private static Session instance;
+
+    final Store store;
+    final Blocker blocker;
+    final List<Tab> tabs = new ArrayList<>();
+    Tab active;
+    private final File file;
+
+    static Session get(Context context) {
+        if (instance == null) instance = new Session(context.getApplicationContext());
+        return instance;
+    }
+
+    private Session(Context context) {
+        store = new Store(context);
+        blocker = new Blocker(context);
+        file = new File(context.getFilesDir(), "tabs.json");
+        applySettings();
+        if (hasPrivate()) {
+            // Left over when the process ended while private tabs were open.
+            try {
+                ProfileStore.getInstance().deleteProfile(PRIVATE_PROFILE);
+            } catch (IllegalStateException e) {
+                Log.w("IngUn", "private data is still in use", e);
+                wipePrivate();
+            }
+        }
+        restore();
+    }
+
+    void applySettings() {
+        blocker.enabled = store.on("block", true);
+        blocker.allowed = store.allowedSites();
+    }
+
+    static boolean hasPrivate() {
+        return WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE);
+    }
+
+    boolean anyPrivate() {
+        for (Tab tab : tabs) if (tab.isPrivate) return true;
+        return false;
+    }
+
+    void wipePrivate() {
+        if (!hasPrivate()) return;
+        Profile profile = ProfileStore.getInstance().getProfile(PRIVATE_PROFILE);
+        if (profile == null) return;
+        CookieManager cookies = profile.getCookieManager();
+        cookies.removeAllCookies(null);
+        cookies.flush();
+        profile.getWebStorage().deleteAllData();
+        profile.getGeolocationPermissions().clearAll();
+    }
+
+    /** Saves the addresses of normal tabs. Private tabs are never written. */
+    void save() {
+        JSONArray list = new JSONArray();
+        int index = 0;
+        try {
+            for (Tab tab : tabs) {
+                if (tab.isPrivate) continue;
+                if (tab == active) index = list.length();
+                list.put(new JSONObject().put("url", tab.url).put("title", tab.title).put("desktop", tab.desktop));
+            }
+            byte[] data = new JSONObject().put("active", index).put("tabs", list).toString().getBytes(StandardCharsets.UTF_8);
+            File temp = new File(file.getPath() + ".tmp");
+            try (FileOutputStream out = new FileOutputStream(temp)) {
+                out.write(data);
+            }
+            if (!temp.renameTo(file)) throw new IOException("rename failed");
+        } catch (IOException | JSONException e) {
+            Log.e("IngUn", "could not save tabs", e);
+        }
+    }
+
+    private void restore() {
+        if (!file.exists()) return;
+        try {
+            JSONObject saved = new JSONObject(new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8));
+            JSONArray list = saved.getJSONArray("tabs");
+            for (int i = 0; i < list.length(); i++) {
+                JSONObject item = list.getJSONObject(i);
+                Tab tab = new Tab(item.getString("url"), false);
+                tab.title = item.optString("title");
+                tab.desktop = item.optBoolean("desktop");
+                tabs.add(tab);
+                if (i == saved.optInt("active")) active = tab;
+            }
+        } catch (IOException | JSONException e) {
+            Log.e("IngUn", "could not read tabs", e);
+        }
+    }
+}
