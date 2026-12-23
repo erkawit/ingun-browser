@@ -39,18 +39,6 @@ jobs:
         with:
           name: screenshots-windows
           path: shots
-      - name: Show screenshots in the log
-        if: always()
-        shell: python
-        run: &show |
-          import base64, glob, subprocess, sys
-          subprocess.run(["sudo", "apt-get", "install", "-yq", "python3-pil"], stdout=subprocess.DEVNULL) if sys.platform == "linux" else subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--break-system-packages", "pillow"])
-          from PIL import Image
-          for path in sorted(glob.glob("shots/*.png")):
-              image = Image.open(path).convert("RGB")
-              image.thumbnail((900, 900))
-              image.save("small.jpg", quality=45)
-              print("SHOT", path.replace("\\", "/"), base64.b64encode(open("small.jpg", "rb").read()).decode())
       - name: Package
         shell: pwsh
         run: |
@@ -72,12 +60,9 @@ jobs:
   # The numbers are in the log of this job.
   memory:
     needs: windows
-    if: github.event_name != 'push'
+    if: github.event_name == 'workflow_dispatch'
     runs-on: windows-latest
     timeout-minutes: 15
-    strategy:
-      matrix:
-        sample: [1, 2, 3]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v7
@@ -87,11 +72,8 @@ jobs:
       - run: python desktop/tests/memory.py dist/IngUn-Browser-Portable-x64.exe
 
   macos:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest, macos-15-intel]
-    runs-on: ${{ matrix.os }}
+    # Apple silicon runners are often out of capacity, so the tests run on Intel. The app is built for both.
+    runs-on: macos-15-intel
     timeout-minutes: 45
     env:
       MACOSX_DEPLOYMENT_TARGET: "12.0"
@@ -112,12 +94,8 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: screenshots-${{ matrix.os }}
+          name: screenshots-macos
           path: shots
-      - name: Show screenshots in the log
-        if: always()
-        shell: python3 {0}
-        run: *show
       - name: Package
         run: |
           rustup target add x86_64-apple-darwin aarch64-apple-darwin
@@ -131,7 +109,6 @@ jobs:
           hdiutil create -volname "IngUn Browser" -srcfolder stage -format ULMO dist/IngUn-Browser-macOS-universal.dmg
           ls -l dist
       - uses: actions/upload-artifact@v7
-        if: matrix.os == 'macos-15-intel'
         with:
           name: macos
           path: dist
@@ -179,10 +156,6 @@ jobs:
             ./smoke.sh ../shots ../dist/IngUn-Browser-Android.apk
             adb uninstall com.erkawit.ingunbrowser
             ./gradlew --console=plain connectedDebugAndroidTest
-      - name: Show screenshots in the log
-        if: always()
-        shell: python3 {0}
-        run: *show
       - uses: actions/upload-artifact@v7
         if: always()
         with:

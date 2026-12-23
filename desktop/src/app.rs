@@ -753,8 +753,9 @@ impl App {
                 let private = self.is_private(id);
                 if let Some(tab) = self.tab_mut(id) {
                     tab.title = title.chars().take(300).collect();
-                    let (url, title) = (tab.url.clone(), tab.title.clone());
-                    if !private {
+                    let (url, title, loading) = (tab.url.clone(), tab.title.clone(), tab.loading);
+                    // While a page loads, the address is still that of the page before it.
+                    if !private && !loading && !title.is_empty() {
                         self.store.retitle(&url, &title);
                     }
                     self.session_changed = true;

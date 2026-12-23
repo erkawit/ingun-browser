@@ -338,7 +338,8 @@ def main():
 
     def history():
         d = b.dump()
-        assert any(v["title"] == "Two" for v in d["history"]), d["history"]
+        titles = {v["url"].removeprefix(site): v["title"] for v in d["history"]}
+        assert (titles["/two"], titles["/form"], titles["/tall"]) == ("Two", "Form", "Tall"), d["history"]
         b.send("open", url="ingun:history")
         b.wait_eval("history rows", "document.querySelectorAll('.row').length>2", True, ui=True)
         screenshot(shots, "history")
