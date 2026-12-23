@@ -21,6 +21,10 @@ adb shell dumpsys meminfo $app | grep "TOTAL PSS"
 adb shell dumpsys meminfo | grep -m2 -E "$app|sandboxed_process"
 adb shell cmd uimode night no
 adb shell pidof $app
+adb shell am force-stop $app
+adb shell am start -W -n $app/.BrowserActivity
+shot start-again 5
+adb shell pidof $app
 if adb logcat -d -b crash | grep -A30 "$app"; then
   echo "the app crashed"
   exit 1
