@@ -120,6 +120,22 @@ pub struct SavedWindow {
     pub active: usize,
 }
 
+impl SavedWindow {
+    /// Adds addresses as tabs, in front of the ones that are there. They take the place of a start page.
+    pub fn show(&mut self, urls: impl Iterator<Item = String>) {
+        for url in urls {
+            let tab = SavedTab { url, ..SavedTab::default() };
+            match self.tabs.get_mut(self.active) {
+                Some(now) if now.url == crate::app::HOME && !now.pinned => *now = tab,
+                _ => {
+                    self.tabs.push(tab);
+                    self.active = self.tabs.len() - 1;
+                }
+            }
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub enum File {
     Settings = 1,

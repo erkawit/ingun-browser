@@ -27,7 +27,7 @@ use tao::{
 };
 use wry::{WebContext, WebView};
 
-const HOME: &str = "ingun:home";
+pub const HOME: &str = "ingun:home";
 const ZOOM_STEPS: &[f64] = &[0.3, 0.5, 0.67, 0.8, 0.9, 1.0, 1.1, 1.2, 1.33, 1.5, 1.7, 2.0, 2.4, 3.0, 4.0, 5.0];
 const TRAIL_LIMIT: usize = 30;
 /// Some pages, such as news sites with live updates, never finish loading.
@@ -287,16 +287,22 @@ impl App {
         let session = std::mem::take(&mut self.store.session);
         if private {
             self.open_window(target, true, SavedWindow::default());
-        } else if self.store.settings.restore {
-            for window in session.into_iter().filter(|w| !w.tabs.is_empty()) {
+        } else {
+            let restored = if self.store.settings.restore { session } else { Vec::new() };
+            let mut windows: Vec<_> = restored.into_iter().filter(|w| !w.tabs.is_empty()).collect();
+            if windows.is_empty() {
+                windows.push(SavedWindow { tabs: vec![self.home_tab()], active: 0 });
+            }
+            // What the app was started with is in front from the beginning. Otherwise the page from last time
+            // would load and show first.
+            if let Some(last) = windows.last_mut() {
+                last.show(urls.iter().map(|url| address::resolve(url, &self.store.settings.engine)));
+            }
+            for window in windows {
                 self.open_window(target, false, window);
             }
         }
-        if self.wins.is_empty() {
-            let tabs = if urls.is_empty() { vec![self.home_tab()] } else { Vec::new() };
-            self.open_window(target, false, SavedWindow { tabs, active: 0 });
-        }
-        self.open_urls(&urls);
+        self.open_urls(if private { &urls } else { &[] });
         if self.wins.is_empty() {
             self.done = true;
         }
