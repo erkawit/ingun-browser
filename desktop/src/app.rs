@@ -298,9 +298,12 @@ impl App {
 
     fn open_window(&mut self, target: &Target, private: bool, saved: SavedWindow) {
         let icon = Icon::from_rgba(include_bytes!(concat!(env!("OUT_DIR"), "/icon.rgba")).to_vec(), 64, 64).ok();
+        // On a small screen the lower edge must not end up behind the taskbar.
+        let screen = target.primary_monitor().map(|m| m.size().to_logical::<f64>(m.scale_factor()));
+        let (w, h) = screen.map_or((1200.0, 800.0), |s| ((s.width - 40.0).min(1200.0), (s.height - 120.0).min(800.0)));
         let window = WindowBuilder::new()
             .with_title("IngUn Browser")
-            .with_inner_size(LogicalSize::new(1200.0, 800.0))
+            .with_inner_size(LogicalSize::new(w.max(420.0), h.max(320.0)))
             .with_min_inner_size(LogicalSize::new(420.0, 320.0))
             .with_theme(self.theme())
             .with_window_icon(icon)
