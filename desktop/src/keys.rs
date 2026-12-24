@@ -53,6 +53,17 @@ pub fn lookup(mods: Mods, key: &str) -> Option<Value> {
     Some(json!({ "c": name }))
 }
 
+/// Whether a page may use this shortcut for itself, as in Firefox. GitHub and Vercel open their
+/// command menus with Ctrl+K, and editors have their own Ctrl+F. The rest always reach the app.
+#[cfg_attr(target_os = "macos", allow(dead_code))]
+pub fn page_first(command: &Value, key: &str) -> bool {
+    match command["c"].as_str().unwrap_or_default() {
+        "find" | "findNext" | "findPrev" | "bookmark" | "bookmarkBar" | "print" | "source" | "open" => true,
+        "focusUrl" => key == "k",
+        _ => false,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -68,5 +79,8 @@ mod tests {
         assert!(lookup(Mods { alt: true, ..ctrl }, "t").is_none());
         assert!(lookup(ctrl, "c").is_none());
         assert!(lookup(Mods::default(), "t").is_none());
+        assert!(page_first(&lookup(ctrl, "k").unwrap(), "k"));
+        assert!(!page_first(&lookup(ctrl, "l").unwrap(), "l"));
+        assert!(!page_first(&lookup(ctrl, "w").unwrap(), "w"));
     }
 }

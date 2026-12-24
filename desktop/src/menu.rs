@@ -25,6 +25,14 @@ impl Builder {
         self
     }
 
+    /// An item that is greyed out unless `on`.
+    pub fn item_if(self, on: bool, thai: &str, english: &str, command: Value) -> Self {
+        let item = make_item(if self.thai { thai } else { english }, "", command);
+        item.set_enabled(on);
+        self.append(&item);
+        self
+    }
+
     pub fn check(self, thai: &str, english: &str, checked: bool, command: Value) -> Self {
         let text = if self.thai { thai } else { english };
         self.append(&CheckMenuItem::with_id(command.to_string(), text, true, checked, None));
@@ -102,6 +110,29 @@ pub fn tab(thai: bool, id: u32, tab: &TabFacts) -> Menu {
         menu = menu.item("ปิดแท็บอื่น", "Close other tabs", "", json!({"c": "closeOthers", "id": id}));
     }
     menu.item("เปิดแท็บที่ปิดไป", "Reopen closed tab", "", json!({"c": "reopen"})).build()
+}
+
+pub struct EditFacts {
+    pub selected: bool,
+    pub empty: bool,
+    pub address: bool,
+    pub pasteable: bool,
+}
+
+/// The right-click menu of the interface's text fields.
+pub fn edit(thai: bool, field: &EditFacts) -> Menu {
+    let act = |name: &str| json!({"c": "edit", "do": name});
+    let menu = Builder::new(thai)
+        .item("เลิกทำ", "Undo", "", act("undo"))
+        .line()
+        .item_if(field.selected, "ตัด", "Cut", act("cut"))
+        .item_if(field.selected, "คัดลอก", "Copy", act("copy"))
+        .item_if(field.pasteable, "วาง", "Paste", act("paste"));
+    let menu = if field.address { menu.item_if(field.pasteable, "วางแล้วไป", "Paste and go", act("pasteGo")) } else { menu };
+    menu.item_if(field.selected, "ลบ", "Delete", act("delete"))
+        .line()
+        .item_if(!field.empty, "เลือกทั้งหมด", "Select all", act("selectAll"))
+        .build()
 }
 
 pub fn platform_can_mute() -> bool {

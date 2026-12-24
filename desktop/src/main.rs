@@ -40,6 +40,9 @@ pub enum Msg {
     Ui(WinId, String),
     /// A shortcut pressed while a web view had the focus.
     Key(Source, Value),
+    /// A shortcut the page may want first. The number counts how often the page was asked.
+    SoftKey(Source, Value, u8),
+    KeyAnswer(TabId, Value, u8, String),
     Menu(String),
     Title(TabId, String),
     Url(TabId, String),

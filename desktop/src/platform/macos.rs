@@ -8,8 +8,8 @@ use objc2::{
     runtime::{AnyObject, Bool, Imp, Sel},
     sel,
 };
-use objc2_app_kit::{NSAlert, NSAlertFirstButtonReturn, NSTextField};
-use objc2_foundation::{NSError, NSPoint, NSRect, NSSize, NSString};
+use objc2_app_kit::{NSAlert, NSAlertFirstButtonReturn, NSPasteboard, NSPasteboardTypeString, NSTextField};
+use objc2_foundation::{NSBundle, NSError, NSPoint, NSRect, NSSize, NSString};
 use objc2_web_kit::{WKContentRuleList, WKContentRuleListStore, WKWebView};
 use std::{
     cell::{Cell, RefCell},
@@ -38,6 +38,18 @@ pub fn configure_popup<'a>(builder: WebViewBuilder<'a>, opener: &NewWindowOpener
 
 pub fn popup_response(view: &WebView) -> NewWindowResponse {
     NewWindowResponse::Create { webview: Retained::into_super(view.webview()) }
+}
+
+/// Embedded WebKit leaves out Safari's name, so GitHub and Google call it an unsupported browser.
+/// The version is that of the installed Safari, which uses the same engine.
+pub fn user_agent() -> Option<String> {
+    let version = NSBundle::bundleWithPath(&NSString::from_str("/Applications/Safari.app"))?
+        .objectForInfoDictionaryKey(&NSString::from_str("CFBundleShortVersionString"))?
+        .downcast::<NSString>()
+        .ok()?;
+    Some(format!(
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/{version} Safari/605.1.15"
+    ))
 }
 
 /// WebKit itself refuses windows the user did not ask for; see `tune_tab`.
@@ -228,6 +240,21 @@ pub fn open_external(target: &str) {
 
 pub fn reveal(path: &Path) {
     let _ = Command::new("/usr/bin/open").arg("-R").arg(path).spawn();
+}
+
+pub fn read_clipboard() -> Option<String> {
+    let text = NSPasteboard::generalPasteboard().stringForType(unsafe { NSPasteboardTypeString })?.to_string();
+    (!text.is_empty()).then_some(text)
+}
+
+pub fn write_clipboard(text: &str) {
+    let board = NSPasteboard::generalPasteboard();
+    board.clearContents();
+    board.setString_forType(&NSString::from_str(text), unsafe { NSPasteboardTypeString });
+}
+
+pub fn pick_folder(window: &Window, start: &Path) -> Option<std::path::PathBuf> {
+    rfd::FileDialog::new().set_parent(window).set_directory(start).pick_folder()
 }
 
 pub fn default_browser_settings() {

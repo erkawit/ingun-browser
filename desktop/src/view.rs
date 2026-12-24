@@ -16,12 +16,29 @@ use wry::{
 
 /// Opens Ctrl/Cmd/middle clicks in a new tab. The size marks the tab as a background tab,
 /// because the engines do not report how a new window was requested.
-const PAGE_SCRIPT: &str = r"(()=>{const h=e=>{
+///
+/// It also notes what the app asks about later: whether the page used the last shortcut itself, and
+/// which fields the user typed into. Frameworks such as React hide the latter from `defaultValue`.
+const PAGE_SCRIPT: &str = r"(()=>{let k=null;const f=new Set;
+addEventListener('keydown',e=>{if(/^(Control|Shift|Alt|Meta)$/.test(e.key))return;
+const r=k={t:Date.now(),p:2};setTimeout(()=>r.p=e.defaultPrevented?1:0)},true);
+addEventListener('input',e=>{const t=e.composedPath()[0];if(e.isTrusted&&t.type!=='search')f.add(t)},true);
+addEventListener('submit',()=>f.clear());
+Object.defineProperty(window,'__ingun',{value:Object.freeze({
+key(){const r=k&&Date.now()-k.t<600?k.p:2;if(r!==2)k=null;return r},
+typed(){for(const e of f)if(e.isConnected&&String(e.value===undefined?e.textContent:e.value).trim())return true;return false}})});
+const h=e=>{
 if(!e.isTrusted||e.defaultPrevented||!(e.button===1||(e.button===0&&(e.ctrlKey||e.metaKey))))return;
 const a=e.composedPath().find(n=>n.tagName==='A'&&n.href);
 if(!a||!/^https?:/.test(a.href))return;
 e.preventDefault();open(a.href,'_blank','noopener'+(e.shiftKey?'':',width=101,height=103'))};
 addEventListener('click',h);addEventListener('auxclick',h)})()";
+/// Lets the tests see what fails in a page.
+#[cfg(feature = "testing")]
+const ERROR_SCRIPT: &str = r"window.__errors=[];addEventListener('error',e=>__errors.push(String(e.message||'failed: '+(e.target.src||e.target.href)).slice(0,200)),true);
+addEventListener('unhandledrejection',e=>__errors.push('rejected: '+String(e.reason).slice(0,200)));
+addEventListener('securitypolicyviolation',e=>__errors.push('csp: '+e.violatedDirective+' '+e.blockedURI));
+{const old=console.error;console.error=(...a)=>{__errors.push('console: '+a.map(String).join(' ').slice(0,200));old.apply(console,a)}}";
 const BACKGROUND_SIZE: (f64, f64) = (101.0, 103.0);
 
 static NEXT_TAB: AtomicU32 = AtomicU32::new(1);
@@ -129,6 +146,12 @@ fn finish_tab(host: &Rc<Host>, id: TabId, builder: WebViewBuilder) -> wry::Resul
     let end = host.proxy.clone();
     let opener = Rc::downgrade(host);
     let downloads = Rc::downgrade(host);
+    let builder = match platform::user_agent() {
+        Some(agent) => builder.with_user_agent(agent),
+        None => builder,
+    };
+    #[cfg(feature = "testing")]
+    let builder = builder.with_initialization_script_for_main_only(ERROR_SCRIPT, true);
     let builder = builder
         .with_initialization_script_for_main_only(PAGE_SCRIPT, true)
         .with_devtools(true)
@@ -224,11 +247,14 @@ return l.length?l[0].href:/^https?:/.test(location.href)?location.origin+'/favic
 
 /// Tells whether a tab can sleep without losing anything, and where it was scrolled to.
 pub const PROBE_SCRIPT: &str = r"(()=>{const t=e=>!['hidden','submit','button','image','reset','password'].includes(e.type);
-return {dirty:[...document.querySelectorAll('input,textarea')].some(e=>t(e)&&(e.type==='checkbox'||e.type==='radio'?
+return {dirty:!!(window.__ingun&&__ingun.typed())||[...document.querySelectorAll('input,textarea')].some(e=>t(e)&&(e.type==='checkbox'||e.type==='radio'?
 e.checked!==e.defaultChecked:e.type==='file'?e.files.length>0:e.value!==e.defaultValue))||
 !!(document.activeElement&&document.activeElement.isContentEditable&&document.activeElement.textContent.trim()),
 playing:[...document.querySelectorAll('video,audio')].some(m=>!m.paused&&!m.ended&&!m.muted)||!!document.pictureInPictureElement,
 x:Math.round(scrollX),y:Math.round(scrollY)}})()";
+
+/// 1 when the page used the last shortcut, 0 when it did not and 2 when it has not seen it yet.
+pub const KEY_SCRIPT: &str = "window.__ingun?__ingun.key():0";
 
 pub fn is_recordable(url: &str) -> bool {
     address::is_web(url)

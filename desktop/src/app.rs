@@ -744,6 +744,34 @@ impl App {
                     self.command(target, win, &command);
                 }
             }
+            Msg::SoftKey(source, command, tries) => {
+                let id = match source {
+                    Source::Ui(id) => self.win(id).map(|w| w.active),
+                    Source::Tab(id) => Some(id),
+                };
+                let Some(id) = id else { return };
+                let proxy = self.proxy.clone();
+                let Some(view) = self.tab_mut(id).and_then(|t| t.view.as_ref()) else { return };
+                let _ = view.evaluate_script_with_callback(view::KEY_SCRIPT, move |answer| {
+                    let _ = proxy.send_event(Msg::KeyAnswer(id, command.clone(), tries, answer));
+                });
+            }
+            Msg::KeyAnswer(id, command, tries, answer) => match answer.as_str() {
+                "1" => {}
+                // The key can arrive in the page after the question.
+                "2" if tries < 8 => {
+                    let proxy = self.proxy.clone();
+                    std::thread::spawn(move || {
+                        std::thread::sleep(Duration::from_millis(25));
+                        let _ = proxy.send_event(Msg::SoftKey(Source::Tab(id), command, tries + 1));
+                    });
+                }
+                _ => {
+                    if let Some(win) = self.owner(id) {
+                        self.command(target, win, &command);
+                    }
+                }
+            },
             Msg::Menu(text) => {
                 if let Ok(command) = serde_json::from_str(&text) {
                     self.command(target, self.focused, &command);
@@ -1275,6 +1303,20 @@ impl App {
                     }
                 }
             }
+            "editMenu" => {
+                let on = |key: &str| command[key].as_bool().unwrap_or(false);
+                let facts = menu::EditFacts { selected: on("selected"), empty: on("empty"), address: on("address"), pasteable: platform::read_clipboard().is_some() };
+                let menu = menu::edit(self.thai(), &facts);
+                self.focused = win;
+                if let Some(w) = self.win(win) {
+                    platform::show_menu(&w.host.window, &menu);
+                }
+            }
+            "edit" => {
+                let pasted = if text("do").starts_with("paste") { platform::read_clipboard().unwrap_or_default() } else { String::new() };
+                w.send(&json!({"type": "edit", "do": text("do"), "text": pasted}));
+            }
+            "copy" => platform::write_clipboard(text("text")),
             "data" => {
                 w.query = text("text").into();
                 if let Some(w) = self.win(win) {
@@ -1335,6 +1377,12 @@ impl App {
                         self.refresh("downloads");
                     }
                     _ => {}
+                }
+            }
+            "pickFolder" => {
+                let host = w.host.clone();
+                if let Some(folder) = platform::pick_folder(&host.window, &view::download_dir(&self.store.settings)) {
+                    self.set("download_dir", &json!(folder));
                 }
             }
             "set" => self.set(text("key"), &command["value"]),

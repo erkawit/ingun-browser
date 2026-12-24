@@ -10,7 +10,12 @@ use tao::{platform::windows::WindowExtWindows, window::Window};
 use webview2_com::{Microsoft::Web::WebView2::Win32::*, *};
 use windows::{
     Win32::{
-        Foundation::HWND,
+        Foundation::{HANDLE, HGLOBAL, HWND},
+        System::{
+            DataExchange::{CloseClipboard, EmptyClipboard, GetClipboardData, OpenClipboard, SetClipboardData},
+            Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock},
+            Ole::CF_UNICODETEXT,
+        },
         UI::{
             Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL, VK_MENU, VK_SHIFT},
             Shell::ShellExecuteW,
@@ -25,7 +30,19 @@ use wry::{
 
 /// The process model flag lets tabs of the same site share a process. SmartScreen stays on,
 /// unlike in wry's defaults. Every view must use the same arguments to share one browser process.
-const ARGUMENTS: &str = "--disable-features=msWebOOUI,msPdfOOUI --process-per-site";
+/// Without the print preview, printing opens the Windows dialog. That needs no extra process, and
+/// Enter prints.
+const ARGUMENTS: &str = "--disable-features=msWebOOUI,msPdfOOUI --process-per-site --disable-print-preview";
+
+/// Test builds can try other arguments, to measure what they save.
+fn arguments() -> String {
+    if cfg!(feature = "testing")
+        && let Ok(arguments) = std::env::var("INGUN_ARGUMENTS")
+    {
+        return arguments;
+    }
+    ARGUMENTS.into()
+}
 
 struct Blocking {
     enabled: bool,
@@ -45,7 +62,7 @@ fn string(read: impl FnOnce(*mut PWSTR) -> Result<()>) -> String {
 
 pub fn configure<'a>(builder: WebViewBuilder<'a>, host: &Host, ui: bool) -> WebViewBuilder<'a> {
     builder
-        .with_additional_browser_args(ARGUMENTS)
+        .with_additional_browser_args(arguments())
         .with_browser_accelerator_keys(false)
         .with_default_context_menus(!ui)
         .with_theme(theme(host.dark.get()))
@@ -61,6 +78,11 @@ pub fn configure_popup<'a>(builder: WebViewBuilder<'a>, opener: &NewWindowOpener
 
 pub fn popup_response(view: &WebView) -> NewWindowResponse {
     NewWindowResponse::Create { webview: view.webview() }
+}
+
+/// The engine's own identity is a full browser's.
+pub fn user_agent() -> Option<String> {
+    None
 }
 
 pub fn popup_allowed() -> bool {
@@ -93,9 +115,13 @@ fn hook_keys(view: &WebView, source: Source, proxy: Proxy) -> Result<()> {
         let held = |key: u16| unsafe { GetKeyState(i32::from(key)) } < 0;
         let mods = keys::Mods { ctrl: held(VK_CONTROL.0), shift: held(VK_SHIFT.0), alt: held(VK_MENU.0) };
         // Virtual key codes follow the key's position on Thai layouts, so shortcuts work in both languages.
-        if let Some(command) = key_name(code).and_then(|k| keys::lookup(mods, &k)) {
-            unsafe { args.SetHandled(true)? };
-            let _ = proxy.send_event(Msg::Key(source, command));
+        if let Some((key, command)) = key_name(code).and_then(|k| keys::lookup(mods, &k).map(|c| (k, c))) {
+            if matches!(source, Source::Tab(_)) && keys::page_first(&command, &key) {
+                let _ = proxy.send_event(Msg::SoftKey(source, command, 0));
+            } else {
+                unsafe { args.SetHandled(true)? };
+                let _ = proxy.send_event(Msg::Key(source, command));
+            }
         }
         Ok(())
     }));
@@ -280,6 +306,64 @@ pub fn open_external(target: &str) {
 pub fn reveal(path: &Path) {
     let argument = HSTRING::from(format!("/select,\"{}\"", path.display()));
     shell(w!("open"), h!("explorer.exe"), PCWSTR(argument.as_ptr()));
+}
+
+struct Clipboard;
+
+impl Clipboard {
+    /// Another program may hold the clipboard for a moment.
+    fn open() -> Option<Self> {
+        (0..10).find_map(|_| {
+            let opened = unsafe { OpenClipboard(None) }.is_ok();
+            if !opened {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            opened.then_some(Self)
+        })
+    }
+}
+
+impl Drop for Clipboard {
+    fn drop(&mut self) {
+        let _ = unsafe { CloseClipboard() };
+    }
+}
+
+pub fn read_clipboard() -> Option<String> {
+    let _open = Clipboard::open()?;
+    // SAFETY: the clipboard stays open, so the block stays valid. Its length is checked as well as its end mark.
+    unsafe {
+        let block = HGLOBAL(GetClipboardData(u32::from(CF_UNICODETEXT.0)).ok()?.0);
+        let start = GlobalLock(block).cast::<u16>();
+        if start.is_null() {
+            return None;
+        }
+        let units = std::slice::from_raw_parts(start, GlobalSize(block) / 2);
+        let text = String::from_utf16_lossy(&units[..units.iter().position(|u| *u == 0).unwrap_or(units.len())]);
+        let _ = GlobalUnlock(block);
+        (!text.is_empty()).then_some(text)
+    }
+}
+
+pub fn write_clipboard(text: &str) {
+    let Some(_open) = Clipboard::open() else { return };
+    let units: Vec<u16> = text.encode_utf16().chain([0]).collect();
+    // SAFETY: the block is large enough for the text, and Windows owns it once it is on the clipboard.
+    unsafe {
+        let _ = EmptyClipboard();
+        let Ok(block) = GlobalAlloc(GMEM_MOVEABLE, units.len() * 2) else { return };
+        let start = GlobalLock(block).cast::<u16>();
+        if start.is_null() {
+            return;
+        }
+        std::ptr::copy_nonoverlapping(units.as_ptr(), start, units.len());
+        let _ = GlobalUnlock(block);
+        let _ = SetClipboardData(u32::from(CF_UNICODETEXT.0), Some(HANDLE(block.0)));
+    }
+}
+
+pub fn pick_folder(window: &Window, start: &Path) -> Option<std::path::PathBuf> {
+    rfd::FileDialog::new().set_parent(window).set_directory(start).pick_folder()
 }
 
 pub fn default_browser_settings() {

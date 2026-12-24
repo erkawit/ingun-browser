@@ -27,6 +27,9 @@ PAGES = {
     "/popup": "<title>Popup</title><button id=b onclick=\"window.w=open('/child','_blank')\">open</button>",
     "/child": "<title>Child</title><script>document.title='Child '+(opener?'has opener':'alone')</script>",
     "/spa": "<title>Spa</title><script>setTimeout(()=>history.pushState({},'','/spa/inner'),300)</script>",
+    # Uses Ctrl+K itself, as GitHub and Vercel do.
+    "/keys": """<title>Keys</title><textarea id=t></textarea><script>window.seen = [];
+        addEventListener('keydown', e => { seen.push(e.key); if (e.key.toLowerCase() === 'k' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); document.title = 'Palette'; } })</script>""",
     "/dialog": "<title>Dialog</title>",
     "/auto": "<title>Auto</title><script>window.w=open('/child')</script>",
     # Builds with the testing feature treat localhost as a tracker.
@@ -146,6 +149,25 @@ def screenshot(folder, name):
     else:
         command = ["import", "-window", "root", path]
     subprocess.run(command, timeout=60, check=False)
+
+
+def press(*keys):
+    """Presses keys as a person would, for example press("ctrl", "k")."""
+    if WINDOWS:
+        import ctypes
+
+        codes = {"ctrl": 0x11, "shift": 0x10, "enter": 0x0D, "escape": 0x1B}
+        codes = [codes.get(k) or ord(k.upper()) for k in keys]
+        for code in codes:
+            ctypes.windll.user32.keybd_event(code, 0, 0, 0)
+        for code in reversed(codes):
+            ctypes.windll.user32.keybd_event(code, 0, 2, 0)
+    elif MAC:
+        special = {"enter": "key code 36", "escape": "key code 53"}
+        action = special.get(keys[-1]) or f'keystroke "{keys[-1]}"' + (" using command down" if keys[0] == "ctrl" else "")
+        subprocess.run(["osascript", "-e", f'tell application "System Events" to {action}'], check=True, timeout=30, capture_output=True)
+    else:
+        subprocess.run(["xdotool", "key", "+".join({"enter": "Return", "escape": "Escape"}.get(k, k) for k in keys)], check=True)
 
 
 def main():
@@ -268,6 +290,58 @@ def main():
         b.eval("$('url').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'})),$('url').blur(),1", ui=True)
         b.wait_eval("suggestions closed", "$('suggest').hidden", True, ui=True)
 
+    def shortcuts():
+        b.open(site + "/keys", "Keys")
+        b.send("focusPage")
+        b.eval("document.getElementById('t').focus(),1")
+        time.sleep(0.5)
+        press("ctrl", "k")
+        b.wait("the page's own Ctrl+K", lambda d: tab(d)["title"] == "Palette")
+        time.sleep(0.5)
+        assert b.eval("document.activeElement===$('url')", ui=True) is False, "the address bar must not take Ctrl+K from the page"
+        press("ctrl", "f")
+        b.wait_eval("find bar", "$('findbar').hidden", False, ui=True)
+        b.eval("closeFind(),1", ui=True)
+
+    def edit_menu():
+        b.send("focusUrl")
+        time.sleep(0.5)
+        b.eval("edited=$('url'),edited.value='one two',edited.setSelectionRange(0,3),1", ui=True)
+        b.send("edit", do="copy")
+        time.sleep(0.3)
+        b.eval("edited.setSelectionRange(7,7),1", ui=True)
+        b.send("edit", do="paste")
+        b.wait_eval("copied and pasted", "edited.value", "one twoone", ui=True)
+        b.send("edit", do="selectAll")
+        b.send("edit", do="cut")
+        b.wait_eval("cut", "edited.value", "", ui=True)
+        b.eval(f"edited.value='{site}/two',edited.select(),1", ui=True)
+        b.send("edit", do="cut")
+        time.sleep(0.3)
+        b.send("edit", do="pasteGo")
+        b.wait("paste and go", lambda d: tab(d)["title"] == "Two")
+
+    def printing():
+        """The system dialog must open with a default button, so that Enter prints."""
+        if not WINDOWS:
+            return
+        import ctypes
+
+        def dialog():
+            name = ctypes.create_unicode_buffer(99)
+            ctypes.windll.user32.GetClassNameW(ctypes.windll.user32.GetForegroundWindow(), name, 99)
+            return name.value
+
+        b.open(site + "/two", "Two")
+        b.send("print")
+        end = time.time() + 15
+        while dialog() != "#32770" and time.time() < end:
+            time.sleep(0.3)
+        screenshot(shots, "print")
+        assert dialog() == "#32770", f"no print dialog: {dialog()}"
+        press("escape")
+        time.sleep(1)
+
     def find():
         b.open(site + "/two", "Two")
         b.send("search", text="SECOND", fresh=True)
@@ -358,7 +432,7 @@ def main():
     for name, run in [
         ("start page", start_page), ("navigate", navigate), ("in-page address", in_page_address), ("tabs", tabs),
         ("sleeping tabs", sleeping), ("popup blocking", popups), ("bookmarks", bookmarks), ("address bar", address_bar),
-        ("find in page", find), ("zoom", zoom), ("downloads", download), ("ad blocking", blocking), ("theme", theme),
+        ("shortcuts", shortcuts), ("edit menu", edit_menu), ("printing", printing), ("find in page", find), ("zoom", zoom), ("downloads", download), ("ad blocking", blocking), ("theme", theme),
         ("private window", private), ("history", history), ("dead link", dead_link), ("second launch", second_launch),
     ]:
         step(name, run)

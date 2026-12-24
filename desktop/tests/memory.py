@@ -19,6 +19,7 @@ PAGES = [
     "https://developer.mozilla.org/en-US/docs/Web",
     "https://news.ycombinator.com/",
 ]
+DETAIL = "--detail" in sys.argv
 PROGRAMS = [os.environ.get(name, "") for name in ("ProgramFiles", "ProgramFiles(x86)")]
 QUERY = (
     "$m=@{};Get-CimInstance Win32_PerfRawData_PerfProc_Process|%{$m[[int]$_.IDProcess]=$_.WorkingSetPrivate};"
@@ -52,6 +53,12 @@ def run(label, command, seconds, env=None):
     ours = [r for r in processes() if r["n"].lower() in names and r["p"] not in before]
     pages = sum(is_page((r["c"] or "").strip()) for r in ours)
     print(f"| {label} | {sum(r['m'] for r in ours) / 2**20:.0f} MB | {len(ours)} | {pages} |", flush=True)
+    if DETAIL:
+        for r in sorted(ours, key=lambda r: -r["m"]):
+            words = (r["c"] or "").split()
+            kind = next((w[7:] for w in words if w.startswith("--type=")), "main")
+            extra = next((w for w in words if w.startswith("--utility-sub-type=")), "")
+            print(f"    {r['m'] / 2**20:6.1f} MB  {r['n']} {kind} {extra}", flush=True)
     for r in ours:
         subprocess.run(["taskkill", "/F", "/PID", str(r["p"])], capture_output=True)
     time.sleep(3)
@@ -66,6 +73,12 @@ def profile(settings=None):
 
 def main():
     ours = os.path.abspath(sys.argv[1])
+    if DETAIL:
+        # python memory.py <testing build> --detail [browser arguments]: where the memory of IngUn itself goes.
+        extra = {"INGUN_ARGUMENTS": sys.argv[-1]} if sys.argv[-1].startswith("--disable") else {}
+        run("start page", [ours], 20, {"INGUN_PROFILE": profile(), **extra})
+        run("5 tabs, most saving", [ours, *PAGES], 130, {"INGUN_PROFILE": profile({"memory": "max"}), **extra})
+        return
     print(f"| {len(PAGES)} tabs | Memory | Processes | Of them for pages |\n|---|---|---|---|")
     run("IngUn, all tabs awake", [ours, *PAGES], 45, {"INGUN_PROFILE": profile({"memory": "off"})})
     run("IngUn, most saving, after 2 minutes", [ours, *PAGES], 130, {"INGUN_PROFILE": profile({"memory": "max"})})

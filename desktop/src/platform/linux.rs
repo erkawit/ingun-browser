@@ -23,6 +23,11 @@ pub fn popup_response(view: &WebView) -> NewWindowResponse {
     NewWindowResponse::Create { webview: view.webview() }
 }
 
+/// The engine's own identity is a full browser's.
+pub fn user_agent() -> Option<String> {
+    None
+}
+
 pub fn popup_allowed() -> bool {
     true
 }
@@ -30,6 +35,7 @@ pub fn popup_allowed() -> bool {
 pub fn hook(view: &WebView, source: Source, proxy: &Proxy) {
     let Source::Tab(id) = source else { return };
     let webview = view.webview();
+    webview.set_widget_name("tab");
     let send = |msg: Msg, proxy: &Proxy| {
         let _ = proxy.send_event(msg);
     };
@@ -129,19 +135,20 @@ pub fn prepare_window(host: &Rc<Host>) {
         container.show_all();
     }
     let (proxy, id) = (host.proxy.clone(), host.id);
-    host.window.gtk_window().connect_key_press_event(move |_, event| {
+    host.window.gtk_window().connect_key_press_event(move |window, event| {
         let state = event.state();
         let mods = keys::Mods {
             ctrl: state.contains(gdk::ModifierType::CONTROL_MASK),
             shift: state.contains(gdk::ModifierType::SHIFT_MASK),
             alt: state.contains(gdk::ModifierType::MOD1_MASK),
         };
-        let command = key_name(u32::from(event.hardware_keycode())).and_then(|k| keys::lookup(mods, &k));
-        let handled = command.is_some();
-        if let Some(command) = command {
-            let _ = proxy.send_event(Msg::Key(Source::Ui(id), command));
-        }
-        handled.into()
+        let found = key_name(u32::from(event.hardware_keycode())).and_then(|k| keys::lookup(mods, &k).map(|c| (k, c)));
+        let Some((key, command)) = found else { return false.into() };
+        let in_page = window.focused_widget().is_some_and(|w| w.widget_name() == "tab");
+        let soft = in_page && keys::page_first(&command, &key);
+        let source = Source::Ui(id);
+        let _ = proxy.send_event(if soft { Msg::SoftKey(source, command, 0) } else { Msg::Key(source, command) });
+        (!soft).into()
     });
 }
 
@@ -170,6 +177,20 @@ pub fn reveal(path: &Path) {
     if let Some(folder) = path.parent() {
         open_external(&folder.to_string_lossy());
     }
+}
+
+pub fn read_clipboard() -> Option<String> {
+    gtk::Clipboard::get(&gdk::SELECTION_CLIPBOARD).wait_for_text().map(String::from).filter(|t| !t.is_empty())
+}
+
+pub fn write_clipboard(text: &str) {
+    gtk::Clipboard::get(&gdk::SELECTION_CLIPBOARD).set_text(text);
+}
+
+pub fn pick_folder(window: &Window, start: &Path) -> Option<std::path::PathBuf> {
+    let dialog = gtk::FileChooserNative::new(None, Some(window.gtk_window()), gtk::FileChooserAction::SelectFolder, None, None);
+    dialog.set_current_folder(start);
+    (dialog.run() == gtk::ResponseType::Accept).then(|| dialog.filename()).flatten()
 }
 
 pub fn default_browser_settings() {}

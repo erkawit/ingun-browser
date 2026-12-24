@@ -6,7 +6,7 @@ const TEXT = {
   newTab: ['แท็บใหม่', 'New tab'], back: ['ย้อนกลับ', 'Back'], fwd: ['ไปข้างหน้า', 'Forward'],
   reload: ['โหลดใหม่', 'Reload'], stop: ['หยุดโหลด', 'Stop'], home: ['หน้าแรก', 'Home'], menu: ['เมนู', 'Menu'],
   bookmark: ['บันทึกหน้านี้เป็นบุ๊กมาร์ก', 'Bookmark this page'], unbookmark: ['ลบบุ๊กมาร์กของหน้านี้', 'Remove this bookmark'],
-  downloads: ['ดาวน์โหลด', 'Downloads'], bookmarks: ['บุ๊กมาร์ก', 'Bookmarks'], history: ['ประวัติ', 'History'], settings: ['การตั้งค่า', 'Settings'],
+  print: ['พิมพ์', 'Print'], downloads: ['ดาวน์โหลด', 'Downloads'], bookmarks: ['บุ๊กมาร์ก', 'Bookmarks'], history: ['ประวัติ', 'History'], settings: ['การตั้งค่า', 'Settings'],
   zoomReset: ['กลับเป็นขนาดปกติ', 'Reset zoom'], private: ['ส่วนตัว', 'Private'],
   address: ['ค้นหาหรือพิมพ์ที่อยู่เว็บ', 'Search or enter an address'],
   findPlaceholder: ['ค้นหาในหน้านี้', 'Find in page'], findPrev: ['ก่อนหน้า', 'Previous'], findNext: ['ถัดไป', 'Next'], closeFind: ['ปิดการค้นหา', 'Close find'],
@@ -31,7 +31,7 @@ const TEXT = {
   memoryNote: ['แท็บที่พักจะคืน RAM และโหลดใหม่เมื่อคลิก แท็บที่กำลังเล่นเสียงหรือมีข้อความที่พิมพ์ค้างไว้จะไม่ถูกพัก', 'A sleeping tab gives its memory back and reloads when you click it. Tabs that play sound or hold text you typed stay awake.'],
   max: ['ประหยัด RAM ที่สุด (1 นาที)', 'Save the most (1 minute)'], balanced: ['สมดุล (5 นาที)', 'Balanced (5 minutes)'], off: ['ไม่พักแท็บ', 'Never'],
   browsing: ['การใช้งาน', 'Browsing'], engine: ['เครื่องมือค้นหา', 'Search engine'], homepage: ['หน้าแรก', 'Home page'], homepageNote: ['เว้นว่างเพื่อใช้หน้าเริ่มต้นของ IngUn', 'Leave empty for the IngUn start page'],
-  restore: ['เปิดแท็บเดิมเมื่อเริ่มโปรแกรม', 'Reopen my tabs on start'], downloadDir: ['โฟลเดอร์ดาวน์โหลด', 'Download folder'],
+  restore: ['เปิดแท็บเดิมเมื่อเริ่มโปรแกรม', 'Reopen my tabs on start'], downloadDir: ['โฟลเดอร์ดาวน์โหลด', 'Download folder'], choose: ['เลือก…', 'Choose…'],
   privacy: ['ความเป็นส่วนตัว', 'Privacy'], block: ['บล็อกโฆษณาและตัวติดตาม', 'Block ads and trackers'], blockNote: ['ช่วยให้เว็บโหลดเร็วขึ้นและใช้ RAM น้อยลง ปิดเฉพาะบางเว็บได้ที่รูปโล่', 'Pages load faster and use less memory. Use the shield button to turn it off for one site.'],
   passwords: ['เสนอให้จำรหัสผ่าน', 'Offer to save passwords'],
   clearAll: ['ล้างข้อมูลการท่องเว็บ', 'Clear browsing data'], clearNote: ['ลบประวัติ รายการดาวน์โหลด คุกกี้ และแคช คุณจะออกจากระบบทุกเว็บ', 'Deletes history, the download list, cookies and cache. You will be signed out of all sites.'], clearNow: ['ล้างข้อมูล', 'Clear data'], sure: ['กดอีกครั้งเพื่อยืนยัน', 'Click again to confirm'], cleared: ['ล้างแล้ว', 'Cleared'],
@@ -179,6 +179,7 @@ function drawBar() {
   $('shield').hidden = !state.settings.block || !/^https?:/.test(state.url);
   $('shield').className = state.blockHere ? 'on' : 'off';
   $('shield').title = $('shield').ariaLabel = t(state.blockHere ? 'shieldOn' : 'shieldOff');
+  $('print').disabled = !web;
   $('downloads').classList.toggle('busy', state.downloads > 0);
   $('private').hidden = !state.private;
   const marks = $('marks');
@@ -399,7 +400,7 @@ function drawSettings({ values, engines, downloadDir, version, engine, system })
     row(t('engine'), '', choice('engine', engines)),
     row(t('homepage'), t('homepageNote'), field('homepage', 'example.com')),
     row(t('restore'), '', toggle('restore')),
-    row(t('downloadDir'), '', field('download_dir', downloadDir)),
+    row(t('downloadDir'), downloadDir, el('button', { className: 'btn', onclick: () => post('pickFolder') }, t('choose'))),
     el('h2', {}, t('privacy')),
     row(t('block'), t('blockNote'), toggle('block')),
     system === 'windows' ? row(t('passwords'), '', toggle('save_passwords')) : null,
@@ -429,6 +430,7 @@ function receive(message) {
     case 'suggest': drawHints(message); break;
     case 'focusUrl': $('url').focus(); $('url').select(); break;
     case 'find': openFind(); break;
+    case 'edit': edit(message.do, message.text); break;
     case 'findNext': $('findbar').hidden ? openFind() : find(false); break;
     case 'findPrev': $('findbar').hidden ? openFind() : find(true); break;
   }
@@ -446,7 +448,30 @@ function applyTheme() {
   document.documentElement.classList.toggle('dark', theme === 'dark' || (theme === 'system' && prefersDark.matches));
 }
 prefersDark.addEventListener('change', applyTheme);
-addEventListener('contextmenu', e => { if (!e.target.closest('input')) e.preventDefault(); });
+// ---- Right-click menu of text fields. The app shows it, because it can read the clipboard. ----
+let edited = null;
+addEventListener('contextmenu', e => {
+  e.preventDefault();
+  const field = e.target.closest('input:not([type=checkbox]),textarea');
+  if (!field) return;
+  edited = field;
+  field.focus();
+  // Focusing the address selects all of it a moment later.
+  setTimeout(() => post('editMenu', { selected: field.selectionStart !== field.selectionEnd && field.type !== 'password', empty: !field.value, address: field === $('url') || !!field.closest('.start') }), 10);
+});
+function edit(what, text) {
+  if (!edited || !edited.isConnected) return;
+  edited.focus();
+  const chosen = edited.value.slice(edited.selectionStart, edited.selectionEnd);
+  switch (what) {
+    case 'cut': case 'copy': if (chosen) post('copy', { text: chosen }); if (what === 'cut') document.execCommand('delete'); break;
+    case 'delete': document.execCommand('delete'); break;
+    case 'undo': document.execCommand('undo'); break;
+    case 'selectAll': edited.select(); break;
+    case 'paste': document.execCommand('insertText', false, text.replace(/\s*[\r\n]+\s*/g, ' ')); break;
+    case 'pasteGo': if (text.trim()) { edited.blur(); closeHints(); post('go', { text: text.trim().replace(/\s*[\r\n]+\s*/g, ' ') }); } break;
+  }
+}
 addEventListener('dragover', e => e.preventDefault());
 addEventListener('drop', e => {
   e.preventDefault();
