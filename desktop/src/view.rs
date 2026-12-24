@@ -154,8 +154,14 @@ pub fn build_ui(host: &Rc<Host>) -> wry::Result<WebView> {
 
 pub fn build_tab(host: &Rc<Host>, id: TabId, url: &str) -> wry::Result<WebView> {
     let mut context = host.context.borrow_mut();
-    let builder = WebViewBuilder::new_with_web_context(&mut context).with_url(url).with_visible(false);
-    finish_tab(host, id, platform::configure(builder, host, false))
+    let builder = WebViewBuilder::new_with_web_context(&mut context).with_visible(false);
+    if !cfg!(windows) {
+        return finish_tab(host, id, platform::configure(builder.with_url(url), host, false));
+    }
+    // The hooks have to be there before the first page, which may be a PDF.
+    let view = finish_tab(host, id, platform::configure(builder, host, false))?;
+    view.load_url(url)?;
+    Ok(view)
 }
 
 fn finish_tab(host: &Rc<Host>, id: TabId, builder: WebViewBuilder) -> wry::Result<WebView> {
@@ -166,6 +172,7 @@ fn finish_tab(host: &Rc<Host>, id: TabId, builder: WebViewBuilder) -> wry::Resul
         }
     };
     let load = host.proxy.clone();
+    let heading = host.proxy.clone();
     let start = host.proxy.clone();
     let end = host.proxy.clone();
     let page = host.proxy.clone();
@@ -195,7 +202,8 @@ fn finish_tab(host: &Rc<Host>, id: TabId, builder: WebViewBuilder) -> wry::Resul
         })
         // Without a handler macOS would grant camera and microphone silently.
         .with_permission_handler(|_| PermissionResponse::Default)
-        .with_navigation_handler(|url| {
+        .with_navigation_handler(move |url| {
+            let _ = heading.send_event(Msg::Heading(id, url.clone()));
             let scheme = url.split(':').next().unwrap_or_default().to_ascii_lowercase();
             // WebView2 asks the user before it opens another app; the WebKit ports do not open them at all.
             if !cfg!(windows) && matches!(scheme.as_str(), "mailto" | "tel" | "sms" | "facetime" | "zoommtg" | "msteams" | "tg" | "line") {

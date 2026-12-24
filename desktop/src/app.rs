@@ -221,7 +221,6 @@ pub struct App {
 impl App {
     pub fn new(dir: PathBuf, proxy: Proxy) -> Self {
         let _ = std::fs::remove_dir_all(pdf::cache());
-        platform::prepare_profile(&dir.join("engine"));
         Self {
             wins: Vec::new(),
             parked: Vec::new(),
@@ -833,6 +832,11 @@ impl App {
                 self.changed = true;
             }
             Msg::Url(id, url) => self.url_changed(id, &url),
+            Msg::Heading(id, url) => {
+                if let Some(tab) = self.tab_mut(id) {
+                    tab.started = url;
+                }
+            }
             Msg::Load(id, started, url) => self.load_changed(id, started, &url),
             Msg::Icon(id, icon) => {
                 let icon: String = serde_json::from_str(&icon).unwrap_or_default();

@@ -51,6 +51,8 @@ pub enum Msg {
     Title(TabId, String),
     Url(TabId, String),
     Load(TabId, bool, String),
+    /// The engine is about to load an address, which may still become a download.
+    Heading(TabId, String),
     Icon(TabId, String),
     Audio(TabId),
     Fullscreen(TabId, bool),

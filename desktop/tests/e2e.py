@@ -32,7 +32,7 @@ PAGES = {
         addEventListener('keydown', e => { seen.push(e.key); if (e.key.toLowerCase() === 'k' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); document.title = 'Palette'; } })</script>""",
     "/login": """<title>Login</title><form action=/welcome><input name=login autocomplete=username><input type=password name=p><button id=go>Sign in</button></form>""",
     "/welcome": "<title>Welcome</title><p>signed in</p>",
-    "/links": "<title>Links</title><a id=pdf href=/doc.pdf>pdf</a><a id=saved href=/saved.pdf>saved</a>",
+    "/links": "<title>Links</title><a id=pdf href=/doc.pdf>pdf</a><a id=saved href=/saved.pdf>saved</a><a id=blank target=_blank href=/doc.pdf>new tab</a>",
     "/dialog": "<title>Dialog</title>",
     "/auto": "<title>Auto</title><script>window.w=open('/child')</script>",
     # Builds with the testing feature treat localhost as a tracker.
@@ -478,6 +478,18 @@ def main():
             assert not any(x["path"].endswith("doc.pdf") for x in b.dump()["downloads"])
             b.send("back")
             b.wait("back to the page", lambda d: tab(d)["title"] == "Links" and not d["dump"]["pdf"])
+            shown = lambda d: d["dump"]["pdf"] and tab(d)["title"] == "doc.pdf"
+            b.send("open", url=site + "/doc.pdf")
+            b.wait("PDF as the first page of a tab", shown)
+            b.send("close")
+            b.wait("links again", lambda d: tab(d)["title"] == "Links" and not tab(d)["loading"])
+            b.eval("document.getElementById('blank').focus(),1")
+            b.send("focusPage")
+            time.sleep(0.5)
+            press("enter")
+            b.wait("PDF from a link to a new tab", shown)
+            b.send("close")
+            b.wait("links once more", lambda d: tab(d)["title"] == "Links")
         b.wait("page ready", lambda d: not tab(d)["loading"])
         b.eval("document.getElementById('saved').click(),1")
         b.wait("PDF download", lambda d: any(x["path"].endswith("saved.pdf") and x["state"] == "done" for x in d["downloads"]))

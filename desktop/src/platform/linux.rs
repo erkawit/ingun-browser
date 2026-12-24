@@ -238,8 +238,6 @@ pub fn take_pdf(_url: &str) -> Option<PathBuf> {
     None
 }
 
-pub fn prepare_profile(_engine: &Path) {}
-
 pub fn print_pdf(_window: &Window, _name: &str, _sizes: Vec<[f64; 2]>, _pages: crate::pdf::Asker) {}
 
 /// The development build has no sandbox for PDF files.

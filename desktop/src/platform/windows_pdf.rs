@@ -9,7 +9,7 @@ use std::{
     fs,
     mem::size_of,
     os::windows::io::AsRawHandle,
-    path::{Path, PathBuf},
+    path::PathBuf,
     process::Child,
     rc::Rc,
     sync::atomic::{AtomicU32, Ordering},
@@ -52,24 +52,6 @@ thread_local! {
     static FOUND: RefCell<HashMap<String, PathBuf>> = RefCell::new(HashMap::new());
 }
 
-/// Tells the engine to hand PDF files over instead of opening its own viewer. It reads this file
-/// when it starts, so this runs before the first web view is made.
-pub fn prepare_profile(engine: &Path) {
-    let folder = engine.join(r"EBWebView\Default");
-    let file = folder.join("Preferences");
-    let mut all: serde_json::Value = fs::read(&file).ok().and_then(|t| serde_json::from_slice(&t).ok()).unwrap_or_else(|| json!({}));
-    if !all.is_object() || all["plugins"]["always_open_pdf_externally"] == json!(true) {
-        return;
-    }
-    if !all["plugins"].is_object() {
-        all["plugins"] = json!({});
-    }
-    all["plugins"]["always_open_pdf_externally"] = json!(true);
-    if let Err(e) = fs::create_dir_all(&folder).and_then(|()| fs::write(&file, all.to_string())) {
-        eprintln!("could not prepare the engine's profile: {e}");
-    }
-}
-
 fn text(read: impl FnOnce(*mut PWSTR) -> Result<()>) -> String {
     let mut text = PWSTR::null();
     if read(&mut text).is_ok() { take_pwstr(text) } else { String::new() }
@@ -90,7 +72,7 @@ pub fn catch_pdf(webview: &ICoreWebView2) -> Result<()> {
         let (Some(webview), Some(args)) = (webview, args) else { return Ok(()) };
         let event: Value = serde_json::from_str(&text(|p| unsafe { args.ParameterObjectAsJson(p) })).unwrap_or_default();
         let id = &event["requestId"];
-        let (method, parameters) = match as_download(&event).filter(|_| event["frameId"] == json!(*frame.borrow())) {
+        let (method, parameters) = match as_download(&event).filter(|_| frame.borrow().is_empty() || event["frameId"] == json!(*frame.borrow())) {
             Some(headers) => (w!("Fetch.continueResponse"), json!({"requestId": id, "responseCode": event["responseStatusCode"], "responseHeaders": headers})),
             None => (w!("Fetch.continueRequest"), json!({"requestId": id})),
         };
@@ -98,15 +80,14 @@ pub fn catch_pdf(webview: &ICoreWebView2) -> Result<()> {
         Ok(())
     }));
     unsafe { webview.GetDevToolsProtocolEventReceiver(w!("Fetch.requestPaused"))?.add_DevToolsProtocolEventReceived(&paused, &mut 0)? };
-    let again = webview.clone();
     devtools(webview, w!("Page.getFrameTree"), &json!({}), move |tree| {
         *main.borrow_mut() = tree.unwrap_or_default()["frameTree"]["frame"]["id"].as_str().unwrap_or_default().into();
-        let wanted = json!({"patterns": [{"resourceType": "Document", "requestStage": "Response"}]});
-        devtools(&again, w!("Fetch.enable"), &wanted, |answer| {
-            if let Err(e) = answer {
-                eprintln!("PDF files open in the engine's viewer: {e}");
-            }
-        });
+    });
+    let wanted = json!({"patterns": [{"resourceType": "Document", "requestStage": "Response"}]});
+    devtools(webview, w!("Fetch.enable"), &wanted, |answer| {
+        if let Err(e) = answer {
+            eprintln!("PDF files open in the engine's viewer: {e}");
+        }
     });
     Ok(())
 }

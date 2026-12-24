@@ -206,9 +206,7 @@ fn hook_tab(view: &WebView, id: u32, proxy: &Proxy) -> Result<()> {
             &mut 0,
         )?;
         hook_pdf(&webview)?;
-        if std::env::var("INGUN_NO_CATCH").is_err() {
-            catch_pdf(&webview)?;
-        }
+        catch_pdf(&webview)?;
         let crashed = send(Msg::Crashed);
         webview.add_ProcessFailed(
             &ProcessFailedEventHandler::create(Box::new(move |_, args| {
