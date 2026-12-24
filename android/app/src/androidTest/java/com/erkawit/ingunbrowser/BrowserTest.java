@@ -166,6 +166,7 @@ public class BrowserTest {
         while (SystemClock.uptimeMillis() < end) {
             AccessibilityNodeInfo window = TEST.getUiAutomation().getRootInActiveWindow();
             if (window != null) {
+                dismissSystemDialog(window);
                 for (AccessibilityNodeInfo node : window.findAccessibilityNodeInfosByText(label)) {
                     if (label.equalsIgnoreCase(String.valueOf(node.getText())) && node.isEnabled() && node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return;
                 }
@@ -173,7 +174,22 @@ public class BrowserTest {
             SystemClock.sleep(200);
         }
         AccessibilityNodeInfo window = TEST.getUiAutomation().getRootInActiveWindow();
-        throw new AssertionError("no button " + label + " in the window of " + (window == null ? "nobody" : window.getPackageName()));
+        throw new AssertionError("no button " + label + " in the window of " + (window == null ? "nobody" : window.getPackageName() + ": " + words(window)));
+    }
+
+    private static String words(AccessibilityNodeInfo node) {
+        StringBuilder text = new StringBuilder(node.getText() == null ? "" : node.getText() + " | ");
+        for (int i = 0; i < node.getChildCount(); i++) if (node.getChild(i) != null) text.append(words(node.getChild(i)));
+        return text.toString();
+    }
+
+    /** A slow emulator sometimes says that its own home screen does not respond, in front of the app. */
+    private static void dismissSystemDialog(AccessibilityNodeInfo window) {
+        if (!"android".contentEquals(String.valueOf(window.getPackageName()))) return;
+        // The same message about the app itself is a failure and stays.
+        String app = TEST.getTargetContext().getString(R.string.app_name);
+        if (window.findAccessibilityNodeInfosByText("responding").isEmpty() || !window.findAccessibilityNodeInfosByText(app).isEmpty()) return;
+        for (AccessibilityNodeInfo node : window.findAccessibilityNodeInfosByText("Wait")) node.performAction(AccessibilityNodeInfo.ACTION_CLICK);
     }
 
     /** Draws a window into the Download folder. A screenshot would not show the account. */

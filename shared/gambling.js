@@ -48,8 +48,11 @@
     }
     return true;
   };
+  // A frame that is hidden stops loading. Replacing its page keeps it out of the history, unlike a new `src`.
+  const show = (frame, url) => { try { frame.contentWindow.location.replace(url); } catch { } };
   const drop = node => {
     hide(node);
+    if (node.nodeName === 'IFRAME') show(node, 'about:blank');
     // Its frame goes too. A cover over the page would otherwise stay without its picture.
     for (let box = node.parentElement, i = 0; i < 4 && box && box !== document.body && !/^(MAIN|ARTICLE|FORM|TD|HTML)$/.test(box.nodeName) && empty(box); box = box.parentElement, i++) hide(box);
   };
@@ -112,6 +115,7 @@
       if (!node) continue;
       gone.delete(node);
       node.style.setProperty('display', display, priority);
+      if (node.nodeName === 'IFRAME') show(node, node.src);
     }
     hidden = [];
   };
