@@ -1,15 +1,15 @@
 // Single place for release facts. This is the only file to edit when a release is ready.
 // published: false hides every download link and the page says the app is in development.
-// Set it to true once the files are on the GitHub release, and fill in or check each size against the released file.
+// Set it to true once the files are on the GitHub release, and check each size against the released file.
 {
 const files = "https://github.com/erkawit/ingun-browser/releases/latest/download/";
 window.RELEASE = {
   published: false,
   repo: "https://github.com/erkawit/ingun-browser",
-  version: "0.2.0",
-  windows: { url: files + "IngUn-Browser-Setup-x64.exe", portable: files + "IngUn-Browser-Portable-x64.exe", size: "7.1 MB", requires: "Windows 10 / 11 64-bit" },
-  mac: { url: files + "IngUn-Browser-macOS-universal.dmg", size: "", requires: "macOS 12+, Apple silicon / Intel" },
-  android: { url: files + "IngUn-Browser-Android.apk", size: "", requires: "Android 8+" }
+  version: "0.3.1",
+  windows: { url: files + "IngUn-Browser-Setup-x64.exe", portable: files + "IngUn-Browser-Portable-x64.exe", size: "8.0 MB", requires: "Windows 10 / 11 64-bit" },
+  mac: { url: files + "IngUn-Browser-macOS-universal.dmg", size: "5.5 MB", requires: "macOS 12+, Apple silicon / Intel" },
+  android: { url: files + "IngUn-Browser-Android.apk", size: "0.33 MB", requires: "Android 8+" }
 };
 }
 // Private working set in MB on Windows, median of 3 runs. Source: desktop/tests/memory.py and the repository README.
