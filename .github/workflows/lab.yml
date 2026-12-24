@@ -54,11 +54,13 @@ jobs:
   memory:
     needs: build
     runs-on: windows-latest
+    strategy:
+      matrix: { run: [1, 2, 3] }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v7
         with: { name: lab-exe, path: exe }
-      - run: python desktop/tests/memory.py exe/ingun-browser.exe --detail
+      - run: python desktop/tests/memory.py exe/ingun-browser.exe
   android:
     runs-on: ubuntu-latest
     steps:
