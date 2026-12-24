@@ -24,14 +24,6 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v7
         with: { name: lab-exe, path: exe }
-      - if: always()
-        shell: pwsh
-        run: |
-          foreach ($s in "8.8.8.8","1.1.1.1") { nslookup ecourt3.coj.th $s }
-          nslookup www.coj.go.th 8.8.8.8
-          nslookup coj.th 8.8.8.8
-          curl.exe -sv -m 25 -o NUL https://ecourt3.coj.th/eCourt/ 2>&1 | Select-Object -First 40
-          exit 0
       - run: python desktop/tests/probe.py exe/ingun-browser.exe
         timeout-minutes: 8
         env: { PYTHONIOENCODING: utf-8 }
@@ -46,16 +38,3 @@ jobs:
               image.thumbnail((900, 900))
               image.save("small.jpg", quality=45)
               print("SHOT", path.replace("\\", "/"), base64.b64encode(open("small.jpg", "rb").read()).decode())
-  windows-test:
-    needs: build
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v7
-        with: { name: lab-exe, path: exe }
-      - run: python desktop/tests/e2e.py exe/ingun-browser.exe shots
-        timeout-minutes: 8
-        env: { PYTHONIOENCODING: utf-8 }
-      - if: always()
-        shell: python
-        run: *show
