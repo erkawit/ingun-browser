@@ -99,7 +99,7 @@ The password and the recovery code each unlock that key through Argon2id (64 MiB
 ### Signing the Android app
 
 Without a key, each build is signed with a new debug key, and Android refuses to update an app signed with another key.
-Before the first release, create a keystore and add these repository secrets:
+A release leaves the Android file out until there is a key. Create a keystore and add these repository secrets:
 
 - `INGUN_KEYSTORE_DATA`: the keystore file in Base64
 - `INGUN_KEYSTORE_PASSWORD`: its password

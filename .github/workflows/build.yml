@@ -247,6 +247,11 @@ jobs:
           pattern: "{windows,macos,android}"
           merge-multiple: true
           path: dist
+      # An app signed with a passing debug key could never be updated, so it is not published.
+      - name: Leave out Android when it has no signing key
+        env:
+          INGUN_KEYSTORE_DATA: ${{ secrets.INGUN_KEYSTORE_DATA }}
+        run: if [ -z "$INGUN_KEYSTORE_DATA" ]; then rm -f dist/*.apk; fi
       - run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "IngUn Browser $GITHUB_REF_NAME" --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}
