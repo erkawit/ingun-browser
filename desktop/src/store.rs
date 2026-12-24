@@ -34,6 +34,8 @@ pub struct Settings {
     /// Sites where blocking is turned off.
     pub block_off: Vec<String>,
     pub bookmark_bar: bool,
+    /// Small pictures of the pages next to a PDF.
+    pub pdf_thumbs: bool,
     pub save_passwords: bool,
     /// Empty means the system download folder.
     pub download_dir: String,
@@ -56,6 +58,7 @@ impl Default for Settings {
             block: true,
             block_off: Vec::new(),
             bookmark_bar: true,
+            pdf_thumbs: true,
             save_passwords: true,
             download_dir: String::new(),
             backup_file: String::new(),

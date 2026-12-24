@@ -105,10 +105,10 @@ pub fn rect(x: f64, y: f64, w: f64, h: f64) -> Rect {
 
 pub fn build_ui(host: &Rc<Host>) -> wry::Result<WebView> {
     let (w, h) = host.size();
-    let (proxy, id) = (host.proxy.clone(), host.id);
+    let (proxy, id, drops) = (host.proxy.clone(), host.id, host.proxy.clone());
     let mut context = host.context.borrow_mut();
     let builder = WebViewBuilder::new_with_web_context(&mut context)
-        .with_asynchronous_custom_protocol("ingun".into(), |_, request, responder| {
+        .with_asynchronous_custom_protocol("ingun".into(), move |_, request, responder| {
             let path = request.uri().path();
             if path.starts_with("/pdf/") {
                 return pdf::picture(path, request.uri().query().unwrap_or_default(), move |png| {
@@ -118,8 +118,17 @@ pub fn build_ui(host: &Rc<Host>) -> wry::Result<WebView> {
                     }
                 });
             }
+            if let Some(place) = path.strip_prefix("/drop/") {
+                let (tab, at) = place.split_once('/').map(|(t, a)| (t.parse(), a.parse())).unwrap_or((Ok(0), Ok(0)));
+                let query = url::form_urlencoded::parse(request.uri().query().unwrap_or_default().as_bytes());
+                let name = query.into_iter().find(|(k, _)| k == "name").map(|(_, v)| v.into_owned()).unwrap_or_default();
+                let kept = pdf::keep(&name, request.body());
+                let _ = drops.send_event(Msg::PdfDropped(tab.unwrap_or(0), kept, at.unwrap_or(0)));
+                return responder.respond(Response::new(Vec::new()));
+            }
             let (kind, body): (_, &'static [u8]) = match path {
                 "/ui.css" => ("text/css", include_bytes!("../ui/ui.css")),
+                "/print.js" => ("text/javascript", include_bytes!("../ui/print.js")),
                 "/pdf.js" => ("text/javascript", include_bytes!("../ui/pdf.js")),
                 "/ui.js" => ("text/javascript", include_bytes!("../ui/ui.js")),
                 "/logo.png" => ("image/png", include_bytes!("../ui/logo.png")),
@@ -129,7 +138,7 @@ pub fn build_ui(host: &Rc<Host>) -> wry::Result<WebView> {
                 .header("Content-Type", kind)
                 .header(
                     "Content-Security-Policy",
-                    "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: http: data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+                    "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: http: data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
                 )
                 .body(body);
             if let Ok(answer) = answer {

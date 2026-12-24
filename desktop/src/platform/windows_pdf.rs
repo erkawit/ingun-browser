@@ -1,7 +1,6 @@
 //! PDF files on Windows: taking them from the engine, the process that reads them, and printing.
 
 use super::windows::devtools;
-use crate::pdf::Asker;
 use base64::{Engine, prelude::BASE64_STANDARD};
 use serde_json::{Value, json};
 use std::{
@@ -15,20 +14,14 @@ use std::{
     rc::Rc,
     sync::atomic::{AtomicU32, Ordering},
 };
-use tao::{platform::windows::WindowExtWindows, window::Window};
 use webview2_com::{Microsoft::Web::WebView2::Win32::*, *};
 use windows::{
     Win32::{
-        Foundation::{CloseHandle, GlobalFree, HANDLE, HLOCAL, HWND, LocalFree},
-        Graphics::Gdi::{
-            BI_RGB, BITMAPINFO, BITMAPINFOHEADER, DIB_RGB_COLORS, DeleteDC, GetDeviceCaps, HDC, HORZRES, LOGPIXELSX, SRCCOPY, STRETCH_HALFTONE,
-            SetStretchBltMode, StretchDIBits, VERTRES,
-        },
+        Foundation::{CloseHandle, HANDLE, HLOCAL, LocalFree},
         Security::{
             AdjustTokenPrivileges, Authorization::ConvertStringSidToSidW, GetLengthSid, PSID, SID_AND_ATTRIBUTES, SetTokenInformation,
             TOKEN_ADJUST_DEFAULT, TOKEN_ADJUST_PRIVILEGES, TOKEN_MANDATORY_LABEL, TOKEN_QUERY, TokenIntegrityLevel,
         },
-        Storage::Xps::{AbortDoc, DOCINFOW, EndDoc, EndPage, StartDocW, StartPage},
         System::{
             JobObjects::{
                 AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_ACTIVE_PROCESS, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
@@ -39,10 +32,6 @@ use windows::{
                 GetCurrentProcess, OpenProcessToken, PROCESS_MITIGATION_POLICY, ProcessDynamicCodePolicy, ProcessExtensionPointDisablePolicy,
                 ProcessImageLoadPolicy, SetProcessMitigationPolicy,
             },
-        },
-        UI::Controls::Dialogs::{
-            PD_NOCURRENTPAGE, PD_NOSELECTION, PD_PAGENUMS, PD_RESULT_PRINT, PD_RETURNDC, PD_USEDEVMODECOPIESANDCOLLATE, PRINTDLGEXW, PRINTPAGERANGE,
-            PrintDlgExW, START_PAGE_GENERAL,
         },
     },
     core::{HSTRING, Interface, PCWSTR, PWSTR, Result, w},
@@ -78,7 +67,9 @@ pub fn catch_pdf(webview: &ICoreWebView2, opened: bool) -> Result<()> {
         let event: Value = serde_json::from_str(&text(|p| unsafe { args.ParameterObjectAsJson(p) })).unwrap_or_default();
         let id = &event["requestId"];
         let fills_tab = frame.borrow().is_empty() || event["frameId"] == json!(*frame.borrow());
-        let first = fills_tab && unused.replace(false);
+        // An answer that only sends the tab on to another address is not its first page.
+        let moved = event["responseStatusCode"].as_u64().is_some_and(|s| (300..400).contains(&s));
+        let first = fills_tab && !moved && unused.replace(false);
         // The engine closes a tab that starts with a download and never says how the download ended.
         // A page that asks for the file again makes it the second thing in the tab. What a form sent
         // is not sent twice.
@@ -260,106 +251,5 @@ pub fn drop_rights() -> Result<()> {
         // No libraries from other computers or from folders that low integrity can write to.
         forbid(ProcessImageLoadPolicy, 0b11)?;
         forbid(ProcessExtensionPointDisablePolicy, 1)
-    }
-}
-
-/// Opens the print dialog of Windows, where Enter prints, and prints on another thread.
-pub fn print_pdf(window: &Window, name: &str, sizes: Vec<[f64; 2]>, pages: Asker) {
-    if sizes.is_empty() {
-        return;
-    }
-    let mut ranges = [PRINTPAGERANGE::default(); 20];
-    let mut dialog = PRINTDLGEXW {
-        lStructSize: size_of::<PRINTDLGEXW>() as u32,
-        hwndOwner: HWND(window.hwnd() as *mut _),
-        Flags: PD_RETURNDC | PD_NOSELECTION | PD_NOCURRENTPAGE | PD_USEDEVMODECOPIESANDCOLLATE,
-        nMaxPageRanges: ranges.len() as u32,
-        lpPageRanges: ranges.as_mut_ptr(),
-        nMinPage: 1,
-        nMaxPage: sizes.len() as u32,
-        nCopies: 1,
-        nStartPage: START_PAGE_GENERAL,
-        ..Default::default()
-    };
-    let asked = unsafe { PrintDlgExW(&mut dialog) };
-    for block in [dialog.hDevMode, dialog.hDevNames] {
-        if !block.is_invalid() {
-            let _ = unsafe { GlobalFree(Some(block)) };
-        }
-    }
-    if let Err(e) = asked {
-        return eprintln!("no print dialog: {e}");
-    }
-    if dialog.hDC.is_invalid() {
-        return;
-    }
-    let printer = dialog.hDC.0 as usize;
-    if dialog.dwResultAction != PD_RESULT_PRINT {
-        let _ = unsafe { DeleteDC(dialog.hDC) };
-        return;
-    }
-    let chosen: Vec<usize> = if dialog.Flags.contains(PD_PAGENUMS) {
-        ranges[..dialog.nPageRanges as usize].iter().flat_map(|r| r.nFromPage.min(r.nToPage)..=r.nToPage.max(r.nFromPage)).map(|p| p as usize - 1).collect()
-    } else {
-        (0..sizes.len()).collect()
-    };
-    let name = HSTRING::from(name);
-    std::thread::spawn(move || {
-        let printer = HDC(printer as *mut _);
-        unsafe {
-            let document = DOCINFOW { cbSize: size_of::<DOCINFOW>() as i32, lpszDocName: PCWSTR(name.as_ptr()), ..Default::default() };
-            if StartDocW(printer, &document) > 0 {
-                let printed = chosen.into_iter().filter(|p| *p < sizes.len()).all(|page| print_page(printer, &pages, page, sizes[page]));
-                if printed { EndDoc(printer) } else { AbortDoc(printer) };
-            }
-            let _ = DeleteDC(printer);
-        }
-    });
-}
-
-/// Fits the page to the paper without making it larger, and turns it when it is wide.
-unsafe fn print_page(printer: HDC, pages: &Asker, page: usize, [w, h]: [f64; 2]) -> bool {
-    unsafe {
-        let get = |what| f64::from(GetDeviceCaps(Some(printer), what));
-        let (room_w, room_h, dpi) = (get(HORZRES), get(VERTRES), get(LOGPIXELSX));
-        let turn = (w > h) != (room_w > room_h);
-        let (w, h) = if turn { (h, w) } else { (w, h) };
-        let (full_w, full_h) = (w / 72.0 * dpi, h / 72.0 * dpi);
-        let fit = (room_w / full_w).min(room_h / full_h).min(1.0);
-        let (out_w, out_h) = (full_w * fit, full_h * fit);
-        // 300 dots per inch are enough for text, and keep the memory for one page small.
-        let sharp = (300.0 / dpi).min(1.0).min((40e6 / (out_w * out_h)).sqrt());
-        let (width, height) = ((out_w * sharp) as usize, (out_h * sharp) as usize);
-        let mut pixels = pages.ask(json!({"do": "print", "page": page, "width": width, "height": height, "turn": turn}));
-        if width == 0 || pixels.len() != width * height * 4 {
-            return false;
-        }
-        // Printer drivers expect the last row first.
-        let row = width * 4;
-        for y in 0..height / 2 {
-            let (top, bottom) = pixels.split_at_mut((height - 1 - y) * row);
-            top[y * row..][..row].swap_with_slice(&mut bottom[..row]);
-        }
-        let header = BITMAPINFO {
-            bmiHeader: BITMAPINFOHEADER {
-                biSize: size_of::<BITMAPINFOHEADER>() as u32,
-                biWidth: width as i32,
-                biHeight: height as i32,
-                biPlanes: 1,
-                biBitCount: 32,
-                biCompression: BI_RGB.0,
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-        if StartPage(printer) <= 0 {
-            return false;
-        }
-        SetStretchBltMode(printer, STRETCH_HALFTONE);
-        let (x, y) = (((room_w - out_w) / 2.0) as i32, ((room_h - out_h) / 2.0) as i32);
-        StretchDIBits(
-            printer, x, y, out_w as i32, out_h as i32, 0, 0, width as i32, height as i32, Some(pixels.as_ptr().cast()), &header, DIB_RGB_COLORS, SRCCOPY,
-        );
-        EndPage(printer) > 0
     }
 }

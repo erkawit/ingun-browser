@@ -211,7 +211,7 @@ function drawBar() {
   $('shield').className = state.blockHere ? 'on' : 'off';
   $('shield').title = $('shield').ariaLabel = t(state.blockHere ? 'shieldOn' : 'shieldOff');
   $('print').disabled = !web;
-  $('capture').disabled = !web || state.pdf;
+  $('capture').disabled = !web || state.pdf || state.print;
   $('downloads').classList.toggle('busy', state.downloads > 0);
   $('private').hidden = !state.private;
   const marks = $('marks');
@@ -303,10 +303,23 @@ function drawAsk(message) {
   const { kind, site = '', locked, device } = message, host = site.replace(/^https?:\/\//, '');
   const button = (text, run, go) => el('button', { type: 'button', className: go ? 'btn go' : 'btn', onclick: run }, text);
   const close = button(t('notNow'), () => { post('login', { do: 'skip' }); drawAsk({}); });
+  if (kind === 'note') {
+    bar.onsubmit = e => { e.preventDefault(); drawAsk({}); };
+    bar.replaceChildren(icon(message.bad ? 'warn' : 'print'), el('span', {}, message.text), el('button', { className: 'btn' }, t('close')));
+    return layout();
+  }
+  if (kind === 'pdfKey') {
+    const input = el('input', { type: 'password', placeholder: t('password'), ariaLabel: t('password'), autocomplete: 'off' });
+    const { doc, at } = message;
+    bar.onsubmit = e => { e.preventDefault(); drawAsk({}); askPdf('unlock', { doc, at, password: input.value }); };
+    bar.replaceChildren(...[icon('lock'), el('span', {}, `${t('pdfKey')} ${message.name}`), message.again && el('span', { className: 'bad' }, t('pdfWrong')), input, el('button', { className: 'btn go' }, t('add')), button(t('cancel'), () => { drawAsk({}); askPdf('skip', { doc }); })].filter(Boolean));
+    layout();
+    return input.focus();
+  }
   if (kind === 'capture' || kind === 'saved') {
     const again = what => button(t(what === 'downloadOpen' ? 'open' : 'show'), () => { post(what, { id: message.id }); drawAsk({}); });
     bar.onsubmit = e => e.preventDefault();
-    bar.replaceChildren(icon('camera'), el('span', {}, kind === 'capture' ? t('capturing') : message.ok ? `${t('captured')} ${message.name}` : t('captureFailed')),
+    bar.replaceChildren(icon(message.what === 'pdf' ? 'down' : 'camera'), el('span', {}, kind === 'capture' ? t('capturing') : message.ok ? `${t('captured')} ${message.name}` : t(message.what === 'pdf' ? 'pdfFailed' : 'captureFailed')),
       ...(message.ok ? [again('downloadOpen'), again('downloadShow')] : []), el('button', { type: 'button', className: 'btn', onclick: () => drawAsk({}) }, t('close')));
     return layout();
   }
@@ -348,14 +361,16 @@ const section = (...children) => $('page').replaceChildren(el('section', {}, ...
 const load = (page, text) => post('data', { page, text });
 
 function drawPage() {
-  const key = [state.active, state.url, state.problem, state.pdf, thai, state.private].join('|');
+  const key = [state.active, state.url, state.problem, state.pdf, state.print, thai, state.private].join('|');
   if (key === shown) return;
   shown = key;
   leavePdf();
+  leavePrint();
   if (state.problem) {
     section(el('div', { className: 'start' }, el('h1', {}, t(state.problem)), el('p', { className: 'note' }, pretty(state.url)), el('p', { className: 'note' }, t(state.problem + 'Note')), el('p', { style: 'margin-top:22px' }, el('button', { className: 'btn go', onclick: () => post('reload') }, t('retry')))));
     return;
   }
+  if (state.print) return drawPrint();
   if (state.pdf) return drawPdf();
   if (!state.url.startsWith('ingun:')) return $('page').replaceChildren();
   const page = state.url.slice(6);
@@ -660,7 +675,9 @@ function receive(message) {
     case 'accountDone': if (message.slot === 'password') usedCode = ''; form = ''; mark = ''; load('account'); break;
     case 'secret': secret(message.entry, message.secret); break;
     case 'imported': imported(message.counts); break;
-    case 'pdf': if (state.pdf) ({ open: pdfOpened, text: a => pdfText(a.page, a), find: pdfFound })[message.kind](message.answer); break;
+    case 'pdf': if (state.pdf && !state.print) ({ open: pdfOpened, pages: pdfPages, locked: pdfKey, text: pdfText, find: pdfFound })[message.kind](message.answer); break;
+    case 'print': printAnswer(message.kind, message.answer); break;
+    case 'unsaved': askUnsaved(message); break;
     case 'pdfZoom': zoomPdf(message.step); break;
     case 'suggest': drawHints(message); break;
     case 'focusUrl': $('url').focus(); $('url').select(); break;

@@ -97,6 +97,39 @@ impl Asker {
     }
 }
 
+/// A PDF file with its password.
+pub type Locked = (PathBuf, String);
+
+/// Writes a new file with the given pages, each named by its file and its place in that file.
+/// The first file is the base, so that its bookmarks and forms stay for the pages that stay.
+pub fn export(files: &[Locked], pages: &[(usize, u32)], target: &Path) -> io::Result<()> {
+    let (first, others) = files.split_first().ok_or(io::ErrorKind::NotFound)?;
+    let mut worker = Worker::start(&first.0, &first.1)?;
+    let request = json!({"do": "save", "files": others.len(), "pages": pages});
+    write_block(&mut worker.input, request.to_string().as_bytes())?;
+    for (path, password) in others {
+        worker.send_file(path, password)?;
+    }
+    let made = read_block(&mut worker.output)?;
+    if !made.starts_with(b"%PDF") {
+        return Err(io::Error::other("the new file could not be made"));
+    }
+    // A name of its own first, so that a full disk does not damage a file that is already there.
+    let mut part = target.as_os_str().to_owned();
+    part.push(".part");
+    std::fs::write(&part, made).and_then(|()| std::fs::rename(&part, target)).inspect_err(|_| drop(std::fs::remove_file(&part)))
+}
+
+/// Keeps a file that was dropped on the viewer, for as long as the viewer shows it.
+pub fn keep(name: &str, bytes: &[u8]) -> Option<PathBuf> {
+    if bytes.len() as u64 > LARGEST_FILE || !bytes[..bytes.len().min(1024)].windows(4).any(|w| w == b"%PDF") {
+        return None;
+    }
+    let path = crate::view::free_path(&cache(), &crate::view::safe_name(name));
+    std::fs::write(&path, bytes).ok()?;
+    Some(path)
+}
+
 /// The page picture for a path such as `/pdf/3/0?w=900`.
 pub fn picture(path: &str, query: &str, reply: impl FnOnce(Vec<u8>) + Send + 'static) {
     let mut parts = path.trim_start_matches("/pdf/").split('/').map(str::parse::<u32>);
@@ -159,9 +192,6 @@ struct Worker {
 
 impl Worker {
     fn start(path: &Path, password: &str) -> io::Result<Self> {
-        if std::fs::metadata(path)?.len() > LARGEST_FILE {
-            return Err(io::Error::other("the file is too large"));
-        }
         let mut command = Command::new(std::env::current_exe()?);
         command.arg(WORKER).arg(library()?).stdin(Stdio::piped()).stdout(Stdio::piped());
         #[cfg(windows)]
@@ -179,10 +209,17 @@ impl Worker {
             #[cfg(windows)]
             _job: job?,
         };
-        write_block(&mut worker.input, password.as_bytes())?;
-        write_block(&mut worker.input, &std::fs::read(path)?)?;
+        worker.send_file(path, password)?;
         worker.pages = read_block(&mut worker.output)?;
         Ok(worker)
+    }
+
+    fn send_file(&mut self, path: &Path, password: &str) -> io::Result<()> {
+        if std::fs::metadata(path)?.len() > LARGEST_FILE {
+            return Err(io::Error::other("the file is too large"));
+        }
+        write_block(&mut self.input, password.as_bytes())?;
+        write_block(&mut self.input, &std::fs::read(path)?)
     }
 
     fn ask(&mut self, what: &Value) -> io::Result<Vec<u8>> {
@@ -309,6 +346,10 @@ mod worker {
         FPDFAction_GetDest(Handle, Handle) -> Handle;
         FPDFAction_GetURIPath(Handle, Handle, *mut c_void, c_ulong) -> c_ulong;
         FPDFDest_GetDestPageIndex(Handle, Handle) -> c_int;
+        FPDF_ImportPagesByIndex(Handle, Handle, *const c_int, c_ulong, c_int) -> c_int;
+        FPDFPage_Delete(Handle, c_int);
+        FPDF_MovePages(Handle, *const c_int, c_ulong, c_int) -> c_int;
+        FPDF_SaveAsCopy(Handle, *mut Output, c_ulong) -> c_int;
     }
 
     const ANNOTATIONS: c_int = 1;
@@ -316,6 +357,24 @@ mod worker {
     const RED_FIRST: c_int = 0x10;
     const BGRX: c_int = 3;
     const MOST_RESULTS: usize = 1000;
+
+    /// Collects a saved file.
+    #[repr(C)]
+    struct Output {
+        version: c_int,
+        write: unsafe extern "C" fn(*mut Output, *const c_void, c_ulong) -> c_int,
+        bytes: Vec<u8>,
+    }
+
+    unsafe extern "C" fn collect(output: *mut Output, data: *const c_void, length: c_ulong) -> c_int {
+        // SAFETY: PDFium passes the structure that `save` gave it, and a buffer of the stated length.
+        let (output, data) = unsafe { (&mut *output, std::slice::from_raw_parts(data.cast::<u8>(), length as usize)) };
+        if output.bytes.len() + data.len() > super::LARGEST_FILE as usize {
+            return 0;
+        }
+        output.bytes.extend_from_slice(data);
+        1
+    }
 
     struct Document {
         pdfium: Pdfium,
@@ -374,6 +433,12 @@ mod worker {
         {
             let request: Value = serde_json::from_slice(&request).unwrap_or_default();
             let page = request["page"].as_i64().unwrap_or(0) as c_int;
+            if request["do"] == json!("save") {
+                // This changes the document, so nothing else can follow.
+                let made = doc.save(&request, &mut input).unwrap_or_default();
+                drop(write_block(&mut output, &made));
+                return;
+            }
             answer = match request["do"].as_str().unwrap_or_default() {
                 "picture" => doc.picture(page, request["width"].as_u64().unwrap_or(800) as usize).unwrap_or_default(),
                 "print" => doc.for_printer(page, &request).unwrap_or_default(),
@@ -385,6 +450,52 @@ mod worker {
     }
 
     impl Document {
+        /// Puts pages of this and the files that follow in the given order, in place.
+        fn save(&self, request: &Value, input: &mut impl io::Read) -> Option<Vec<u8>> {
+            let wanted: Vec<(usize, c_int)> = serde_json::from_value(request["pages"].clone()).ok()?;
+            let own = self.pages as usize;
+            let mut kept = vec![false; own];
+            for (_, page) in wanted.iter().filter(|(file, _)| *file == 0) {
+                *kept.get_mut(usize::try_from(*page).ok()?)? = true;
+            }
+            // Where each page is once all files are in one: first the pages that stay, then file after file.
+            let mut places: Vec<(usize, c_int)> = (0..self.pages).filter(|p| kept[*p as usize]).map(|p| (0, p)).collect();
+            let p = &self.pdfium;
+            let mut count = self.pages;
+            for file in 1..=request["files"].as_u64()? as usize {
+                let (password, bytes) = (CString::new(read_block(input).ok()?).ok()?, read_block(input).ok()?);
+                let pages: Vec<c_int> = wanted.iter().filter(|(f, _)| *f == file).map(|(_, p)| *p).collect();
+                if pages.is_empty() {
+                    continue;
+                }
+                // PDFium reads from the bytes for as long as the document is open.
+                let bytes = bytes.leak();
+                let done = unsafe {
+                    let other = (p.FPDF_LoadMemDocument64)(bytes.as_ptr().cast(), bytes.len(), password.as_ptr());
+                    !other.is_null() && (p.FPDF_ImportPagesByIndex)(self.handle, other, pages.as_ptr(), pages.len() as c_ulong, count) != 0
+                };
+                if !done {
+                    return None;
+                }
+                count += pages.len() as c_int;
+                places.extend(pages.into_iter().map(|p| (file, p)));
+            }
+            for page in (0..own).rev().filter(|p| !kept[*p]) {
+                unsafe { (p.FPDFPage_Delete)(self.handle, page as c_int) };
+            }
+            let order: Vec<c_int> = wanted.iter().map(|w| places.iter().position(|p| p == w).map(|i| i as c_int)).collect::<Option<_>>()?;
+            if order.is_empty() || order.len() != places.len() {
+                return None;
+            }
+            let sorted = order.is_sorted();
+            if !sorted && unsafe { (p.FPDF_MovePages)(self.handle, order.as_ptr(), order.len() as c_ulong, 0) } == 0 {
+                return None;
+            }
+            let mut output = Output { version: 1, write: collect, bytes: Vec::new() };
+            const WHOLE: c_ulong = 2;
+            (unsafe { (p.FPDF_SaveAsCopy)(self.handle, &raw mut output, WHOLE) } != 0).then_some(output.bytes)
+        }
+
         fn size(&self, index: c_int) -> [f64; 2] {
             let (mut w, mut h) = (0.0, 0.0);
             unsafe { (self.pdfium.FPDF_GetPageSizeByIndex)(self.handle, index, &mut w, &mut h) };
@@ -403,13 +514,14 @@ mod worker {
             Some(Page { doc: self, handle, text })
         }
 
-        /// Four bytes per pixel. The fourth is not used.
-        fn draw(&self, page: &Page, width: usize, height: usize, rotate: c_int, flags: c_int) -> Option<Vec<u8>> {
-            if width == 0 || height == 0 || width * height > 120_000_000 {
+        /// Draws the rows from `top` on of a picture with the given width and full height.
+        /// A pixel has four bytes, of which the fourth is not used.
+        fn draw(&self, page: &Page, [width, full, top, height]: [usize; 4], rotate: c_int, flags: c_int) -> Option<Vec<u8>> {
+            if width == 0 || height == 0 || width.checked_mul(height)? > 120_000_000 || full.max(top) > 1 << 20 {
                 return None;
             }
             let mut pixels = vec![0_u8; width * height * 4];
-            let (w, h) = (width as c_int, height as c_int);
+            let (w, h, y, all) = (width as c_int, height as c_int, -(top as c_int), full as c_int);
             // SAFETY: the buffer has the stated size and outlives the bitmap.
             unsafe {
                 let p = &self.pdfium;
@@ -418,9 +530,9 @@ mod worker {
                     return None;
                 }
                 (p.FPDFBitmap_FillRect)(bitmap, 0, 0, w, h, 0xffff_ffff);
-                (p.FPDF_RenderPageBitmap)(bitmap, page.handle, 0, 0, w, h, rotate, flags);
+                (p.FPDF_RenderPageBitmap)(bitmap, page.handle, 0, y, w, all, rotate, flags);
                 if !self.forms.is_null() {
-                    (p.FPDF_FFLDraw)(self.forms, bitmap, page.handle, 0, 0, w, h, rotate, flags);
+                    (p.FPDF_FFLDraw)(self.forms, bitmap, page.handle, 0, y, w, all, rotate, flags);
                 }
                 (p.FPDFBitmap_Destroy)(bitmap);
             }
@@ -432,7 +544,7 @@ mod worker {
             let width = width.clamp(16, 6000);
             let [w, h] = self.size(index);
             let height = (width as f64 * h / w).round() as usize;
-            let mut pixels = self.draw(&page, width, height, 0, ANNOTATIONS | RED_FIRST)?;
+            let mut pixels = self.draw(&page, [width, height, 0, height], 0, ANNOTATIONS | RED_FIRST)?;
             // Red, green and blue move together in place; the unused byte goes.
             for i in 0..width * height {
                 pixels.copy_within(i * 4..i * 4 + 3, i * 3);
@@ -441,11 +553,11 @@ mod worker {
             crate::capture::encode(width as u32, height as u32, &pixels).ok()
         }
 
-        /// Pixels as Windows printers take them, turned when that suits the paper better.
+        /// A strip of a page as Windows printers take it, turned when that suits the paper better.
         fn for_printer(&self, index: c_int, request: &Value) -> Option<Vec<u8>> {
             let page = self.page(index, false)?;
             let get = |name: &str| request[name].as_u64().unwrap_or(0) as usize;
-            self.draw(&page, get("width"), get("height"), c_int::from(request["turn"] == json!(true)), ANNOTATIONS | FOR_PRINTING)
+            self.draw(&page, [get("width"), get("height"), get("top"), get("rows")], c_int::from(request["turn"] == json!(true)), ANNOTATIONS | FOR_PRINTING)
         }
 
         fn text(&self, index: c_int) -> Value {

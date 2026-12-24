@@ -6,16 +6,19 @@
 
 Works the same on Windows, macOS and Linux. Needs no packages.
 """
+import base64
 import http.server
 import json
 import os
 import pathlib
 import queue
+import re
 import subprocess
 import sys
 import tempfile
 import threading
 import time
+import zlib
 
 WINDOWS, MAC = sys.platform == "win32", sys.platform == "darwin"
 
@@ -64,6 +67,17 @@ def make_pdf(pages):
         out += f"{i + 1} 0 obj\n{body}\nendobj\n".encode()
     table = "".join(f"{p:010} 00000 n \n" for p in places)
     return out + f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n{table}trailer\n<</Size {len(objects) + 1}/Root 1 0 R>>\nstartxref\n{len(out)}\n%%EOF\n".encode()
+
+
+def pdf_text(path):
+    """Everything in a file, with its compressed parts unpacked."""
+    data = path.read_bytes()
+    for part in re.findall(rb"stream\r?\n(.*?)\r?\nendstream", data, re.S):
+        try:
+            data += zlib.decompress(part)
+        except zlib.error:
+            pass
+    return data
 
 
 PDF = make_pdf([f"Page number {n}" for n in range(1, 41)])
@@ -366,13 +380,50 @@ def main():
         b.wait("paste and go", lambda d: tab(d)["title"] == "Two")
 
     def printing():
+        """The print page shows the page as sheets, and changes them when the options change."""
+        if MAC:
+            return
         if WINDOWS:
-            b.open(site + "/two", "Two")
+            b.open(site + "/tall", "Tall")
             b.send("print")
+            b.wait_eval("sheets", "job?.nodes.length>2&&job.go.disabled===false", True, ui=True)
+            b.wait_eval("picture of a sheet", "document.querySelector('.sheet img')?.naturalWidth>300", True, ui=True)
+            screenshot(shots, "print")
+            sheets = b.eval("job.nodes.length", ui=True)
+            b.eval("job.f.turn.value='wide',job.f.turn.dispatchEvent(new Event('change')),1", ui=True)
+            b.wait_eval("wide sheets", f"job.nodes.length>{sheets}&&job.nodes[0].clientWidth>job.nodes[0].clientHeight", True, ui=True)
+            b.eval("job.f.which.value='some',job.f.range.value='2-3',planSheets(),job.f.printer.value=PDF_FILE,choosePrinter(),1", ui=True)
+            b.wait_eval("two chosen", "job.nodes.length===2&&!job.go.disabled", True, ui=True)
+            saved = root / "page.pdf"
+            b.send("printing", do="save", pages=[1, 2], path=str(saved))
+            b.wait("page saved as a PDF", lambda d: saved.exists() and not d["dump"]["print"])
+            assert saved.read_bytes().startswith(b"%PDF")
+            b.eval("drawAsk({}),1", ui=True)
+            b.send("print")
+            b.wait_eval("print page again", "!!job&&job.go.disabled===false", True, ui=True)
+            b.send("printing", do="system")
             print_dialog("print")
+        book = root / "book.pdf"
+        book.write_bytes(make_pdf([f"Sheet {n}" for n in range(1, 13)]))
+        b.send("open", url=book.as_uri())
+        b.wait_eval("a PDF", "pdf&&pdf.pages.length", 12, ui=True)
+        b.send("print")
+        b.wait_eval("its sheets", "job?.nodes.length===12&&job.go.disabled===false", True, ui=True)
+        b.wait_eval("only sheets near the screen", "document.querySelectorAll('.sheet img').length>0&&document.querySelectorAll('.sheet img').length<9", True, ui=True)
+        b.eval("job.f.which.value='some',job.f.range.value='2-4, 9',job.f.range.hidden=false,planSheets(),1", ui=True)
+        assert b.eval("job.chosen.join()", ui=True) == "1,2,3,8"
+        screenshot(shots, "print-pdf")
+        if not WINDOWS:
+            b.eval("startPrint(),1", ui=True)
+            b.wait("printed", lambda d: not d["dump"]["print"] and d["dump"]["pdf"])
+            b.wait_eval("message", "asking&&asking.kind", "note", ui=True)
+            b.eval("drawAsk({}),1", ui=True)
+        else:
+            b.send("printing", do="close")
+        b.send("close")
 
     def print_dialog(name, target=None):
-        """The system dialog must open and take the keyboard. Enter then prints, which is tried with a target."""
+        """The system's print dialog must open, or with a target the question of its PDF printer for a file name."""
         import ctypes
 
         def dialog():
@@ -381,27 +432,20 @@ def main():
             ctypes.windll.user32.GetWindowTextW(window, title, 99)
             return window if kind.value == "#32770" else 0, title.value
 
-        def wait_for(what, old=0):
+        def wait_for(what):
             end = time.time() + 15
-            while dialog()[0] in (0, old) and time.time() < end:
+            while not dialog()[0] and time.time() < end:
                 time.sleep(0.3)
-            assert dialog()[0] not in (0, old), f"no {what}: {dialog()}"
-            return dialog()[0]
+            assert dialog()[0], f"no {what}: {dialog()}"
 
         try:
-            first = wait_for("print dialog")
+            wait_for("dialog")
+            time.sleep(1)
         finally:
             screenshot(shots, name)
         if not target:
             press("escape")
-            time.sleep(1)
-            return
-        press("enter")
-        try:
-            wait_for("question for a file name", first)
-            time.sleep(1)
-        finally:
-            screenshot(shots, name + "-file")
+            return time.sleep(1)
         powershell(f"Add-Type -AssemblyName System.Windows.Forms;[System.Windows.Forms.SendKeys]::SendWait('{str(target).replace('~', '{~}')}{{ENTER}}')")
 
     def find():
@@ -486,7 +530,7 @@ def main():
         b.send("open", url=file.as_uri())
         d = b.wait("PDF tab", lambda d: d["dump"]["pdf"] and tab(d)["title"] == "คู่มือ.pdf")
         assert d["awake"] == awake, "a PDF needs no web view"
-        b.wait_eval("pages", "pdf&&pdf.sizes.length", 40, ui=True)
+        b.wait_eval("pages", "pdf&&pdf.pages.length", 40, ui=True)
         b.wait_eval("first page drawn", "[...document.querySelectorAll('#leaf0 img')].map(i=>i.naturalWidth>300&&i.complete).join()", "true", ui=True)
         b.wait_eval("text", "document.querySelector('#leaf0 .words')?.innerText.trim()", "Page number 1", ui=True)
         assert b.eval("document.querySelectorAll('.leaf img').length", ui=True) < 8, "only pages near the screen are drawn"
@@ -499,19 +543,20 @@ def main():
         b.wait_eval("link", "document.querySelectorAll('#leaf0 .words a').length", 1, ui=True)
         b.eval("document.querySelector('#leaf0 .words a').click(),1", ui=True)
         b.wait_eval("link followed", "currentLeaf()>37", True, ui=True)
+        edit_pdf(file)
         width = b.eval("$('leaf0').clientWidth", ui=True)
         b.send("zoomIn")
         b.wait_eval("zoomed", f"$('leaf0').clientWidth>{width}", True, ui=True)
         if WINDOWS:
-            b.send("print")
-            print_dialog("print-pdf")
             # Enter alone has to print, here into a new PDF file.
             short, printed = root / "short.pdf", root / "printed.pdf"
             short.write_bytes(make_pdf(["Sheet 1", "Sheet 2"]))
             b.send("open", url=short.as_uri())
-            b.wait_eval("two pages", "pdf&&pdf.sizes.length", 2, ui=True)
+            b.wait_eval("two pages", "pdf&&pdf.pages.length", 2, ui=True)
             powershell("(Get-CimInstance Win32_Printer -Filter \"Name='Microsoft Print to PDF'\")|Invoke-CimMethod -MethodName SetDefaultPrinter|Out-Null")
             b.send("print")
+            b.wait_eval("ready to print", "job?.nodes.length===2&&job.go.disabled===false&&job.f.printer.value", "Microsoft Print to PDF", ui=True)
+            press("enter")
             print_dialog("print-enter", printed)
             end = time.time() + 40
             while not (printed.exists() and printed.stat().st_size > 1000) and time.time() < end:
@@ -519,7 +564,7 @@ def main():
             assert printed.exists(), "Enter printed nothing"
             time.sleep(2)
             b.send("open", url=printed.as_uri())
-            b.wait_eval("printed pages", "pdf&&pdf.sizes.length", 2, ui=True)
+            b.wait_eval("printed pages", "pdf&&pdf.pages.length", 2, ui=True)
             screenshot(shots, "printed")
             b.send("close")
             b.send("close")
@@ -529,7 +574,7 @@ def main():
         if WINDOWS:
             b.eval("document.getElementById('pdf').click(),1")
             b.wait("PDF from the web", lambda d: d["dump"]["pdf"] and tab(d)["title"] == "doc.pdf" and d["dump"]["url"].endswith("/doc.pdf"))
-            b.wait_eval("its pages", "pdf&&pdf.sizes.length", 40, ui=True)
+            b.wait_eval("its pages", "pdf&&pdf.pages.length", 40, ui=True)
             assert not any(x["path"].endswith("doc.pdf") for x in b.dump()["downloads"])
             b.send("back")
             b.wait("back to the page", lambda d: tab(d)["title"] == "Links" and not d["dump"]["pdf"])
@@ -549,6 +594,44 @@ def main():
         b.eval("document.getElementById('saved').click(),1")
         b.wait("PDF download", lambda d: any(x["path"].endswith("saved.pdf") and x["state"] == "done" for x in d["downloads"]))
         b.send("close")
+
+    def edit_pdf(file):
+        """Pages come in from another file, go, change places and end up in new files."""
+        extra = json.dumps(base64.b64encode(make_pdf(["Extra one", "Extra two"])).decode())
+        first = "pdf.pages.map(p=>p[1]).join()"
+        b.wait_eval("thumbnails", "document.querySelectorAll('.thumb img').length>2&&document.querySelectorAll('.thumb img').length<25", True, ui=True)
+        b.eval("pickThumb(3,{}),pickThumb(39,{shiftKey:true}),deletePicked(),1", ui=True)
+        b.wait_eval("pages deleted", first, "0,1,2", ui=True)
+        b.eval(f"addFiles([new File([Uint8Array.from(atob({extra}),c=>c.charCodeAt(0))],'extra.pdf'),new File(['no'],'no.pdf')],1),1", ui=True)
+        b.wait_eval("pages added", first, "0,0,1,1,2", ui=True)
+        b.wait_eval("a file that is no PDF", "asking&&asking.bad&&pdf.queue.length===0&&!pdf.adding", True, ui=True)
+        b.eval("showPdfPage(1),1", ui=True)
+        b.wait_eval("text of the added page", "document.querySelector('#leaf1 .words')?.innerText.trim()", "Extra one", ui=True)
+        b.eval("drawAsk({}),pickThumb(0,{}),pickThumb(2,{ctrlKey:true}),1", ui=True)
+        screenshot(shots, "pdf-edit")
+        b.eval("undoPdf(),1", ui=True)
+        b.wait_eval("undone", first, "0,1,2", ui=True)
+        b.eval("setPages([pdf.pages[2],pdf.pages[0]]),1", ui=True)
+        b.wait_eval("moved", first, "2,0", ui=True)
+        part, whole = root / "part.pdf", root / "whole.pdf"
+        b.send("pdf", do="export", pages=[0], path=str(part))
+        b.wait("part saved", lambda d: part.exists())
+        # Closing asks first, and saving leads on to what was asked for.
+        b.wait("edited", lambda d: d["dump"]["edited"])
+        before = len(b.dump()["dump"]["tabs"])
+        b.send("close")
+        b.wait_eval("question about the changes", "$('modal')?.open", True, ui=True)
+        screenshot(shots, "pdf-unsaved")
+        assert len(b.dump()["dump"]["tabs"]) == before
+        b.eval("$('modal').remove(),1", ui=True)
+        b.send("pdf", do="export", path=str(whole))
+        b.wait_eval("the new file", "pdf&&pdf.pages.length===2&&!pdf.edited&&state.url.endsWith('whole.pdf')", True, ui=True)
+        b.wait_eval("its first page", "document.querySelector('#leaf0 .words')?.innerText.trim()", "Page number 3", ui=True)
+        for path, there, gone in ((part, b"number 3)", b"number 1)"), (whole, b"number 1)", b"number 40)")):
+            data = pdf_text(path)
+            assert there in data and gone not in data, f"{path.name}: a deleted page is still in the file"
+        b.send("go", text=file.as_uri())
+        b.wait_eval("the old file", "pdf&&pdf.pages.length", 40, ui=True)
 
     def account():
         """Makes an account, saves a login from a page, fills it in, and brings it back from a backup."""

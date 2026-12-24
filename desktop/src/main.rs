@@ -74,6 +74,15 @@ pub enum Msg {
     ForgetCopied,
     /// What the PDF process answered, and to which question.
     Pdf(TabId, &'static str, Value),
+    /// A file dropped on the pages of a PDF, and the place for it. None if it was not a PDF.
+    PdfDropped(TabId, Option<PathBuf>, usize),
+    PdfSaved { tab: TabId, path: PathBuf, whole: bool, then: Value, error: Option<String> },
+    /// The engine made a page into a PDF for the print page.
+    Sheets(TabId, PathBuf, bool),
+    /// What a printer said, or how printing went.
+    Print(WinId, &'static str, Value),
+    /// A command that waited for an answer about unsaved changes.
+    Again(WinId, Value),
     /// The page was scrolled through and is ready for its picture.
     Capture { tab: TabId, full: bool, path: PathBuf },
     Captured { win: WinId, id: u64, error: Option<String> },
@@ -125,7 +134,7 @@ fn main() {
             Event::UserEvent(msg) => app.handle(target, msg),
             Event::Opened { urls } => app.handle(target, Msg::Open(urls.into_iter().map(String::from).collect())),
             Event::WindowEvent { window_id, event, .. } => match event {
-                WindowEvent::CloseRequested => app.close_window(window_id),
+                WindowEvent::CloseRequested => app.close_window(target, window_id),
                 WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => app.resized(window_id),
                 WindowEvent::Focused(true) => app.focused(window_id),
                 WindowEvent::ThemeChanged(_) => app.apply_theme(),

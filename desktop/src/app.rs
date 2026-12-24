@@ -3,6 +3,7 @@
 pub mod account;
 mod document;
 mod picture;
+pub mod print;
 
 use account::Account;
 use crate::{
@@ -55,7 +56,9 @@ struct Tab {
     /// "crash" or "error" when the interface shows a message in place of the page.
     problem: &'static str,
     /// The PDF file the interface shows for this tab.
-    pdf: Option<PathBuf>,
+    pdf: Option<document::Shown>,
+    /// The print page covers this tab.
+    print: Option<print::Sheets>,
     /// The address the engine started to load last.
     started: String,
     used: Instant,
@@ -88,6 +91,7 @@ impl Tab {
             playing: false,
             problem: "",
             pdf: None,
+            print: None,
             started: String::new(),
             used: Instant::now(),
             trail: Vec::new(),
@@ -383,9 +387,9 @@ impl App {
         }
     }
 
-    pub fn close_window(&mut self, id: WindowId) {
+    pub fn close_window(&mut self, target: &Target, id: WindowId) {
         if let Some(id) = self.by_window(id) {
-            self.remove_window(id);
+            self.command(target, id, &json!({"c": "closeWindow"}));
         }
     }
 
@@ -494,11 +498,16 @@ impl App {
         }
         self.wake(win, id);
         let Some(w) = self.win_mut(win) else { return };
+        let covered = w.tab(id).is_some_and(|t| t.print.is_some());
         if let Some(view) = w.tab(id).and_then(|t| t.view.as_ref()) {
             platform::set_background(view, false);
             let _ = view.set_bounds(w.host.area.get());
-            let _ = view.set_visible(true);
-            let _ = view.focus();
+            if covered {
+                let _ = w.ui.focus();
+            } else {
+                let _ = view.set_visible(true);
+                let _ = view.focus();
+            }
         } else {
             let _ = w.ui.focus();
         }
@@ -928,6 +937,11 @@ impl App {
             }
             Msg::Adopt { opener, id, url, background } => self.adopt(opener, id, &url, background),
             Msg::CloseTab(id) => {
+                // Pages often close themselves right after printing.
+                if let Some(print) = self.tab_mut(id).and_then(|t| t.print.as_mut()) {
+                    print.close = true;
+                    return;
+                }
                 if let Some(win) = self.owner(id) {
                     self.close_tab(win, id);
                 }
@@ -999,7 +1013,12 @@ impl App {
             Msg::Page(id, url, body) => self.page_message(id, &url, &body),
             Msg::Offer(id) => self.offer(id),
             Msg::OfferAnswer(id, left) => self.offer_answer(id, left),
-            Msg::Pdf(id, kind, answer) => self.pdf_answer(id, kind, &answer),
+            Msg::Pdf(id, kind, answer) => self.pdf_answer(id, kind, answer),
+            Msg::PdfDropped(id, path, at) => self.pdf_dropped(id, path, at),
+            Msg::PdfSaved { tab, path, whole, then, error } => self.pdf_saved(tab, path, whole, then, error),
+            Msg::Sheets(id, path, ok) => self.sheets_made(id, path, ok),
+            Msg::Print(win, kind, answer) => self.print_answer(win, kind, &answer),
+            Msg::Again(win, command) => self.command(target, win, &command),
             Msg::ForgetCopied => self.forget_copied(),
             Msg::Capture { tab, full, path } => self.capture_now(tab, full, path),
             Msg::Captured { win, id, error } => self.captured(win, id, error),
@@ -1153,6 +1172,7 @@ impl App {
             "thai": self.thai(),
             "bookmarkBar": self.store.settings.bookmark_bar,
             "block": self.store.settings.block,
+            "thumbs": self.store.settings.pdf_thumbs,
         });
         for win in &mut self.wins {
             let Some(tab) = win.tab(win.active) else { continue };
@@ -1169,6 +1189,8 @@ impl App {
                 "url": tab.url,
                 "problem": tab.problem,
                 "pdf": tab.pdf.is_some(),
+                "print": tab.print.is_some(),
+                "edited": tab.edited(),
                 "back": tab.can_go_back(),
                 "forward": tab.can_go_forward(),
                 "bookmarked": self.store.is_bookmarked(&tab.url),
@@ -1240,6 +1262,9 @@ impl App {
 
     /// Runs a command from the interface, a shortcut or a menu.
     fn command(&mut self, target: &Target, win: WinId, command: &Value) {
+        if self.keeps_edits(win, command) {
+            return;
+        }
         let engine = self.store.settings.engine.clone();
         let Some(w) = self.win_mut(win) else { return };
         let active = w.active;
@@ -1396,13 +1421,9 @@ impl App {
             "zoomIn" => self.zoom(win, 1),
             "zoomOut" => self.zoom(win, -1),
             "zoomReset" => self.zoom(win, 0),
-            "print" if w.tab(id).is_some_and(|t| t.pdf.is_some()) => self.ask_pdf(id, "print", json!({"do": "open"})),
             "pdf" => self.pdf_command(win, command),
-            "print" => {
-                if let Some(view) = w.tab(id).and_then(|t| t.view.as_ref()) {
-                    let _ = view.print();
-                }
-            }
+            "print" => self.print(win, id),
+            "printing" => self.print_command(win, command),
             "source" => {
                 if let Some(url) = w.tab(id).map(|t| t.url.clone()).filter(|u| cfg!(windows) && address::is_web(u)) {
                     self.add_tab(win, &format!("view-source:{url}"), Some(id), true);

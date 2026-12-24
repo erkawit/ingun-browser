@@ -8,6 +8,8 @@ mod macos;
 mod windows;
 #[cfg(windows)]
 mod windows_pdf;
+#[cfg(windows)]
+mod windows_print;
 
 #[cfg(target_os = "linux")]
 pub use linux::*;
@@ -16,4 +18,6 @@ pub use macos::*;
 #[cfg(windows)]
 pub use windows::*;
 #[cfg(windows)]
-pub use windows_pdf::{Job, drop_rights, print_pdf, take_filled, take_pdf};
+pub use windows_pdf::{Job, drop_rights, take_filled, take_pdf};
+#[cfg(windows)]
+pub use windows_print::{OWN_PRINT, make_pdf, print, print_dialog, printer, printers};

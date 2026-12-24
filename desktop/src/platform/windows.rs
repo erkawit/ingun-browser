@@ -488,6 +488,11 @@ pub fn pick_folder(window: &Window, start: &Path) -> Option<std::path::PathBuf> 
     rfd::FileDialog::new().set_parent(window).set_directory(start).pick_folder()
 }
 
+#[cfg_attr(feature = "testing", allow(dead_code))]
+pub fn pick_target(window: &Window, folder: &Path, name: &str) -> Option<std::path::PathBuf> {
+    rfd::FileDialog::new().set_parent(window).set_directory(folder).set_file_name(name).add_filter("PDF", &["pdf"]).save_file()
+}
+
 pub fn default_browser_settings() {
     open_external("ms-settings:defaultapps?registeredAppUser=IngUn%20Browser");
 }

@@ -378,4 +378,28 @@ pub fn take_filled(_url: &str) -> bool {
     false
 }
 
-pub fn print_pdf(_window: &Window, _name: &str, _sizes: Vec<[f64; 2]>, _pages: crate::pdf::Asker) {}
+/// The dialog of macOS has a preview.
+pub const OWN_PRINT: bool = false;
+
+pub fn printers() -> Vec<String> {
+    Vec::new()
+}
+
+pub fn printer(_name: &str) -> serde_json::Value {
+    serde_json::json!({})
+}
+
+pub fn make_pdf(_view: &WebView, _layout: &crate::app::print::Layout, _path: &Path, done: impl Fn(bool) + 'static) {
+    done(false);
+}
+
+pub fn print(_name: &str, _order: &crate::app::print::Order, _pages: &[(crate::pdf::Asker, u32, [f64; 2])]) -> Result<(), String> {
+    Err("macOS prints by itself".into())
+}
+
+pub fn print_dialog(_window: &Window, _name: &str, _pages: Vec<(crate::pdf::Asker, u32, [f64; 2])>) {}
+
+#[cfg_attr(feature = "testing", allow(dead_code))]
+pub fn pick_target(window: &Window, folder: &Path, name: &str) -> Option<PathBuf> {
+    rfd::FileDialog::new().set_parent(window).set_directory(folder).set_file_name(name).add_filter("PDF", &["pdf"]).save_file()
+}

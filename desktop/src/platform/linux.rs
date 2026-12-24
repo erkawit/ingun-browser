@@ -244,7 +244,32 @@ pub fn take_filled(_url: &str) -> bool {
     false
 }
 
-pub fn print_pdf(_window: &Window, _name: &str, _sizes: Vec<[f64; 2]>, _pages: crate::pdf::Asker) {}
+/// Without printers the development build only goes through the motions.
+pub const OWN_PRINT: bool = true;
+
+pub fn printers() -> Vec<String> {
+    vec!["Test".into()]
+}
+
+pub fn printer(_name: &str) -> serde_json::Value {
+    serde_json::json!({"papers": [[9, "A4", 210.0, 297.0], [11, "A5", 148.0, 210.0]], "paper": 9, "color": true, "colored": true, "duplex": true, "sides": 1, "edges": [4.0, 4.0, 4.0, 4.0], "ready": true})
+}
+
+pub fn make_pdf(_view: &WebView, _layout: &crate::app::print::Layout, _path: &Path, done: impl Fn(bool) + 'static) {
+    done(false);
+}
+
+pub fn print(_name: &str, _order: &crate::app::print::Order, pages: &[(crate::pdf::Asker, u32, [f64; 2])]) -> Result<(), String> {
+    let ask = |page: &u32| serde_json::json!({"do": "print", "page": page, "width": 600, "height": 800, "top": 400, "rows": 100, "turn": false});
+    if pages.iter().all(|(asker, page, _)| asker.ask(ask(page)).len() == 600 * 100 * 4) { Ok(()) } else { Err("a page is missing".into()) }
+}
+
+pub fn print_dialog(_window: &Window, _name: &str, _pages: Vec<(crate::pdf::Asker, u32, [f64; 2])>) {}
+
+#[cfg_attr(feature = "testing", allow(dead_code))]
+pub fn pick_target(_window: &Window, folder: &Path, name: &str) -> Option<PathBuf> {
+    Some(crate::view::free_path(folder, name))
+}
 
 /// The development build has no sandbox for PDF files.
 #[cfg_attr(not(has_pdfium), allow(dead_code))]
