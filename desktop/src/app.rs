@@ -861,6 +861,12 @@ impl App {
             }
             Msg::Adopt { opener, id, url, background } => self.adopt(opener, id, &url, background),
             Msg::CloseTab(id) => {
+                // Engines close a tab that a page opened when its first page becomes a download, which
+                // is what a PDF is to them.
+                let shows_pdf = self.tab_mut(id).is_some_and(|t| t.pdf.is_some() || platform::expects_pdf(&t.started));
+                if shows_pdf || self.pdfs.values().any(|(_, tab)| *tab == id) {
+                    return;
+                }
                 if let Some(win) = self.owner(id) {
                     self.close_tab(win, id);
                 }
