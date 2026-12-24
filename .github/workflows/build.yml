@@ -36,17 +36,6 @@ jobs:
         timeout-minutes: 12
         env:
           PYTHONIOENCODING: utf-8
-      - if: always()
-        shell: python
-        run: |
-          import base64, glob, subprocess, sys
-          subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--break-system-packages", "pillow"])
-          from PIL import Image
-          for path in sorted(glob.glob("shots/*.png")):
-              image = Image.open(path).convert("RGB")
-              image.thumbnail((900, 900))
-              image.save("small.jpg", quality=45)
-              print("SHOT", path.replace("\\", "/"), base64.b64encode(open("small.jpg", "rb").read()).decode())
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -91,17 +80,6 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python desktop/tests/setup.py desktop/target/debug/ingun-setup.exe shots-setup
           exit $LASTEXITCODE
-      - if: always()
-        shell: python
-        run: |
-          import base64, glob, subprocess, sys
-          subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--break-system-packages", "pillow"])
-          from PIL import Image
-          for path in sorted(glob.glob("shots-setup/*.png")):
-              image = Image.open(path).convert("RGB")
-              image.thumbnail((900, 900))
-              image.save("small.jpg", quality=45)
-              print("SHOT", path.replace("\\", "/"), base64.b64encode(open("small.jpg", "rb").read()).decode())
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -182,17 +160,6 @@ jobs:
           desktop/package/macos-installer.sh desktop/target/debug/ingun-setup "stage/IngUn Browser.app" test-setup
           python3 desktop/tests/setup.py "test-setup/Install IngUn Browser.app/Contents/MacOS/ingun-setup" shots-setup
           codesign --verify --strict "/Applications/IngUn Browser.app"
-      - if: always()
-        shell: python3 {0}
-        run: |
-          import base64, glob, subprocess, sys
-          subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--break-system-packages", "pillow"])
-          from PIL import Image
-          for path in sorted(glob.glob("shots-setup/*.png")):
-              image = Image.open(path).convert("RGB")
-              image.thumbnail((900, 900))
-              image.save("small.jpg", quality=45)
-              print("SHOT", path.replace("\\", "/"), base64.b64encode(open("small.jpg", "rb").read()).decode())
       - uses: actions/upload-artifact@v7
         if: always()
         with:
