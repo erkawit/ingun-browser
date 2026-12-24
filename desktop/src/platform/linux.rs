@@ -1,6 +1,6 @@
 //! Linux is used for development and automated tests.
 
-use crate::{Msg, Proxy, Source, block, keys, store::Settings, view::Host};
+use crate::{Msg, Proxy, Source, block, capture::{Piece, Sink, Slice}, keys, store::Settings, view::Host};
 use gtk::{gdk, gio, glib, glib::translate::ToGlibPtr, prelude::*};
 use muda::ContextMenu;
 use std::{cell::Cell, ffi::CString, path::Path, process::Command, ptr, rc::Rc};
@@ -185,6 +185,28 @@ pub fn read_clipboard() -> Option<String> {
 
 pub fn write_clipboard(text: &str) {
     gtk::Clipboard::get(&gdk::SELECTION_CLIPBOARD).set_text(text);
+}
+
+pub fn capture(view: &WebView, full: bool, sink: Sink) {
+    use webkit2gtk::{SnapshotOptions, SnapshotRegion};
+    let region = if full { SnapshotRegion::FullDocument } else { SnapshotRegion::Visible };
+    view.webview().snapshot(region, SnapshotOptions::NONE, gio::Cancellable::NONE, move |result| {
+        let picture = result.map_err(|e| e.to_string()).and_then(|s| {
+            let mut image = cairo::ImageSurface::try_from(s).map_err(|_| "not a picture".to_owned())?;
+            let (width, height, stride) = (image.width() as u32, image.height() as u32, image.stride() as usize);
+            let data = image.data().map_err(|e| e.to_string())?;
+            let rgb = data.chunks_exact(stride).flat_map(|row| row[..width as usize * 4].chunks_exact(4)).flat_map(|p| [p[2], p[1], p[0]]).collect();
+            Ok(Slice { width, height, rgb })
+        });
+        match picture {
+            Ok(slice) => {
+                sink.size(f64::from(slice.width), f64::from(slice.height));
+                sink.piece(Piece::Rgb(slice));
+                sink.end();
+            }
+            Err(e) => sink.fail(e),
+        }
+    });
 }
 
 pub fn write_secret(text: &str) {

@@ -388,6 +388,23 @@ def main():
         b.wait("blocked again", lambda d: d["dump"]["blockHere"] and not tab(d)["loading"])
         b.wait_eval("blocked script again", "window.result", "failed")
 
+    def capture():
+        b.open(site + "/tall", "Tall")
+        width, height, ratio = b.eval("innerWidth"), b.eval("document.documentElement.scrollHeight"), b.eval("devicePixelRatio")
+        for full, kind, name in ((True, "png", "Tall.png"), (True, "pdf", "Tall.pdf"), (False, "png", "Tall (1).png")):
+            b.send("capture", full=full, **{"as": kind})
+            b.wait(name, lambda d: any(x["path"].endswith(name) and x["state"] != "active" for x in d["downloads"]), 40)
+            data = (downloads / name).read_bytes()
+            if kind == "pdf":
+                assert data.startswith(b"%PDF"), data[:20]
+                continue
+            size = int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")
+            print(f"  {name}: {size[0]} x {size[1]} pixels, page {width} x {height} at {ratio}", flush=True)
+            assert (size[1] > size[0] * height / width * 0.95) == full and size[0] >= width * 0.95, size
+        b.wait_eval("message", "asking&&asking.kind==='saved'&&asking.ok", True, ui=True)
+        screenshot(shots, "capture")
+        b.eval("drawAsk({}),1", ui=True)
+
     def account():
         """Makes an account, saves a login from a page, fills it in, and brings it back from a backup."""
         ui = lambda script: b.eval(script + ",1", ui=True)
@@ -513,7 +530,7 @@ def main():
     for name, run in [
         ("start page", start_page), ("navigate", navigate), ("in-page address", in_page_address), ("tabs", tabs),
         ("sleeping tabs", sleeping), ("popup blocking", popups), ("bookmarks", bookmarks), ("address bar", address_bar),
-        ("shortcuts", shortcuts), ("edit menu", edit_menu), ("printing", printing), ("find in page", find), ("zoom", zoom), ("downloads", download), ("ad blocking", blocking), ("account", account), ("theme", theme),
+        ("shortcuts", shortcuts), ("edit menu", edit_menu), ("printing", printing), ("find in page", find), ("zoom", zoom), ("downloads", download), ("ad blocking", blocking), ("capture", capture), ("account", account), ("theme", theme),
         ("private window", private), ("history", history), ("dead link", dead_link), ("second launch", second_launch),
     ]:
         step(name, run)

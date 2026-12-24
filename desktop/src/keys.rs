@@ -42,6 +42,7 @@ pub fn lookup(mods: Mods, key: &str) -> Option<Value> {
         (true, false, false, "minus") => "zoomOut",
         (true, false, false, "0") => "zoomReset",
         (true, false, false, "p") => "print",
+        (true, true, false, "s") => "captureMenu",
         (true, false, false, "u") => "source",
         (false, false, false, "f11") => "fullscreen",
         (false, false, false, "f12") | (true, true, false, "i") => "devtools",

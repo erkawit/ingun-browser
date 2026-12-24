@@ -1,6 +1,7 @@
 //! Windows, tabs and the commands that act on them.
 
 pub mod account;
+mod picture;
 
 use account::Account;
 use crate::{
@@ -894,6 +895,8 @@ impl App {
             Msg::Offer(id) => self.offer(id),
             Msg::OfferAnswer(id, left) => self.offer_answer(id, left),
             Msg::ForgetCopied => self.forget_copied(),
+            Msg::Capture { tab, full, path } => self.capture_now(tab, full, path),
+            Msg::Captured { win, id, error } => self.captured(win, id, error),
             Msg::Open(urls) => {
                 if urls.is_empty() {
                     self.open_window(target, false, SavedWindow { tabs: vec![self.home_tab()], active: 0 });
@@ -1335,6 +1338,14 @@ impl App {
                     }
                 }
             }
+            "captureMenu" => {
+                let menu = menu::capture(self.thai());
+                self.focused = win;
+                if let Some(w) = self.win(win).filter(|w| w.tab(active).is_some_and(|t| t.view.is_some())) {
+                    platform::show_menu(&w.host.window, &menu);
+                }
+            }
+            "capture" => self.capture(win, command["full"].as_bool().unwrap_or(false), text("as") == "pdf"),
             "editMenu" => {
                 let on = |key: &str| command[key].as_bool().unwrap_or(false);
                 let facts = menu::EditFacts { selected: on("selected"), empty: on("empty"), address: on("address"), pasteable: platform::read_clipboard().is_some() };

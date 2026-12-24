@@ -1,5 +1,6 @@
-use crate::{Msg, Proxy, Source, block, keys, store::Settings, view::Host};
+use crate::{Msg, Proxy, Source, block, capture::{self, Piece, Sink}, keys, store::Settings, view::Host};
 use muda::ContextMenu;
+use serde_json::json;
 use std::{
     cell::RefCell,
     collections::VecDeque,
@@ -353,6 +354,64 @@ pub fn read_clipboard() -> Option<String> {
 
 pub fn write_clipboard(text: &str) {
     put_on_clipboard(text, false);
+}
+
+/// Calls a method of the browser's debugging interface, which stays inside this process.
+fn devtools(webview: &ICoreWebView2, method: PCWSTR, parameters: &serde_json::Value, done: impl FnOnce(std::result::Result<serde_json::Value, String>) + 'static) {
+    let handler = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |result, text| {
+        done(result.map_err(|e| e.to_string()).and_then(|()| serde_json::from_str(&text).map_err(|e| e.to_string())));
+        Ok(())
+    }));
+    if let Err(e) = unsafe { webview.CallDevToolsProtocolMethod(method, &HSTRING::from(parameters.to_string()), &handler) } {
+        eprintln!("the engine refused a request: {e}");
+    }
+}
+
+pub fn capture(view: &WebView, full: bool, sink: Sink) {
+    let webview = view.webview();
+    let next = webview.clone();
+    devtools(&webview, w!("Page.getLayoutMetrics"), &json!({}), move |metrics| {
+        let area = metrics.map(|m| {
+            let get = |part: &str, name: &str| m[part][name].as_f64().unwrap_or(0.0);
+            if full {
+                (0.0, 0.0, get("cssContentSize", "width"), get("cssContentSize", "height").min(capture::TALLEST))
+            } else {
+                let port = "cssVisualViewport";
+                (get(port, "pageX"), get(port, "pageY"), get(port, "clientWidth"), get(port, "clientHeight"))
+            }
+        });
+        match area {
+            Ok((x, y, width, height)) if width >= 1.0 && height >= 1.0 => {
+                sink.size(width, height);
+                capture_slice(next, sink, (x, y, width, y + height), full);
+            }
+            Ok(_) => sink.fail("the page is empty".into()),
+            Err(e) => sink.fail(e),
+        }
+    });
+}
+
+/// Takes one part and then the ones below it.
+fn capture_slice(webview: ICoreWebView2, sink: Sink, (x, y, width, bottom): (f64, f64, f64, f64), full: bool) {
+    let height = (bottom - y).min(capture::SLICE);
+    if height < 0.5 {
+        return sink.end();
+    }
+    let request = json!({
+        "format": "png", "optimizeForSpeed": true, "captureBeyondViewport": full,
+        "clip": {"x": x, "y": y, "width": width, "height": height, "scale": 1},
+    });
+    let next = webview.clone();
+    devtools(&webview, w!("Page.captureScreenshot"), &request, move |answer| match answer {
+        Ok(mut answer) => match answer["data"].take() {
+            serde_json::Value::String(data) => {
+                sink.piece(Piece::PngBase64(data));
+                capture_slice(next, sink, (x, y + height, width, bottom), full);
+            }
+            _ => sink.fail("no picture".into()),
+        },
+        Err(e) => sink.fail(e),
+    });
 }
 
 /// Keeps the text out of the clipboard history and the cloud clipboard.

@@ -6,6 +6,7 @@ const TEXT = {
   newTab: ['แท็บใหม่', 'New tab'], back: ['ย้อนกลับ', 'Back'], fwd: ['ไปข้างหน้า', 'Forward'],
   reload: ['โหลดใหม่', 'Reload'], stop: ['หยุดโหลด', 'Stop'], home: ['หน้าแรก', 'Home'], menu: ['เมนู', 'Menu'],
   bookmark: ['บันทึกหน้านี้เป็นบุ๊กมาร์ก', 'Bookmark this page'], unbookmark: ['ลบบุ๊กมาร์กของหน้านี้', 'Remove this bookmark'],
+  capture: ['Capture หน้าเว็บ', 'Capture page'], capturing: ['กำลังเก็บภาพหน้าเว็บ…', 'Capturing the page…'], captured: ['บันทึกแล้ว', 'Saved'], captureFailed: ['เก็บภาพหน้านี้ไม่สำเร็จ', 'This page could not be captured'], open: ['เปิด', 'Open'], close: ['ปิด', 'Close'],
   print: ['พิมพ์', 'Print'], downloads: ['ดาวน์โหลด', 'Downloads'], bookmarks: ['บุ๊กมาร์ก', 'Bookmarks'], history: ['ประวัติ', 'History'], settings: ['การตั้งค่า', 'Settings'],
   zoomReset: ['กลับเป็นขนาดปกติ', 'Reset zoom'], private: ['ส่วนตัว', 'Private'],
   address: ['ค้นหาหรือพิมพ์ที่อยู่เว็บ', 'Search or enter an address'],
@@ -205,7 +206,7 @@ function drawBar() {
   $('shield').hidden = !state.settings.block || !/^https?:/.test(state.url);
   $('shield').className = state.blockHere ? 'on' : 'off';
   $('shield').title = $('shield').ariaLabel = t(state.blockHere ? 'shieldOn' : 'shieldOff');
-  $('print').disabled = !web;
+  $('print').disabled = $('capture').disabled = !web;
   $('downloads').classList.toggle('busy', state.downloads > 0);
   $('private').hidden = !state.private;
   const marks = $('marks');
@@ -292,9 +293,16 @@ function drawAsk(message) {
   const bar = $('ask');
   bar.hidden = !asking;
   if (!asking) { bar.replaceChildren(); layout(); return post('focusPage'); }
-  const { kind, site, locked, device } = message, host = site.replace(/^https?:\/\//, '');
+  const { kind, site = '', locked, device } = message, host = site.replace(/^https?:\/\//, '');
   const button = (text, run, go) => el('button', { type: 'button', className: go ? 'btn go' : 'btn', onclick: run }, text);
   const close = button(t('notNow'), () => { post('login', { do: 'skip' }); drawAsk({}); });
+  if (kind === 'capture' || kind === 'saved') {
+    const again = what => button(t(what === 'downloadOpen' ? 'open' : 'show'), () => { post(what, { id: message.id }); drawAsk({}); });
+    bar.onsubmit = e => e.preventDefault();
+    bar.replaceChildren(icon('camera'), el('span', {}, kind === 'capture' ? t('capturing') : message.ok ? `${t('captured')} ${message.name}` : t('captureFailed')),
+      ...(message.ok ? [again('downloadOpen'), again('downloadShow')] : []), el('button', { type: 'button', className: 'btn', onclick: () => drawAsk({}) }, t('close')));
+    return layout();
+  }
   const secret = el('input', { type: 'password', placeholder: t('master'), ariaLabel: t('master'), autocomplete: 'off' });
   const user = el('input', { value: message.user || '', placeholder: t('user'), ariaLabel: t('user'), spellcheck: false, autocomplete: 'off' });
   const send = more => post('login', { do: kind === 'save' ? 'save' : 'unlock', user: user.value, secret: secret.value, ...more });

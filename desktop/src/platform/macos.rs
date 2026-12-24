@@ -1,4 +1,4 @@
-use crate::{Msg, Proxy, Source, block, store::Settings, view::Host};
+use crate::{Msg, Proxy, Source, block, capture::{self, Piece, Sink, Slice}, store::Settings, view::Host};
 use block2::{Block, RcBlock};
 use muda::ContextMenu;
 use objc2::{
@@ -8,12 +8,17 @@ use objc2::{
     runtime::{AnyObject, Bool, Imp, Sel},
     sel,
 };
-use objc2_app_kit::{NSAlert, NSAlertFirstButtonReturn, NSPasteboard, NSPasteboardTypeString, NSTextField};
-use objc2_foundation::{NSBundle, NSError, NSPoint, NSRect, NSSize, NSString};
-use objc2_web_kit::{WKContentRuleList, WKContentRuleListStore, WKWebView};
+use objc2_app_kit::{NSAlert, NSAlertFirstButtonReturn, NSBitmapImageFileType, NSBitmapImageRep, NSImage, NSPasteboard, NSPasteboardTypeString, NSTextField};
+use objc2_core_foundation::CFData;
+use objc2_core_graphics::{
+    CGBitmapContextCreate, CGColorSpace, CGContext, CGDataProvider, CGImageAlphaInfo, CGPDFBox, CGPDFDocument, CGPDFPage,
+};
+use objc2_foundation::{NSBundle, NSData, NSDictionary, NSError, NSPoint, NSRect, NSSize, NSString};
+use objc2_web_kit::{WKContentRuleList, WKContentRuleListStore, WKPDFConfiguration, WKWebView};
 use std::{
     cell::{Cell, RefCell},
     ffi::c_char,
+    io,
     path::Path,
     process::Command,
     rc::Rc,
@@ -251,6 +256,87 @@ pub fn write_clipboard(text: &str) {
     let board = NSPasteboard::generalPasteboard();
     board.clearContents();
     board.setString_forType(&NSString::from_str(text), unsafe { NSPasteboardTypeString });
+}
+
+pub fn capture(view: &WebView, full: bool, sink: Sink) {
+    let Some(mtm) = MainThreadMarker::new() else { return };
+    let webview = view.webview();
+    let error_text = |error: *mut NSError| unsafe { error.as_ref() }.map_or("no picture".to_owned(), |e| e.to_string());
+    if !full {
+        let size = webview.frame().size;
+        let done = RcBlock::new(move |image: *mut NSImage, error: *mut NSError| {
+            // SAFETY: WebKit passes a valid object or null.
+            let png = unsafe { image.as_ref() }.and_then(|i| i.TIFFRepresentation()).and_then(|t| NSBitmapImageRep::imageRepWithData(&t)).and_then(|b| unsafe {
+                b.representationUsingType_properties(NSBitmapImageFileType::PNG, &NSDictionary::new())
+            });
+            match png {
+                Some(png) => {
+                    sink.size(size.width, size.height);
+                    sink.piece(Piece::Png(png.to_vec()));
+                    sink.end();
+                }
+                None => sink.fail(error_text(error)),
+            }
+        });
+        return unsafe { webview.takeSnapshotWithConfiguration_completionHandler(None, &done) };
+    }
+    let target = webview.clone();
+    let measured = RcBlock::new(move |size: *mut AnyObject, _: *mut NSError| {
+        let text = unsafe { size.as_ref() }.and_then(|s| s.downcast_ref::<NSString>()).map(|s| s.to_string()).unwrap_or_default();
+        let Some((width, height)) = text.split_once(' ').and_then(|(w, h)| Some((w.parse::<f64>().ok()?, h.parse::<f64>().ok()?))) else {
+            return sink.fail("the page is empty".into());
+        };
+        let height = height.min(capture::TALLEST);
+        let sink = sink.clone();
+        let done = RcBlock::new(move |data: *mut NSData, error: *mut NSError| match unsafe { data.as_ref() } {
+            Some(data) => {
+                sink.size(width, height);
+                sink.piece(Piece::Pdf(data.to_vec()));
+                sink.end();
+            }
+            None => sink.fail(error_text(error)),
+        });
+        unsafe {
+            let area = WKPDFConfiguration::new(mtm);
+            area.setRect(NSRect::new(NSPoint::ZERO, NSSize::new(width, height)));
+            target.createPDFWithConfiguration_completionHandler(Some(&area), &done);
+        }
+    });
+    let script = NSString::from_str("document.documentElement.scrollWidth+' '+document.documentElement.scrollHeight");
+    unsafe { webview.evaluateJavaScript_completionHandler(&script, Some(&measured)) };
+}
+
+/// Turns a PDF into pictures of its pages, at two pixels per point as on Retina screens.
+pub fn draw_pdf(pdf: &[u8], add: &mut dyn FnMut(Slice) -> io::Result<()>) -> io::Result<()> {
+    const ROWS: usize = 4000;
+    let missing = || io::Error::other("the picture could not be made");
+    let provider = CGDataProvider::with_cf_data(Some(&CFData::from_bytes(pdf)));
+    let document = CGPDFDocument::with_provider(provider.as_deref()).ok_or_else(missing)?;
+    for number in 1..=CGPDFDocument::number_of_pages(Some(&document)) {
+        let page = CGPDFDocument::page(Some(&document), number).ok_or_else(missing)?;
+        let area = CGPDFPage::box_rect(Some(&page), CGPDFBox::MediaBox);
+        let (width, total) = ((area.size.width * 2.0).round() as usize, (area.size.height * 2.0).round() as usize);
+        let mut top = 0;
+        while top < total {
+            let rows = ROWS.min(total - top);
+            let mut pixels = vec![255_u8; width * rows * 4];
+            // SAFETY: the buffer is as large as stated and outlives the context.
+            let context = unsafe {
+                CGBitmapContextCreate(pixels.as_mut_ptr().cast(), width, rows, 8, width * 4, CGColorSpace::new_device_rgb().as_deref(), CGImageAlphaInfo::NoneSkipLast.0)
+            }
+            .ok_or_else(missing)?;
+            // PDF counts from the bottom.
+            CGContext::translate_ctm(Some(&context), 0.0, -((total - top - rows) as f64));
+            CGContext::scale_ctm(Some(&context), 2.0, 2.0);
+            CGContext::translate_ctm(Some(&context), -area.origin.x, -area.origin.y);
+            CGContext::draw_pdf_page(Some(&context), Some(&page));
+            drop(context);
+            let rgb = pixels.chunks_exact(4).flat_map(|p| [p[0], p[1], p[2]]).collect();
+            add(Slice { width: width as u32, height: rows as u32, rgb })?;
+            top += rows;
+        }
+    }
+    Ok(())
 }
 
 /// Clipboard managers skip what is marked as concealed.

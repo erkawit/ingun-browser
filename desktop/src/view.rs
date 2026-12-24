@@ -86,6 +86,10 @@ pub fn new_tab_id() -> TabId {
     NEXT_TAB.fetch_add(1, Ordering::Relaxed)
 }
 
+pub fn new_download_id() -> u64 {
+    NEXT_DOWNLOAD.fetch_add(1, Ordering::Relaxed) + store::now() * 1000
+}
+
 pub fn take_adopted(id: TabId) -> Option<WebView> {
     ADOPTABLE.with_borrow_mut(|v| v.iter().position(|(i, _)| *i == id).map(|i| v.swap_remove(i).1))
 }
@@ -216,7 +220,7 @@ fn finish_tab(host: &Rc<Host>, id: TabId, builder: WebViewBuilder) -> wry::Resul
         .with_download_started_handler(move |url, path| {
             let Some(host) = downloads.upgrade() else { return false };
             *path = free_path(&host.download_dir.borrow(), &download_name(path, &url));
-            let download = NEXT_DOWNLOAD.fetch_add(1, Ordering::Relaxed) + store::now() * 1000;
+            let download = new_download_id();
             let _ = start.send_event(Msg::DownloadStart { tab: id, id: download, url, path: path.clone() });
             true
         })

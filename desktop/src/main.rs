@@ -9,6 +9,7 @@
 mod address;
 mod app;
 mod block;
+mod capture;
 mod import;
 mod keys;
 mod menu;
@@ -68,6 +69,9 @@ pub enum Msg {
     Offer(TabId),
     OfferAnswer(TabId, bool),
     ForgetCopied,
+    /// The page was scrolled through and is ready for its picture.
+    Capture { tab: TabId, full: bool, path: PathBuf },
+    Captured { win: WinId, id: u64, error: Option<String> },
     Open(Vec<String>),
     #[cfg(feature = "testing")]
     Test(String),

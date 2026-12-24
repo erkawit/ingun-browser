@@ -79,6 +79,7 @@ pub fn main(thai: bool, zoom: f64) -> Menu {
         .line()
         .item("ค้นหาในหน้านี้", "Find in page", "CmdOrCtrl+F", json!({"c": "find"}))
         .item("พิมพ์", "Print", "CmdOrCtrl+P", json!({"c": "print"}))
+        .item("Capture หน้าเว็บ…", "Capture page…", "CmdOrCtrl+Shift+S", json!({"c": "captureMenu"}))
         .item("เต็มจอ", "Full screen", if cfg!(target_os = "macos") { "Ctrl+Cmd+F" } else { "F11" }, json!({"c": "fullscreen"}))
         .item("เครื่องมือนักพัฒนา", "Developer tools", if cfg!(target_os = "macos") { "Alt+Cmd+I" } else { "F12" }, json!({"c": "devtools"}))
         .line()
@@ -111,6 +112,17 @@ pub fn tab(thai: bool, id: u32, tab: &TabFacts) -> Menu {
         menu = menu.item("ปิดแท็บอื่น", "Close other tabs", "", json!({"c": "closeOthers", "id": id}));
     }
     menu.item("เปิดแท็บที่ปิดไป", "Reopen closed tab", "", json!({"c": "reopen"})).build()
+}
+
+pub fn capture(thai: bool) -> Menu {
+    let act = |full: bool, kind: &str| json!({"c": "capture", "full": full, "as": kind});
+    Builder::new(thai)
+        .item("บันทึกทั้งหน้าเป็นรูปภาพ", "Save the whole page as an image", "", act(true, "png"))
+        .item("บันทึกทั้งหน้าเป็น PDF", "Save the whole page as a PDF", "", act(true, "pdf"))
+        .line()
+        .item("บันทึกเฉพาะส่วนที่เห็นเป็นรูปภาพ", "Save the visible part as an image", "", act(false, "png"))
+        .item("บันทึกเฉพาะส่วนที่เห็นเป็น PDF", "Save the visible part as a PDF", "", act(false, "pdf"))
+        .build()
 }
 
 pub struct EditFacts {
@@ -171,6 +183,7 @@ pub fn menu_bar(thai: bool) -> muda::Result<Menu> {
         &item(t("ปิดแท็บ", "Close Tab"), "Cmd+W", c("close")),
         &item(t("ปิดหน้าต่าง", "Close Window"), "Cmd+Shift+W", c("closeWindow")),
         &P::separator(),
+        &item(t("Capture หน้าเว็บ…", "Capture Page…"), "Cmd+Shift+S", c("captureMenu")),
         &item(t("พิมพ์…", "Print…"), "Cmd+P", c("print")),
     ])?;
     let edit = Submenu::with_items(t("แก้ไข", "Edit"), true, &[
