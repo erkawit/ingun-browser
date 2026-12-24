@@ -48,8 +48,8 @@ use windows::{
 };
 
 thread_local! {
-    /// Downloads that are PDF files to look at, by address, with the file once they start.
-    static FOUND: RefCell<HashMap<String, Option<PathBuf>>> = RefCell::new(HashMap::new());
+    /// Downloads that are PDF files to look at, by address.
+    static FOUND: RefCell<HashMap<String, PathBuf>> = RefCell::new(HashMap::new());
 }
 
 fn text(read: impl FnOnce(*mut PWSTR) -> Result<()>) -> String {
@@ -73,10 +73,7 @@ pub fn catch_pdf(webview: &ICoreWebView2) -> Result<()> {
         let event: Value = serde_json::from_str(&text(|p| unsafe { args.ParameterObjectAsJson(p) })).unwrap_or_default();
         let id = &event["requestId"];
         let (method, parameters) = match as_download(&event).filter(|_| frame.borrow().is_empty() || event["frameId"] == json!(*frame.borrow())) {
-            Some(headers) => {
-                FOUND.with_borrow_mut(|f| f.insert(event["request"]["url"].as_str().unwrap_or_default().into(), None));
-                (w!("Fetch.continueResponse"), json!({"requestId": id, "responseCode": event["responseStatusCode"], "responseHeaders": headers}))
-            }
+            Some(headers) => (w!("Fetch.continueResponse"), json!({"requestId": id, "responseCode": event["responseStatusCode"], "responseHeaders": headers})),
             None => (w!("Fetch.continueRequest"), json!({"requestId": id})),
         };
         devtools(&webview, method, &parameters, |_| {});
@@ -171,7 +168,7 @@ pub fn hook_pdf(webview: &ICoreWebView2) -> Result<()> {
             }
             let path = folder.join(name.file_name().unwrap_or("document.pdf".as_ref()));
             args.SetResultFilePath(&HSTRING::from(path.as_os_str()))?;
-            FOUND.with_borrow_mut(|f| f.insert(text(|p| download.Uri(p)), Some(path)));
+            FOUND.with_borrow_mut(|f| f.insert(text(|p| download.Uri(p)), path));
         }
         Ok(())
     }));
@@ -179,12 +176,7 @@ pub fn hook_pdf(webview: &ICoreWebView2) -> Result<()> {
 }
 
 pub fn take_pdf(url: &str) -> Option<PathBuf> {
-    FOUND.with_borrow_mut(|f| f.remove(url)).flatten()
-}
-
-/// Whether a PDF that the user wants to see is about to arrive from this address.
-pub fn expects_pdf(url: &str) -> bool {
-    FOUND.with_borrow(|f| f.contains_key(url))
+    FOUND.with_borrow_mut(|f| f.remove(url))
 }
 
 /// Holds a process that ends with this one, cannot start others and has a limit on memory.

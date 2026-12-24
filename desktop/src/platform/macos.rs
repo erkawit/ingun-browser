@@ -371,8 +371,4 @@ pub fn take_pdf(_url: &str) -> Option<PathBuf> {
     None
 }
 
-pub fn expects_pdf(_url: &str) -> bool {
-    false
-}
-
 pub fn print_pdf(_window: &Window, _name: &str, _sizes: Vec<[f64; 2]>, _pages: crate::pdf::Asker) {}
