@@ -297,6 +297,11 @@ pub fn print(_name: &str, _order: &crate::app::print::Order, pages: &[(crate::pd
 pub fn print_dialog(_window: &Window, _name: &str, _pages: Vec<(crate::pdf::Asker, u32, [f64; 2])>) {}
 
 #[cfg_attr(feature = "testing", allow(dead_code))]
+pub fn pick_place(_window: &Window, folder: &Path, name: &str) -> Option<PathBuf> {
+    Some(crate::view::free_path(folder, name))
+}
+
+#[cfg_attr(feature = "testing", allow(dead_code))]
 pub fn pick_target(_window: &Window, folder: &Path, name: &str) -> Option<PathBuf> {
     Some(crate::view::free_path(folder, name))
 }

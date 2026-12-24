@@ -1,0 +1,26 @@
+"""Describes a release for the apps that look for updates: python3 update.py <folder with the files> <version> <notes.md>
+
+Writes update.json into the folder, from release.json and the files there, and the text for the release page.
+"""
+import datetime
+import hashlib
+import json
+import pathlib
+import sys
+
+FILES = {"windows": "IngUn-Browser-Setup-x64.exe", "windows-portable": "IngUn-Browser-Portable-x64.exe", "macos": "IngUn-Browser-macOS-universal.dmg"}
+
+folder, version = pathlib.Path(sys.argv[1]), sys.argv[2]
+release = json.loads(pathlib.Path(__file__).with_name("release.json").read_text("utf-8"))
+assert release["version"] == version, f"release.json is about {release['version']}, not {version}"
+release["date"] = datetime.date.today().isoformat()
+release["files"] = {}
+for kind, name in FILES.items():
+    data = (folder / name).read_bytes()
+    release["files"][kind] = {"name": name, "size": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+(folder / "update.json").write_text(json.dumps(release, ensure_ascii=False, indent=1), "utf-8")
+lines = []
+for parts in (release["notes"]["th"], release["notes"]["en"]):
+    lines += [f"### {part['title']}\n" + "\n".join(f"- {item}" for item in part["items"]) for part in parts]
+pathlib.Path(sys.argv[3]).write_text("\n\n".join(lines) + "\n", "utf-8")
+print(json.dumps(release["files"], indent=1))

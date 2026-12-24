@@ -26,7 +26,14 @@
     <string name="desktop_site">เว็บแบบเดสก์ท็อป</string>
     <string name="block_here">บล็อกโฆษณาในเว็บนี้</string>
     <string name="print">พิมพ์</string>
-    <string name="pin">เพิ่มลงหน้าจอหลัก</string>
+    <string name="pin">ติดตั้งเป็นแอปบนหน้าจอหลัก</string>
+    <string name="pin_note">จะได้ไอคอนของตัวเองบนหน้าจอ และเปิดเต็มจอโดยไม่มีแถบที่อยู่ เหมือนแอปที่ติดตั้งไว้</string>
+    <string name="pin_name">ชื่อแอป</string>
+    <string name="pin_add">เพิ่ม</string>
+    <string name="pin_unsupported">แอปหน้าจอหลักของเครื่องนี้ไม่ให้แอปอื่นเพิ่มไอคอน</string>
+    <string name="app_return">กลับไปที่แอป</string>
+    <string name="app_browser">เปิดใน IngUn Browser</string>
+    <string name="app_offline">เชื่อมต่อ %s ไม่ได้ ลองตรวจสอบอินเทอร์เน็ต</string>
     <string name="close">ปิด</string>
     <string name="close_all">ปิดทุกแท็บ</string>
     <string name="asleep">พักอยู่เพื่อประหยัด RAM</string>
@@ -72,6 +79,7 @@
     <string name="memory_balanced">สมดุล (เปิดค้าง 3 แท็บ)</string>
     <string name="memory_off">ไม่พักแท็บ</string>
     <string name="engine">เครื่องมือค้นหา</string>
+    <string name="ask_where">ถามที่เก็บไฟล์ก่อนดาวน์โหลด</string>
     <string name="block">บล็อกโฆษณาและตัวติดตาม</string>
     <string name="clear_data">ล้างข้อมูลการท่องเว็บ</string>
     <string name="clear_data_note">ลบประวัติ คุกกี้ และแคช คุณจะออกจากระบบทุกเว็บ</string>

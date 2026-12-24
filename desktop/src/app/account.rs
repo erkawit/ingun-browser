@@ -398,6 +398,7 @@ impl App {
         self.add_bookmarks(std::mem::take(&mut contents.bookmarks));
         if let Some(mut settings) = contents.settings.take() {
             settings.download_dir = std::mem::take(&mut self.store.settings.download_dir);
+            settings.last_dir = std::mem::take(&mut self.store.settings.last_dir);
             settings.backup_file = std::mem::take(&mut self.store.settings.backup_file);
             self.store.settings = settings;
             for win in &self.wins {

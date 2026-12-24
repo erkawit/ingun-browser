@@ -26,7 +26,14 @@
     <string name="desktop_site">Desktop site</string>
     <string name="block_here">Block ads on this site</string>
     <string name="print">Print</string>
-    <string name="pin">Add to Home screen</string>
+    <string name="pin">Add to Home screen as an app</string>
+    <string name="pin_note">It gets its own icon and opens without the address bar, like an installed app.</string>
+    <string name="pin_name">App name</string>
+    <string name="pin_add">Add</string>
+    <string name="pin_unsupported">Your home screen app does not let other apps add icons</string>
+    <string name="app_return">Back to the app</string>
+    <string name="app_browser">Open in IngUn Browser</string>
+    <string name="app_offline">%s cannot be reached. Check the internet connection.</string>
     <string name="close">Close</string>
     <string name="close_all">Close all tabs</string>
     <string name="asleep">Asleep to save memory</string>
@@ -72,6 +79,7 @@
     <string name="memory_balanced">Balanced (3 awake)</string>
     <string name="memory_off">Never</string>
     <string name="engine">Search engine</string>
+    <string name="ask_where">Ask where to save each file</string>
     <string name="block">Block ads and trackers</string>
     <string name="clear_data">Clear browsing data</string>
     <string name="clear_data_note">Deletes history, cookies and cache. You will be signed out of all sites.</string>

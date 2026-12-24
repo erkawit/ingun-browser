@@ -17,6 +17,7 @@ import android.webkit.RenderProcessGoneDetail;
 import android.webkit.SslErrorHandler;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
@@ -92,6 +93,7 @@ final class WebHooks {
         public void onPageStarted(WebView view, String url, Bitmap icon) {
             tab.url = url;
             tab.hasLogin = false;
+            browser.started(tab);
             browser.changed(tab);
         }
 
@@ -105,6 +107,16 @@ final class WebHooks {
         @Override
         public void onPageFinished(WebView view, String url) {
             browser.changed(tab);
+        }
+
+        @Override
+        public void onPageCommitVisible(WebView view, String url) {
+            browser.visible(tab);
+        }
+
+        @Override
+        public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+            if (request.isForMainFrame()) browser.failed(tab);
         }
 
         @Override

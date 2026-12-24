@@ -512,7 +512,7 @@ def main():
         server.steps.release(1)
         b.wait("slow download", lambda d: d["dump"]["downloads"] == 1)
         server.steps.release(3)
-        ring = "Math.round(getComputedStyle(document.querySelector('.ring')).getPropertyValue('--turn')*10)"
+        ring = "Math.round(getComputedStyle(document.querySelector('#downloads .ring')).getPropertyValue('--turn')*10)"
         b.wait_eval("ring", ring, 4, ui=True)
         # The menu opens by itself and stays while the pointer is on it.
         b.wait_eval("menu", "document.querySelectorAll('#shelf .file').length", 5, ui=True)
@@ -524,7 +524,7 @@ def main():
         server.steps.release(3)
         b.wait("slow file", lambda d: d["dump"]["downloads"] == 0 and d["downloads"][-1]["state"] == "done")
         assert (downloads / "slow.bin").stat().st_size == 10 * STEP
-        b.wait_eval("ring gone", "document.querySelector('.ring').hidden", True, ui=True)
+        b.wait_eval("ring gone", "document.querySelector('#downloads .ring').hidden", True, ui=True)
         # Stopping one in the middle leaves no file.
         b.send("open", url=site + "/slow.bin")
         server.steps.release(1)
@@ -545,6 +545,38 @@ def main():
         for t in b.dump()["dump"]["tabs"][1:]:
             b.send("close", id=t["id"])
         b.wait("one tab", lambda d: len(d["dump"]["tabs"]) == 1)
+
+    def ask_where():
+        if not (WINDOWS or MAC):
+            return
+        other = downloads / "other"
+        other.mkdir()
+        b.send("set", key="ask_where", value=True)
+
+        def fetch(path):
+            b.send("open", url=site + "/file.bin")
+            b.wait(str(path), lambda d: any(x["path"] == str(path) and x["state"] == "done" for x in d["downloads"]))
+            assert path.stat().st_size == 5000
+            b.wait("empty tab closed", lambda d: len(d["dump"]["tabs"]) == 1)
+
+        (other / "mine.bin").write_text("old")
+        b.send("nextPick", path=str(other / "mine.bin"))
+        fetch(other / "mine.bin")
+        # The next one starts in the same folder.
+        fetch(other / "file.bin")
+        # A file that is not wanted after all.
+        count = len(b.dump()["downloads"])
+        b.send("nextPick", path=None)
+        b.send("open", url=site + "/file.bin")
+        time.sleep(2)
+        d = b.wait("nothing left", lambda d: len(d["dump"]["tabs"]) == 1 and d["dump"]["downloads"] == 0)
+        assert len(d["downloads"]) == count, d["downloads"]
+        assert not (other / "file (1).bin").exists()
+        left = [p.name for p in (pathlib.Path.home() / "Downloads").glob("*") if p.name.startswith("file") or p.suffix == ".crdownload"]
+        assert not left, left
+        # The download folder is still the old one.
+        b.send("set", key="ask_where", value=False)
+        fetch(next(p for p in (downloads / f"file ({n}).bin" for n in range(1, 99)) if not p.exists()))
 
     def blocking():
         b.open(site + "/ads", "Ads")
@@ -834,7 +866,7 @@ def main():
     for name, run in [
         ("start page", start_page), ("navigate", navigate), ("in-page address", in_page_address), ("tabs", tabs),
         ("sleeping tabs", sleeping), ("popup blocking", popups), ("bookmarks", bookmarks), ("address bar", address_bar),
-        ("shortcuts", shortcuts), ("edit menu", edit_menu), ("printing", printing), ("find in page", find), ("zoom", zoom), ("downloads", download), ("ad blocking", blocking), ("capture", capture), ("pdf", pdf), ("account", account), ("theme", theme),
+        ("shortcuts", shortcuts), ("edit menu", edit_menu), ("printing", printing), ("find in page", find), ("zoom", zoom), ("downloads", download), ("ask where to save", ask_where), ("ad blocking", blocking), ("capture", capture), ("pdf", pdf), ("account", account), ("theme", theme),
         ("private window", private), ("history", history), ("dead link", dead_link), ("second launch", second_launch),
     ]:
         step(name, run)
@@ -879,7 +911,7 @@ def main():
     b = Browser(binary, profile, site + "/moved")
 
     def started_by_link():
-        b.wait("file from the link", lambda d: d["downloads"] and d["downloads"][-1]["path"].endswith("file (5).bin") and d["downloads"][-1]["state"] == "done")
+        b.wait("file from the link", lambda d: d["downloads"] and d["downloads"][-1]["path"].endswith(f"file ({6 if WINDOWS or MAC else 5}).bin") and d["downloads"][-1]["state"] == "done")
         b.wait_eval("menu by itself", "document.querySelectorAll('#shelf:not([hidden]) .file').length > 0", True, ui=True)
 
     step("started by a link to a file", started_by_link)

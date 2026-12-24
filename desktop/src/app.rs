@@ -5,10 +5,11 @@ mod document;
 mod downloads;
 mod picture;
 pub mod print;
+pub mod update;
 
 use account::Account;
 use crate::{
-    Msg, Proxy, Source, TabId, WinId, address, import, menu, pdf, platform,
+    Msg, Proxy, Source, TabId, WinId, address, import, menu, pdf, platform, running,
     store::{Bookmark, File, SavedTab, SavedWindow, Store, now},
     view::{self, Host},
 };
@@ -169,6 +170,8 @@ struct Win {
     page_fullscreen: bool,
     /// The menu under the download button is open.
     shelf: bool,
+    /// A menu of the interface shows over the page.
+    room: bool,
     /// A download began, which the interface has yet to show.
     started: bool,
     /// How the last download ended, until the user looks: "done", "failed" or empty.
@@ -200,6 +203,15 @@ impl Win {
 
     fn saved(&self) -> SavedWindow {
         SavedWindow { tabs: self.tabs.iter().map(Tab::saved).collect(), active: self.index(self.active) }
+    }
+
+    /// Lets a menu of the interface show over the page: its place in the window, or null when it closed.
+    fn make_room(&mut self, place: &Value, focus: bool) {
+        let place: Option<[f64; 4]> = serde_json::from_value(place.clone()).ok();
+        self.room = place.is_some();
+        let area = self.host.area.get().position.to_logical::<f64>(1.0);
+        let hole = place.map(|[x, y, w, h]| [x - area.x, y - area.y, w, h]);
+        platform::uncover(&self.ui, self.tab(self.active).and_then(|t| t.view.as_ref()), hole, self.host.window.scale_factor(), focus);
     }
 
     fn layout(&self) {
@@ -242,6 +254,12 @@ pub struct App {
     last_tick: Instant,
     last_sweep: Instant,
     done: bool,
+    updates: update::Updates,
+    /// The update that waits to be installed was shown since the start.
+    asked: bool,
+    /// What the tests answer when the app asks where files go.
+    #[cfg(feature = "testing")]
+    picks: Vec<Option<PathBuf>>,
     #[cfg(target_os = "macos")]
     menu_bar: Option<muda::Menu>,
 }
@@ -258,6 +276,8 @@ impl App {
             stopped: Vec::new(),
             context: Rc::new(RefCell::new(WebContext::new(Some(dir.join("engine"))))),
             account: Account::load(dir.join("account.ingun")),
+            updates: update::Updates::new(dir.join("update")),
+            asked: false,
             store: Store::open(dir),
             proxy,
             pdfs: HashMap::new(),
@@ -270,6 +290,8 @@ impl App {
             last_tick: Instant::now(),
             last_sweep: Instant::now(),
             done: false,
+            #[cfg(feature = "testing")]
+            picks: Vec::new(),
             #[cfg(target_os = "macos")]
             menu_bar: None,
         }
@@ -283,6 +305,7 @@ impl App {
 
     pub fn start(&mut self, target: &Target, urls: Vec<String>, private: bool) {
         platform::prepare_filter(&self.store.settings, &self.proxy);
+        running::ask(self.store.settings.ask_where);
         self.rebuild_menu_bar();
         let session = std::mem::take(&mut self.store.session);
         if private {
@@ -365,6 +388,7 @@ impl App {
             shift: 0.0,
             page_fullscreen: false,
             shelf: false,
+            room: false,
             started: false,
             news: "",
             closed: Vec::new(),
@@ -437,6 +461,14 @@ impl App {
         self.session_changed = false;
     }
 
+    fn quit(&mut self) {
+        if self.wins.iter().any(|w| !w.host.private) {
+            self.save_session();
+        }
+        self.wins.clear();
+        self.done = true;
+    }
+
     pub fn shutdown(&mut self) {
         if self.wins.iter().any(|w| !w.host.private) {
             self.save_session();
@@ -445,6 +477,7 @@ impl App {
         self.forget_copied();
         self.backup();
         self.wins.clear();
+        self.updates.finish();
     }
 
     // ---- Appearance ----
@@ -498,13 +531,17 @@ impl App {
 
     /// Shows a tab, waking it if it sleeps.
     fn select(&mut self, win: WinId, id: TabId) {
+        let blocking = self.updates.is_blocking();
         let Some(w) = self.win_mut(win) else { return };
         if w.tab(id).is_none() {
             return;
         }
         let previous = w.active;
-        if previous != id && std::mem::take(&mut w.shelf) {
-            platform::uncover(&w.ui, w.tab(previous).and_then(|t| t.view.as_ref()), None, 1.0, false);
+        if previous != id || blocking {
+            w.shelf = false;
+            if w.room {
+                w.make_room(&Value::Null, false);
+            }
         }
         w.active = id;
         w.layout();
@@ -522,11 +559,12 @@ impl App {
         }
         self.wake(win, id);
         let Some(w) = self.win_mut(win) else { return };
-        let covered = w.tab(id).is_some_and(|t| t.print.is_some());
+        let covered = blocking || w.tab(id).is_some_and(|t| t.print.is_some());
         if let Some(view) = w.tab(id).and_then(|t| t.view.as_ref()) {
             platform::set_background(view, false);
             let _ = view.set_bounds(w.host.area.get());
             if covered {
+                let _ = view.set_visible(false);
                 let _ = w.ui.focus();
             } else {
                 let _ = view.set_visible(true);
@@ -759,6 +797,7 @@ impl App {
             }
             self.store.flush();
             self.account_tick();
+            self.update_tick();
         }
     }
 
@@ -998,6 +1037,7 @@ impl App {
             }
             Msg::Account(win, answer) => self.account_answer(win, answer),
             Msg::Page(id, url, body) => self.page_message(id, &url, &body),
+            Msg::Update(news) => self.update_news(news),
             Msg::Offer(id) => self.offer(id),
             Msg::OfferAnswer(id, left) => self.offer_answer(id, left),
             Msg::Pdf(id, kind, answer) => self.pdf_answer(id, kind, answer),
@@ -1136,6 +1176,7 @@ impl App {
             "block": self.store.settings.block,
             "thumbs": self.store.settings.pdf_thumbs,
         });
+        let update = self.updates.state();
         for (win, downloads) in self.wins.iter_mut().zip(downloads) {
             let Some(tab) = win.tab(win.active) else { continue };
             let host = address::host(&tab.url).unwrap_or_default();
@@ -1163,6 +1204,7 @@ impl App {
                 "downloads": downloads,
                 "news": win.news,
                 "overlay": platform::OVERLAY,
+                "update": update,
                 "settings": settings,
             });
             let title = if tab.title.is_empty() { "IngUn Browser".into() } else { format!("{} - IngUn Browser", tab.title) };
@@ -1176,6 +1218,7 @@ impl App {
                 win.send(&json!({"type": "started"}));
             }
         }
+        self.update_ready();
     }
 
     /// Updates an open built-in page after its data changed.
@@ -1289,13 +1332,7 @@ impl App {
                 }
             }
             "closeWindow" => self.remove_window(win),
-            "quit" => {
-                if self.wins.iter().any(|w| !w.host.private) {
-                    self.save_session();
-                }
-                self.wins.clear();
-                self.done = true;
-            }
+            "quit" => self.quit(),
             "reopen" => {
                 if let Some((index, saved)) = w.closed.pop() {
                     let tab = Tab::from_saved(&saved);
@@ -1532,6 +1569,8 @@ impl App {
                     self.set("download_dir", &json!(folder));
                 }
             }
+            #[cfg(feature = "testing")]
+            "nextPick" => self.picks.push(command["path"].as_str().map(PathBuf::from)),
             "set" => self.set(text("key"), &command["value"]),
             "account" => self.account_command(win, command),
             "login" => self.offer_command(win, command),
@@ -1548,6 +1587,7 @@ impl App {
                     platform::prepare_filter(&self.store.settings, &self.proxy);
                 }
             }
+            "update" => self.update_command(win, command),
             "defaultBrowser" => platform::default_browser_settings(),
             _ => {}
         }
@@ -1568,6 +1608,7 @@ impl App {
     }
 
     fn settings_changed(&mut self) {
+        running::ask(self.store.settings.ask_where);
         self.store.touch(File::Settings);
         self.backup_soon();
         self.changed = true;

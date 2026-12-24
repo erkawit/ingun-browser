@@ -1,6 +1,6 @@
 //! Creates the web views for the interface and for tabs.
 
-use crate::{Msg, Proxy, Source, TabId, WinId, address, pdf, platform, store};
+use crate::{Msg, Proxy, Source, TabId, WinId, address, pdf, platform, running, store};
 use std::{
     cell::{Cell, RefCell},
     path::PathBuf,
@@ -130,6 +130,7 @@ pub fn build_ui(host: &Rc<Host>) -> wry::Result<WebView> {
                 "/ui.css" => ("text/css", include_bytes!("../ui/ui.css")),
                 "/downloads.js" => ("text/javascript", include_bytes!("../ui/downloads.js")),
                 "/print.js" => ("text/javascript", include_bytes!("../ui/print.js")),
+                "/update.js" => ("text/javascript", include_bytes!("../ui/update.js")),
                 "/pdf.js" => ("text/javascript", include_bytes!("../ui/pdf.js")),
                 "/ui.js" => ("text/javascript", include_bytes!("../ui/ui.js")),
                 "/logo.png" => ("image/png", include_bytes!("../ui/logo.png")),
@@ -224,7 +225,9 @@ fn finish_tab(host: &Rc<Host>, id: TabId, builder: WebViewBuilder) -> wry::Resul
         })
         .with_download_started_handler(move |url, path| {
             let Some(host) = downloads.upgrade() else { return false };
-            *path = free_path(&host.download_dir.borrow(), &download_name(path, &url));
+            let name = download_name(path, &url);
+            // Without its final place yet when the user is asked for it.
+            *path = if running::asking() { host.download_dir.borrow().join(name) } else { free_path(&host.download_dir.borrow(), &name) };
             let download = new_download_id();
             let _ = start.send_event(Msg::DownloadStart { tab: id, id: download, url, path: path.clone() });
             true
@@ -262,7 +265,23 @@ fn download_name(suggested: &std::path::Path, url: &str) -> String {
         url::Url::parse(url).ok()?.path_segments()?.next_back().filter(|s| !s.is_empty()).map(str::to_owned)
     };
     let name = suggested.file_name().map(|n| n.to_string_lossy().into_owned()).or_else(from_url).unwrap_or_default();
-    safe_name(&name)
+    // The engine numbers names that are taken in its own folder, which says nothing about the folder used here.
+    let plain = from_url().map(|n| safe_name(&decode(&n))).filter(|n| is_numbered(&name, n));
+    plain.unwrap_or_else(|| safe_name(&name))
+}
+
+fn decode(text: &str) -> String {
+    let kept = text.replace('+', "%2B").replace('&', "%26").replace('=', "%3D");
+    url::form_urlencoded::parse(kept.as_bytes()).next().map(|(name, _)| name.into_owned()).unwrap_or_default()
+}
+
+/// Whether a name is the plain one with a number, such as "a (1).txt" for "a.txt".
+fn is_numbered(name: &str, plain: &str) -> bool {
+    name.match_indices(" (").any(|(start, _)| {
+        let rest = &name[start + 2..];
+        let Some((number, end)) = rest.split_once(')') else { return false };
+        !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit()) && format!("{}{end}", &name[..start]) == plain
+    })
 }
 
 pub fn safe_name(name: &str) -> String {
@@ -322,6 +341,10 @@ mod tests {
         assert_eq!(name("a*b?.txt", ""), "a_b_.txt");
         assert_eq!(name("", "https://a.example/%2e%2e"), "download");
         assert_eq!(name("รูปแมว.png", ""), "รูปแมว.png");
+        assert_eq!(name("file (1).bin", "https://a.example/file.bin?x"), "file.bin");
+        assert_eq!(name("แมว+a (12).tar.gz", "https://a.example/%E0%B9%81%E0%B8%A1%E0%B8%A7+a.tar.gz"), "แมว+a.tar.gz");
+        assert_eq!(name("file (1).bin", "https://a.example/file%20(1).bin"), "file (1).bin");
+        assert_eq!(name("report (2024).pdf", "https://a.example/get"), "report (2024).pdf");
     }
 
     #[test]

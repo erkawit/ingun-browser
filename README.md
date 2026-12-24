@@ -16,6 +16,7 @@
 - บล็อกตัวติดตามและโฆษณา ปิดเป็นรายเว็บไซต์ได้
 - บุ๊กมาร์ก ประวัติ ค้นหาในหน้า ซูม พิมพ์ และเต็มจอ
 - ดาวน์โหลดพร้อมวงแหวนความคืบหน้าบนปุ่ม เมนู 5 ไฟล์ล่าสุด และหน้ารวมที่ค้นหาได้ (Windows และ macOS)
+- เลือกให้ถามที่เก็บไฟล์ก่อนดาวน์โหลดได้ โดยเริ่มที่โฟลเดอร์ที่เลือกครั้งล่าสุด
 - บัญชีในเครื่องสำหรับรหัสผ่านและกุญแจต่างๆ แบบเข้ารหัส พร้อมรหัสกู้คืนและไฟล์สำรองที่ใช้ข้ามเครื่องได้
 - นำเข้าบุ๊กมาร์กและประวัติจาก Chrome, Edge, Brave, Vivaldi, Opera และ Firefox และรหัสผ่านจากไฟล์ CSV
 - แท็บที่ปักหมุดโหลดไว้ล่วงหน้าและกลับมาทันที ปิดได้ในการตั้งค่า
@@ -23,6 +24,8 @@
 - หน้าพิมพ์ในตัวพร้อมตัวอย่างก่อนพิมพ์ และบันทึกเป็น PDF (Windows)
 - รวม แยก ลบ และสลับหน้า PDF จากแถบภาพย่อ แล้วบันทึกเป็นไฟล์ใหม่ (Windows)
 - Capture หน้าเว็บเฉพาะส่วนที่เห็นหรือยาวจนสุดหน้า เป็น PNG หรือ PDF
+- แจ้งรุ่นใหม่ที่มุมขวาบน ดาวน์โหลดและอัปเดตได้ในโปรแกรม (Windows และ macOS)
+- ติดตั้งเว็บเป็นแอปบนหน้าจอมือถือ มีไอคอน ชื่อ และหน้าต่างของตัวเองโดยไม่มีแถบที่อยู่ ใช้ล็อกอินร่วมกับเบราว์เซอร์ (Android)
 - ธีมสว่างและมืด ภาษาไทยและอังกฤษ
 - คีย์ลัดแบบ Firefox บนเดสก์ท็อป
 
@@ -52,6 +55,7 @@
 - เครื่องมือแก้ไข PDF และหน้าพิมพ์ในตัวมีเฉพาะบน Windows บน macOS และ Android ใช้หน้าพิมพ์ของระบบ
 - เมื่อเว็บสั่งพิมพ์เองด้วยปุ่มในหน้าเว็บ จะยังเปิดหน้าต่างพิมพ์ของ Windows
 - Passkey ของเว็บไซต์ใช้ได้บน Windows ผ่าน Windows Hello แต่ยังใช้ไม่ได้บน macOS และ Android
+- เว็บที่ติดตั้งเป็นแอปบน Android ยังส่งการแจ้งเตือนขณะปิดอยู่ไม่ได้ เพราะ WebView ของระบบไม่รองรับ
 - ค้นหาข้อความใน PDF ได้เฉพาะบน Windows
 - บน macOS ปิดเสียงแท็บไม่ได้ และแท็บส่วนตัวแต่ละแท็บไม่ใช้คุกกี้ร่วมกัน
 
@@ -77,7 +81,17 @@ cd android
 ```
 
 GitHub Actions builds and tests all three platforms for each pull request. The installers are the `windows`, `macos` and
-`android` artifacts of the run. Pushing a tag such as `v0.3.2` publishes them as a release.
+`android` artifacts of the run. A tag such as `v0.4.0` publishes them as a release.
+
+### Releases and updates
+
+Set the version in `desktop/Cargo.toml` and describe it in `desktop/package/release.json`, in Thai and English. `safe` is the
+oldest version without a known security problem: apps older than that have to update before they can be used again, so raise it
+only for a security fix. Then create a release with the tag `v<version>` on GitHub, marked as a pre-release. The workflow tests
+everything again, adds the files and `update.json`, and makes it the latest release.
+
+The app reads `update.json` a few seconds after it starts and then every 6 hours, with the system's curl and over HTTPS only.
+It runs a downloaded file only if its size and SHA-256 match. `desktop/tests/update.py` updates an installed app for real.
 
 ### The installers
 

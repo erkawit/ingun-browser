@@ -18,6 +18,7 @@ mod platform;
 mod running;
 mod single;
 mod store;
+mod update;
 mod vault;
 mod view;
 
@@ -70,6 +71,7 @@ pub enum Msg {
     Account(WinId, app::account::Answer),
     /// What the script in a page noticed, with the page's address.
     Page(TabId, String, String),
+    Update(app::update::News),
     Offer(TabId),
     OfferAnswer(TabId, bool),
     ForgetCopied,
@@ -104,6 +106,7 @@ fn main() {
     if arguments.next().is_some_and(|a| a == pdf::WORKER) {
         return pdf::work(std::path::Path::new(&arguments.next().unwrap_or_default()));
     }
+    update::wait_for_old();
     let dir = data_dir();
     let urls: Vec<String> = std::env::args().skip(1).filter(|a| !a.starts_with('-')).map(|a| from_argument(&a)).collect();
     let private = std::env::args().any(|a| a == "--private");

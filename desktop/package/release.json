@@ -1,0 +1,52 @@
+{
+  "version": "0.4.0",
+  "safe": "0.3.2",
+  "notes": {
+    "th": [
+      {
+        "title": "การอัปเดต",
+        "items": [
+          "แจ้งเมื่อมีรุ่นใหม่ด้วยปุ่มที่มุมขวาบน พร้อมรายละเอียดของรุ่น",
+          "ดาวน์โหลดและอัปเดตได้ในโปรแกรม หรือเก็บไว้อัปเดตภายหลัง",
+          "แพตช์ความปลอดภัยติดตั้งก่อนใช้งานต่อ"
+        ]
+      },
+      {
+        "title": "การดาวน์โหลด",
+        "items": [
+          "เมนูดาวน์โหลดเปิดขึ้นเองเมื่อเริ่มดาวน์โหลด รวมถึงลิงก์ไฟล์ที่กดจากโปรแกรมอื่น",
+          "เลือกให้ถามที่เก็บไฟล์ก่อนดาวน์โหลดได้ในการตั้งค่า โดยเริ่มที่โฟลเดอร์ล่าสุด"
+        ]
+      },
+      {
+        "title": "การตั้งค่า",
+        "items": [
+          "หน้าตั้งค่าแบบใหม่ แบ่งหมวดด้านซ้าย และเลือกธีมจากภาพตัวอย่าง"
+        ]
+      }
+    ],
+    "en": [
+      {
+        "title": "Updates",
+        "items": [
+          "A button at the top right tells you about new versions and what changed",
+          "Download and update inside the app, or keep it for later",
+          "Security patches are installed before you carry on"
+        ]
+      },
+      {
+        "title": "Downloads",
+        "items": [
+          "The download menu opens by itself when a download starts, also for file links from other apps",
+          "A setting asks where to save each file, starting in the folder you chose last"
+        ]
+      },
+      {
+        "title": "Settings",
+        "items": [
+          "A new settings page with sections on the left and theme previews"
+        ]
+      }
+    ]
+  }
+}
