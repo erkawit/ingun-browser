@@ -130,6 +130,7 @@ pub fn build_ui(host: &Rc<Host>) -> wry::Result<WebView> {
                 "/ui.css" => ("text/css", include_bytes!("../ui/ui.css")),
                 "/downloads.js" => ("text/javascript", include_bytes!("../ui/downloads.js")),
                 "/print.js" => ("text/javascript", include_bytes!("../ui/print.js")),
+                "/update.js" => ("text/javascript", include_bytes!("../ui/update.js")),
                 "/pdf.js" => ("text/javascript", include_bytes!("../ui/pdf.js")),
                 "/ui.js" => ("text/javascript", include_bytes!("../ui/ui.js")),
                 "/logo.png" => ("image/png", include_bytes!("../ui/logo.png")),

@@ -83,6 +83,15 @@ pub fn without_window() -> Option<i32> {
         return None;
     }
     let work = work_folder();
+    // The app asks for this when it updates itself. It opens again even if nothing could be installed.
+    if arguments.first().is_some_and(|a| a == "--update") {
+        let code = unpack(&work).and_then(|(path, _held)| {
+            Command::new(path).args(["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS", "/FORCECLOSEAPPLICATIONS", "/NORESTARTAPPLICATIONS"]).args(&arguments[1..]).status()
+        });
+        open();
+        let _ = fs::remove_dir_all(work);
+        return Some(code.map_or(1, |s| s.code().unwrap_or(1)));
+    }
     let code = unpack(&work).and_then(|(path, _held)| Command::new(path).args(arguments).status()).map_or(1, |s| s.code().unwrap_or(1));
     let _ = fs::remove_dir_all(work);
     Some(code)

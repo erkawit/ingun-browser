@@ -91,7 +91,7 @@ function drawRing() {
 // ---- The menu under the button ----
 const covered = () => state.url.startsWith('ingun:') || state.pdf || state.print || !!state.problem;
 function openShelf() {
-  closeHints();
+  closeHints(); closeUpdate();
   shelf = state.active;
   $('downloads').classList.add('open');
   $('downloads').setAttribute('aria-expanded', 'true');
@@ -99,7 +99,7 @@ function openShelf() {
 }
 // Shows for a moment where a new download went.
 function showStarted() {
-  if (shelf || hints.length || state.url === 'ingun:downloads') return;
+  if (shelf || update || hints.length || state.url === 'ingun:downloads') return;
   openShelf();
   leaving = setTimeout(closeShelf, 6000);
 }

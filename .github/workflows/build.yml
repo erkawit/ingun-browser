@@ -36,6 +36,23 @@ jobs:
         timeout-minutes: 12
         env:
           PYTHONIOENCODING: utf-8
+      - name: Update test
+        run: python tests/update.py target/debug/ingun-browser.exe ../shots
+        working-directory: desktop
+        timeout-minutes: 6
+        env:
+          PYTHONIOENCODING: utf-8
+      - if: always()
+        shell: python
+        run: |
+          import base64, glob, subprocess, sys
+          subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--break-system-packages", "pillow"])
+          from PIL import Image
+          for path in sorted(glob.glob("shots/*update*.png")):
+              image = Image.open(path).convert("RGB")
+              image.thumbnail((1300, 1300))
+              image.save("small.jpg", quality=45)
+              print("SHOT", path.replace("\\", "/"), base64.b64encode(open("small.jpg", "rb").read()).decode())
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -80,6 +97,22 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python desktop/tests/setup.py desktop/target/debug/ingun-setup.exe shots-setup
           exit $LASTEXITCODE
+      - name: Update the installed app
+        run: python desktop/tests/update.py desktop/target/debug/ingun-browser.exe shots-setup dist/IngUn-Browser-Setup-x64.exe
+        timeout-minutes: 6
+        env:
+          PYTHONIOENCODING: utf-8
+      - if: always()
+        shell: python
+        run: |
+          import base64, glob, subprocess, sys
+          subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--break-system-packages", "pillow"])
+          from PIL import Image
+          for path in sorted(glob.glob("shots-setup/*update*.png")):
+              image = Image.open(path).convert("RGB")
+              image.thumbnail((1300, 1300))
+              image.save("small.jpg", quality=45)
+              print("SHOT", path.replace("\\", "/"), base64.b64encode(open("small.jpg", "rb").read()).decode())
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -124,6 +157,21 @@ jobs:
         run: python3 tests/e2e.py "target/e2e/IngUn Browser.app/Contents/MacOS/ingun-browser" ../shots
         working-directory: desktop
         timeout-minutes: 12
+      - name: Update test
+        run: python3 tests/update.py "target/e2e/IngUn Browser.app/Contents/MacOS/ingun-browser" ../shots
+        working-directory: desktop
+        timeout-minutes: 6
+      - if: always()
+        shell: python3 {0}
+        run: |
+          import base64, glob, subprocess, sys
+          subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--break-system-packages", "pillow"])
+          from PIL import Image
+          for path in sorted(glob.glob("shots/*update*.png")):
+              image = Image.open(path).convert("RGB")
+              image.thumbnail((1300, 1300))
+              image.save("small.jpg", quality=45)
+              print("SHOT", path.replace("\\", "/"), base64.b64encode(open("small.jpg", "rb").read()).decode())
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -160,6 +208,20 @@ jobs:
           desktop/package/macos-installer.sh desktop/target/debug/ingun-setup "stage/IngUn Browser.app" test-setup
           python3 desktop/tests/setup.py "test-setup/Install IngUn Browser.app/Contents/MacOS/ingun-setup" shots-setup
           codesign --verify --strict "/Applications/IngUn Browser.app"
+      - name: Update the installed app
+        run: python3 desktop/tests/update.py "desktop/target/e2e/IngUn Browser.app/Contents/MacOS/ingun-browser" shots-setup dist/IngUn-Browser-macOS-universal.dmg
+        timeout-minutes: 6
+      - if: always()
+        shell: python3 {0}
+        run: |
+          import base64, glob, subprocess, sys
+          subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--break-system-packages", "pillow"])
+          from PIL import Image
+          for path in sorted(glob.glob("shots-setup/*update*.png")):
+              image = Image.open(path).convert("RGB")
+              image.thumbnail((1300, 1300))
+              image.save("small.jpg", quality=45)
+              print("SHOT", path.replace("\\", "/"), base64.b64encode(open("small.jpg", "rb").read()).decode())
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -241,7 +303,11 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
     steps:
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v7
         with:
           pattern: "{windows,macos,android}"
@@ -252,6 +318,11 @@ jobs:
         env:
           INGUN_KEYSTORE_DATA: ${{ secrets.INGUN_KEYSTORE_DATA }}
         run: if [ -z "$INGUN_KEYSTORE_DATA" ]; then rm -f dist/*.apk; fi
-      - run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "IngUn Browser $GITHUB_REF_NAME" --generate-notes
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Describe it for the apps that look for updates
+        run: python3 desktop/package/update.py dist "${GITHUB_REF_NAME#v}" notes.md
+      # A release made on the website, which also makes the tag, has no files yet. It stays a pre-release until they are there.
+      - name: Publish
+        run: |
+          gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease --title "IngUn Browser ${GITHUB_REF_NAME#v}" --notes ""
+          gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+          gh release edit "$GITHUB_REF_NAME" --prerelease=false --latest --notes-file notes.md

@@ -41,6 +41,7 @@
   <symbol id="i-undo" viewBox="0 0 16 16"><path d="M3 6h6.500a3.500 3.500 0 0 1 0 7H6M5.800 3 3 6l2.800 3"/></symbol>
   <symbol id="i-bolt" viewBox="0 0 16 16"><path d="M9 2 3.500 9.200H8L7 14l5.500-7.200H8z"/></symbol>
   <symbol id="i-info" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.500"/><path d="M8 7.300V11M8 5v.2"/></symbol>
+  <symbol id="i-rise" viewBox="0 0 16 16"><path d="M8 13V4M4 7.500 8 3.500l4 4"/></symbol>
   <symbol id="i-check" viewBox="0 0 16 16"><path d="m3.500 8.500 3 3 6-7"/></symbol>
   <symbol id="i-minus" viewBox="0 0 16 16"><path d="M3 8h10"/></symbol>
   <symbol id="i-width" viewBox="0 0 16 16"><path d="M2.500 3v10M13.500 3v10M5 8h6M6.500 6 4.700 8l1.800 2M9.500 6l1.800 2-1.800 2"/></symbol>
@@ -67,6 +68,7 @@
     <button id="shield" data-c="blockHere"><svg><use href="#i-shield"/></svg></button>
     <button id="print" data-c="print" data-i="print"><svg><use href="#i-print"/></svg></button>
     <button id="capture" data-c="captureMenu" data-i="capture"><svg><use href="#i-camera"/></svg></button>
+    <button id="renew" hidden><span class="ring" hidden></span><svg><use href="#i-rise"/></svg><b></b></button>
     <button id="downloads" data-i="downloads" aria-expanded="false"><span class="ring" hidden></span><svg><use href="#i-down"/></svg></button>
     <button id="menu" data-c="menu" data-i="menu"><svg><use href="#i-menu"/></svg></button>
   </div>
@@ -82,10 +84,12 @@
 </header>
 <div id="suggest" role="listbox" hidden></div>
 <div id="shelf" hidden></div>
+<div id="update" role="dialog" aria-labelledby="updateTitle" hidden></div>
 <main id="page"></main>
 <script src="ui.js"></script>
 <script src="downloads.js"></script>
 <script src="pdf.js"></script>
 <script src="print.js"></script>
+<script src="update.js"></script>
 </body>
 </html>

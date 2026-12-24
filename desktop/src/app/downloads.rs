@@ -159,13 +159,10 @@ impl App {
         let what = command["c"].as_str().unwrap_or_default();
         if what == "shelf" {
             // The place of the open menu, or nothing when it closed.
-            let place: Option<Vec<f64>> = serde_json::from_value(command["place"].clone()).ok();
             let Some(w) = self.win_mut(win) else { return };
             w.shelf = command["open"] == json!(true);
             w.news = "";
-            let area = w.host.area.get().position.to_logical::<f64>(1.0);
-            let hole = place.and_then(|p| <[f64; 4]>::try_from(p).ok()).map(|[x, y, width, height]| [x - area.x, y - area.y, width, height]);
-            platform::uncover(&w.ui, w.tab(w.active).and_then(|t| t.view.as_ref()), hole, w.host.window.scale_factor(), command["auto"] != json!(true));
+            w.make_room(&command["place"], command["auto"] != json!(true));
             self.changed = true;
             if command["fill"] == json!(true) {
                 self.refresh_shelf();

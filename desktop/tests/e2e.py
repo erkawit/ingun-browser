@@ -512,7 +512,7 @@ def main():
         server.steps.release(1)
         b.wait("slow download", lambda d: d["dump"]["downloads"] == 1)
         server.steps.release(3)
-        ring = "Math.round(getComputedStyle(document.querySelector('.ring')).getPropertyValue('--turn')*10)"
+        ring = "Math.round(getComputedStyle(document.querySelector('#downloads .ring')).getPropertyValue('--turn')*10)"
         b.wait_eval("ring", ring, 4, ui=True)
         # The menu opens by itself and stays while the pointer is on it.
         b.wait_eval("menu", "document.querySelectorAll('#shelf .file').length", 5, ui=True)
@@ -524,7 +524,7 @@ def main():
         server.steps.release(3)
         b.wait("slow file", lambda d: d["dump"]["downloads"] == 0 and d["downloads"][-1]["state"] == "done")
         assert (downloads / "slow.bin").stat().st_size == 10 * STEP
-        b.wait_eval("ring gone", "document.querySelector('.ring').hidden", True, ui=True)
+        b.wait_eval("ring gone", "document.querySelector('#downloads .ring').hidden", True, ui=True)
         # Stopping one in the middle leaves no file.
         b.send("open", url=site + "/slow.bin")
         server.steps.release(1)

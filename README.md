@@ -23,6 +23,7 @@
 - หน้าพิมพ์ในตัวพร้อมตัวอย่างก่อนพิมพ์ และบันทึกเป็น PDF (Windows)
 - รวม แยก ลบ และสลับหน้า PDF จากแถบภาพย่อ แล้วบันทึกเป็นไฟล์ใหม่ (Windows)
 - Capture หน้าเว็บเฉพาะส่วนที่เห็นหรือยาวจนสุดหน้า เป็น PNG หรือ PDF
+- แจ้งรุ่นใหม่ที่มุมขวาบน ดาวน์โหลดและอัปเดตได้ในโปรแกรม (Windows และ macOS)
 - ธีมสว่างและมืด ภาษาไทยและอังกฤษ
 - คีย์ลัดแบบ Firefox บนเดสก์ท็อป
 
@@ -77,7 +78,17 @@ cd android
 ```
 
 GitHub Actions builds and tests all three platforms for each pull request. The installers are the `windows`, `macos` and
-`android` artifacts of the run. Pushing a tag such as `v0.3.2` publishes them as a release.
+`android` artifacts of the run. A tag such as `v0.4.0` publishes them as a release.
+
+### Releases and updates
+
+Set the version in `desktop/Cargo.toml` and describe it in `desktop/package/release.json`, in Thai and English. `safe` is the
+oldest version without a known security problem: apps older than that have to update before they can be used again, so raise it
+only for a security fix. Then create a release with the tag `v<version>` on GitHub, marked as a pre-release. The workflow tests
+everything again, adds the files and `update.json`, and makes it the latest release.
+
+The app reads `update.json` a few seconds after it starts and then every 6 hours, with the system's curl and over HTTPS only.
+It runs a downloaded file only if its size and SHA-256 match. `desktop/tests/update.py` updates an installed app for real.
 
 ### The installers
 

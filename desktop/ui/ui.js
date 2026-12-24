@@ -66,6 +66,15 @@ const TEXT = {
   askSave: ['บันทึกรหัสผ่านของ', 'Save the password for'], askUpdate: ['อัปเดตรหัสผ่านของ', 'Update the password for'], askUnlock: ['ปลดล็อกบัญชีเพื่อกรอกรหัสผ่าน', 'Unlock the account to fill in the password'], askWhich: ['เลือกบัญชีที่จะกรอก', 'Choose a login to fill in'], askNone: ['ยังไม่มีรหัสผ่านของเว็บนี้', 'No password saved for this site'], never: ['ไม่บันทึกของเว็บนี้', 'Never for this site'], notNow: ['ไม่ใช่ตอนนี้', 'Not now'],
   importFrom: ['นำเข้าจากเบราว์เซอร์อื่น', 'Import from another browser'], importNote: ['บุ๊กมาร์กและประวัติ', 'Bookmarks and history'], importNone: ['ไม่พบเบราว์เซอร์อื่นในเครื่องนี้ นำเข้าไฟล์บุ๊กมาร์กได้ในหน้าบุ๊กมาร์ก', 'No other browser found on this computer. You can import a bookmarks file on the bookmarks page.'], importStart: ['ย้ายมาจากเบราว์เซอร์อื่น? นำเข้าบุ๊กมาร์กและประวัติได้เลย', 'Coming from another browser? Bring your bookmarks and history along.'], importPass: ['นำเข้ารหัสผ่าน', 'Import passwords'], imported: ['นำเข้าแล้ว', 'Imported'],
   clearAll: ['ล้างข้อมูลการท่องเว็บ', 'Clear browsing data'], clearNote: ['ลบประวัติ รายการดาวน์โหลด คุกกี้ และแคช คุณจะออกจากระบบทุกเว็บ', 'Deletes history, the download list, cookies and cache. You will be signed out of all sites.'], clearNow: ['ล้างข้อมูล', 'Clear data'], sure: ['กดอีกครั้งเพื่อยืนยัน', 'Click again to confirm'], cleared: ['ล้างแล้ว', 'Cleared'],
+  updates: ['การอัปเดต', 'Updates'], updatesNote: ['ตรวจหารุ่นใหม่ให้เองทุก 6 ชั่วโมง', 'Looks for new versions every 6 hours'], checkUpdate: ['ตรวจหาอัปเดต', 'Check for updates'], checkingUpdate: ['กำลังตรวจ…', 'Checking…'],
+  updateNone: ['ใช้รุ่นล่าสุดอยู่แล้ว', 'You have the latest version'], updateFound: ['มีรุ่นใหม่', 'A new version is available'], updateOffline: ['ตรวจไม่ได้ ลองใหม่ภายหลัง', 'Could not check. Try again later'],
+  newVersion: ['มีรุ่นใหม่พร้อมใช้งาน', 'A new version is here'], urgentVersion: ['ต้องอัปเดตเพื่อความปลอดภัย', 'A security update is required'], readyVersion: ['พร้อมอัปเดตแล้ว', 'Ready to update'],
+  urgentNote: ['รุ่นที่คุณใช้มีช่องโหว่ที่แก้แล้วในรุ่นนี้ อัปเดตก่อนใช้งานต่อ แท็บที่เปิดอยู่จะกลับมาหลังอัปเดต', 'Your version has a security problem that this one fixes. Update to carry on. Your tabs come back afterwards'],
+  readyNote: ['โปรแกรมจะปิดแล้วเปิดใหม่เอง แท็บเดิมจะกลับมา แต่ข้อความที่พิมพ์ค้างไว้ในหน้าเว็บจะหาย', 'The app closes and opens again with your tabs. Text you have not sent on a page is lost'],
+  updateFailed: ['อัปเดตไม่สำเร็จ ตรวจสอบอินเทอร์เน็ตแล้วลองใหม่ หรือดาวน์โหลดเองจากเว็บ', 'The update did not work. Check your connection and try again, or get it from the website'],
+  installingNote: ['กำลังอัปเดต โปรแกรมจะเปิดใหม่เองในอีกสักครู่', 'Updating. The app opens again in a moment'],
+  updateNow: ['อัปเดต', 'Update'], getUpdate: ['ดาวน์โหลด', 'Download'], updatePage: ['ดาวน์โหลดจากเว็บ', 'Get it from the website'], later: ['ปิด', 'Close'], goWithout: ['ใช้ต่อโดยไม่อัปเดต', 'Go on without it'],
+  loadingUpdate: ['กำลังดาวน์โหลด', 'Downloading'], fromVersion: ['คุณใช้', 'You have'],
   about: ['เกี่ยวกับ', 'About'], isDefault: ['ตั้งเป็นเบราว์เซอร์หลัก', 'Make this the default browser'], openSettings: ['เปิดการตั้งค่าของระบบ', 'Open system settings'], version: ['เวอร์ชัน', 'Version'],
 };
 let thai = navigator.language.startsWith('th');
@@ -102,7 +111,7 @@ const label = tab => tab.title || pageName(tab.url).replace(/^https?:\/\/(www\.)
 // ---- Layout: the app places the web page under the toolbar ----
 let sent = '';
 function layout() {
-  const top = $('chrome').offsetHeight, shift = $('suggest').offsetHeight + ($('shelf').className === 'flow' ? $('shelf').offsetHeight : 0);
+  const top = $('chrome').offsetHeight, shift = $('suggest').offsetHeight + ($('shelf').className === 'flow' ? $('shelf').offsetHeight : 0) + ($('update').className === 'flow' ? $('update').offsetHeight : 0);
   const now = top + ',' + shift;
   if (now !== sent) { sent = now; post('layout', { top, shift }); }
 }
@@ -648,6 +657,7 @@ function drawSettings({ values, engines, downloadDir, version, engine, system, a
     part('about', 'info',
       el('div', { className: 'app' }, el('img', { src: 'logo.png', alt: '' }), el('div', {}, el('b', {}, 'IngUn Browser'), el('span', {}, t('tagline')),
         el('small', {}, `${t('version')} ${version} · ${{ windows: 'WebView2', macos: 'WebKit' }[system] || 'WebKitGTK'} ${engine}`))),
+      row(t('updates'), t('updatesNote'), el('button', { id: 'checkUpdate', className: 'btn', onclick: e => { e.currentTarget.disabled = true; $('checked').textContent = t('checkingUpdate'); post('update', { do: 'check' }); } }, t('checkUpdate')), el('span', { id: 'checked', role: 'status' })),
       row(t('isDefault'), t('defaultNote'), el('button', { className: 'btn', onclick: () => post('defaultBrowser') }, t('openSettings')))),
   ];
   const links = [['look', 'eye'], ['speed', 'bolt'], ['browsing', 'globe'], ['privacy', 'shield'], ['about', 'info']].map(([name, sign]) =>
@@ -677,7 +687,7 @@ function receive(message) {
       // A question about filling in belongs to the tab it was asked in.
       if (asking && asking.tab !== state.active && asking.kind !== 'save') drawAsk({});
       if (shelf && shelf !== state.active) closeShelf();
-      drawTabs(); drawBar(); drawPage(); layout();
+      drawTabs(); drawBar(); drawPage(); layout(); drawUpdate();
       break;
     }
     case 'data':
@@ -685,6 +695,9 @@ function receive(message) {
       break;
     case 'shelf': drawShelf(message.items); break;
     case 'started': showStarted(); break;
+    case 'update': showUpdate(message); break;
+    case 'updateProgress': drawUpdateProgress(message.percent); break;
+    case 'updateChecked': updateChecked(message.result); break;
     case 'progress': drawProgress(message.items); break;
     case 'ask': drawAsk(message); break;
     case 'accountError': accountError(message.error); break;
