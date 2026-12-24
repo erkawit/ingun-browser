@@ -65,6 +65,8 @@ final class AccountPage {
         field.setTextColor(ui.color(R.color.ink));
         field.setHintTextColor(ui.color(R.color.dim));
         field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS | (secret ? InputType.TYPE_TEXT_VARIATION_PASSWORD : 0));
+        // Password fields would otherwise show their hint in another font.
+        field.setTypeface(android.graphics.Typeface.DEFAULT);
         field.setImeOptions(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
         field.setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_NO);
         LinearLayout.LayoutParams params = Ui.wide(ui.dp(50));
@@ -216,7 +218,7 @@ final class AccountPage {
 
     private void showCode(LinearLayout content) {
         note(content, browser.getString(R.string.account_code_lead));
-        TextView code = ui.text(account.code, 20, R.color.ink);
+        TextView code = ui.text(new StringBuilder(account.code).insert(20, "\n"), 20, R.color.ink);
         code.setTypeface(android.graphics.Typeface.MONOSPACE);
         code.setPadding(ui.dp(20), ui.dp(12), ui.dp(20), ui.dp(12));
         content.addView(code, Ui.wide(Ui.WRAP));

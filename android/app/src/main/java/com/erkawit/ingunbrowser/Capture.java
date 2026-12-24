@@ -44,6 +44,9 @@ final class Capture {
     private boolean whole;
     private TallImage image;
     private int total;
+    /** How far the page can scroll, and where it is now. */
+    private int farthest;
+    private int at;
 
     private Capture(WebView view, Downloads.Target target, boolean pdf, Consumer<Boolean> done) {
         this.view = view;
@@ -78,11 +81,14 @@ final class Capture {
     private void measure() {
         float scale = view.getScale();
         total = Math.max(1, Math.round(Math.min(view.getContentHeight(), TALLEST) * scale));
+        farthest = Math.max(0, Math.round(view.getContentHeight() * scale) - height);
         step(0);
     }
 
     private void step(int y) {
-        view.scrollTo(0, y);
+        // The view may report a position beyond the end for a while, so the end is worked out here.
+        at = Math.min(y, farthest);
+        view.scrollTo(0, at);
         view.postVisualStateCallback(y, new WebView.VisualStateCallback() {
             @Override
             public void onComplete(long id) {
@@ -102,7 +108,7 @@ final class Capture {
         canvas.translate(-view.getScrollX(), -view.getScrollY());
         view.draw(canvas);
         // The last slice cannot scroll all the way, so its beginning was already saved.
-        int skip = whole ? Math.max(0, y - view.getScrollY()) : 0;
+        int skip = whole ? y - at : 0;
         int count = Math.min(height - skip, total - y);
         writer.execute(() -> {
             IOException error = null;

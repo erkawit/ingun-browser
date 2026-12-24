@@ -1,6 +1,7 @@
 package com.erkawit.ingunbrowser;
 
 import android.Manifest;
+import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.DownloadManager;
@@ -259,7 +260,7 @@ public final class BrowserActivity extends Activity {
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         progress.setProgressTintList(ColorStateList.valueOf(ui.color(R.color.accent)));
         progress.setProgressBackgroundTintList(ColorStateList.valueOf(0));
-        progress.setMinHeight(0);
+        if (Build.VERSION.SDK_INT >= 29) progress.setMinHeight(0);
         column.addView(progress, Ui.wide(ui.dp(2)));
 
         page = new FrameLayout(this);
@@ -593,6 +594,8 @@ public final class BrowserActivity extends Activity {
     // ---- Back ----
 
     @Override
+    // Before Android 13. Newer versions use the callback from onCreate.
+    @SuppressLint("GestureBackNavigation")
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
         back();
@@ -1073,11 +1076,12 @@ public final class BrowserActivity extends Activity {
         if (!shortcuts.isRequestPinShortcutSupported()) return;
         android.graphics.Bitmap icon = tab.view.getFavicon();
         String title = tab.title.isEmpty() ? Address.host(tab.url) : tab.title;
-        shortcuts.requestPinShortcut(new ShortcutInfo.Builder(this, "page-" + tab.url.hashCode())
+        ShortcutInfo shortcut = new ShortcutInfo.Builder(this, "page-" + tab.url.hashCode())
             .setShortLabel(title)
             .setIcon(icon != null && icon.getWidth() >= 48 ? Icon.createWithBitmap(icon) : Icon.createWithResource(this, R.mipmap.ic_launcher))
             .setIntent(new Intent(Intent.ACTION_VIEW, Uri.parse(tab.url), this, BrowserActivity.class))
-            .build(), null);
+            .build();
+        new Thread(() -> shortcuts.requestPinShortcut(shortcut, null)).start();
     }
 
     private boolean longPress(Tab tab) {

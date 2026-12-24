@@ -141,7 +141,7 @@ public class BrowserTest {
             AccessibilityNodeInfo window = TEST.getUiAutomation().getRootInActiveWindow();
             if (window != null) {
                 for (AccessibilityNodeInfo node : window.findAccessibilityNodeInfosByText(label)) {
-                    if (label.contentEquals(String.valueOf(node.getText())) && node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return;
+                    if (label.equalsIgnoreCase(String.valueOf(node.getText())) && node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return;
                 }
             }
             SystemClock.sleep(200);
@@ -416,6 +416,8 @@ public class BrowserTest {
         SystemClock.sleep(1500);
         TEST.runOnMainSync(() -> shot(viewer, "pdf-zoom"));
         TEST.runOnMainSync(viewer::finish);
+        TEST.removeMonitor(monitor);
+        monitor = TEST.addMonitor(PdfActivity.class.getName(), null, false);
 
         // Another app hands over a file.
         Uri[] uri = {null};

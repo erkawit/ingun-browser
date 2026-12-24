@@ -6,6 +6,7 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.util.SparseArray;
+import android.util.SparseBooleanArray;
 import android.view.GestureDetector;
 import android.view.InputDevice;
 import android.view.MotionEvent;
@@ -40,12 +41,13 @@ final class PdfView extends View {
     private int current = -1;
     /** Whole pages at the width of the view. A page that is being drawn has no picture yet. */
     private final SparseArray<Bitmap> pages = new SparseArray<>();
-    private final SparseArray<Boolean> asked = new SparseArray<>();
+    private final SparseBooleanArray asked = new SparseBooleanArray();
     /** The visible part of one page in full detail while zoomed in. */
     private Bitmap sharp;
     private final RectF sharpArea = new RectF();
     private int sharpPage = -1;
     private final RectF wanted = new RectF();
+    private final RectF area = new RectF();
     private int wantedPage = -1;
     private float wantedZoom;
     private final Runnable sharpen = this::sharpen;
@@ -121,7 +123,7 @@ final class PdfView extends View {
             sharp = bitmap;
             sharpArea.set(wanted);
             sharpPage = page;
-        } else if (asked.get(page) != null && bitmap != null) {
+        } else if (asked.get(page) && bitmap != null) {
             pages.put(page, bitmap);
         }
         invalidate();
@@ -214,11 +216,10 @@ final class PdfView extends View {
         for (int i = asked.size() - 1; i >= 0; i--) {
             int page = asked.keyAt(i);
             if (page < first - 1 || page > last + 1) {
-                asked.removeAt(i);
+                asked.delete(page);
                 pages.remove(page);
             }
         }
-        RectF area = new RectF();
         for (int page = first; page <= last; page++) {
             float y = pageTop(page) - top;
             area.set(-left, y, pageWidth() - left, y + pageHeight(page));
@@ -240,7 +241,7 @@ final class PdfView extends View {
     }
 
     private void want(int page) {
-        if (asked.get(page) != null) return;
+        if (asked.get(page)) return;
         asked.put(page, true);
         // Very long pages are drawn smaller, so that one picture never takes much memory.
         float height = (starts[page + 1] - starts[page]) * getWidth();

@@ -144,7 +144,7 @@ jobs:
             echo "$INGUN_KEYSTORE_DATA" | base64 -d > "$RUNNER_TEMP/release.jks"
             export INGUN_KEYSTORE="$RUNNER_TEMP/release.jks"
           fi
-          ./gradlew --console=plain testDebugUnitTest assembleRelease assembleDebugAndroidTest
+          ./gradlew --console=plain testDebugUnitTest lintDebug assembleRelease assembleDebugAndroidTest
           mkdir -p ../dist
           cp app/build/outputs/apk/release/app-release.apk ../dist/IngUn-Browser-Android.apk
           rm -f "$RUNNER_TEMP/release.jks"

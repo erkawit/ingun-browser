@@ -4,7 +4,7 @@ use super::windows::devtools;
 use crate::pdf::Asker;
 use serde_json::{Value, json};
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     collections::HashMap,
     fs,
     mem::size_of,
@@ -83,6 +83,15 @@ pub fn catch_pdf(webview: &ICoreWebView2) -> Result<()> {
     devtools(webview, w!("Page.getFrameTree"), &json!({}), move |tree| {
         *main.borrow_mut() = tree.unwrap_or_default()["frameTree"]["frame"]["id"].as_str().unwrap_or_default().into();
     });
+    // A tab that a page opened starts to load at once, maybe before the request below is in force.
+    let first = Cell::new(true);
+    let loaded = NavigationCompletedEventHandler::create(Box::new(move |webview, _| match webview {
+        Some(webview) if first.replace(false) => unsafe {
+            webview.ExecuteScript(w!("document.contentType==='application/pdf'&&location.reload()"), &ExecuteScriptCompletedHandler::create(Box::new(|_, _| Ok(()))))
+        },
+        _ => Ok(()),
+    }));
+    unsafe { webview.add_NavigationCompleted(&loaded, &mut 0)? };
     let wanted = json!({"patterns": [{"resourceType": "Document", "requestStage": "Response"}]});
     devtools(webview, w!("Fetch.enable"), &wanted, |answer| {
         if let Err(e) = answer {
