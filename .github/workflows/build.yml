@@ -1,0 +1,257 @@
+name: Build
+
+on:
+  pull_request:
+    paths-ignore: ["website/**", "**.md"]
+  push:
+    branches: [main]
+    tags: ["v*"]
+    paths-ignore: ["website/**", "**.md"]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: Fetch the PDF engine
+        run: python desktop/package/pdfium.py
+      - name: Unit tests
+        run: cargo test --locked
+        working-directory: desktop
+      - name: Build for the end-to-end test
+        run: cargo build --locked --features testing
+        working-directory: desktop
+      - name: End-to-end test
+        run: python tests/e2e.py target/debug/ingun-browser.exe ../shots
+        working-directory: desktop
+        timeout-minutes: 12
+        env:
+          PYTHONIOENCODING: utf-8
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: screenshots-windows
+          path: shots
+      - name: Package
+        shell: pwsh
+        run: |
+          cargo build --locked --release --manifest-path desktop/Cargo.toml
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item desktop/target/release/ingun-browser.exe dist/IngUnBrowser.exe
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup --no-progress -y }
+          $version = (Select-String -Path desktop/Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          & $iscc "/DVersion=$version" desktop/package/windows.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          # The window that people see carries that setup program inside.
+          $env:INGUN_PAYLOAD = (Resolve-Path stage/setup.exe).Path
+          cargo build --locked --release --features installer --bin ingun-setup --manifest-path desktop/Cargo.toml
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Copy-Item desktop/target/release/ingun-setup.exe dist/IngUn-Browser-Setup-x64.exe
+          Move-Item dist/IngUnBrowser.exe dist/IngUn-Browser-Portable-x64.exe
+          Get-ChildItem dist
+      - name: Install and uninstall
+        shell: pwsh
+        run: |
+          Start-Process dist/IngUn-Browser-Setup-x64.exe "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -Wait
+          $key = "Software\Classes\IngUnBrowserPDF\shell\open\command"
+          $command = (Get-Item "HKLM:\$key", "HKCU:\$key" -ErrorAction SilentlyContinue | Select-Object -First 1).GetValue("")
+          "PDF files open with $command"
+          $app = $command.Split('"')[1]
+          if (-not (Test-Path $app)) { throw "the app is not installed" }
+          Start-Process (Join-Path (Split-Path $app) unins000.exe) "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -Wait
+          Start-Sleep 5
+          if (Test-Path $app) { throw "the app is still there" }
+      - name: Install through the window
+        shell: pwsh
+        timeout-minutes: 10
+        run: |
+          $env:INGUN_PAYLOAD = (Resolve-Path stage/setup.exe).Path
+          cargo build --locked --features testing,installer --bin ingun-setup --manifest-path desktop/Cargo.toml
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python desktop/tests/setup.py desktop/target/debug/ingun-setup.exe shots-setup
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: screenshots-setup-windows
+          path: shots-setup
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: dist
+
+  # The numbers are in the log of this job.
+  memory:
+    needs: windows
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          name: windows
+          path: dist
+      - run: python desktop/tests/memory.py dist/IngUn-Browser-Portable-x64.exe
+
+  macos:
+    # Apple silicon runners are often out of capacity, so the tests run on Intel. The app is built for both.
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "12.0"
+    steps:
+      - uses: actions/checkout@v7
+      - name: Unit tests
+        run: cargo test --locked
+        working-directory: desktop
+      - name: Build for the end-to-end test
+        run: |
+          cargo build --locked --features testing
+          package/macos.sh target/debug/ingun-browser target/e2e
+        working-directory: desktop
+      - name: End-to-end test
+        run: python3 tests/e2e.py "target/e2e/IngUn Browser.app/Contents/MacOS/ingun-browser" ../shots
+        working-directory: desktop
+        timeout-minutes: 12
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: screenshots-macos
+          path: shots
+      - name: Package
+        run: |
+          rustup target add x86_64-apple-darwin aarch64-apple-darwin
+          for target in x86_64-apple-darwin aarch64-apple-darwin; do
+            cargo build --locked --release --manifest-path desktop/Cargo.toml --target $target --features installer
+          done
+          mkdir -p dist stage
+          for name in ingun-browser ingun-setup; do
+            lipo -create -output $name desktop/target/{x86_64,aarch64}-apple-darwin/release/$name
+          done
+          desktop/package/macos.sh ingun-browser stage
+          desktop/package/macos-installer.sh ingun-setup "stage/IngUn Browser.app" stage
+          python3 -m venv venv
+          venv/bin/pip install --quiet dmgbuild==1.6.7
+          venv/bin/dmgbuild -s desktop/package/dmg.py -D "app=stage/Install IngUn Browser.app" "IngUn Browser" dist/IngUn-Browser-macOS-universal.dmg
+          ls -l dist
+      - name: Install through the window
+        timeout-minutes: 10
+        run: |
+          cargo build --locked --features testing,installer --bin ingun-setup --manifest-path desktop/Cargo.toml
+          hdiutil attach dist/IngUn-Browser-macOS-universal.dmg
+          ls -la "/Volumes/IngUn Browser"
+          codesign --verify --strict "/Volumes/IngUn Browser/Install IngUn Browser.app"
+          open "/Volumes/IngUn Browser"
+          sleep 4
+          mkdir -p shots-setup
+          screencapture -x shots-setup/setup-dmg.png
+          mkdir test-setup
+          desktop/package/macos-installer.sh desktop/target/debug/ingun-setup "stage/IngUn Browser.app" test-setup
+          python3 desktop/tests/setup.py "test-setup/Install IngUn Browser.app/Contents/MacOS/ingun-setup" shots-setup
+          codesign --verify --strict "/Applications/IngUn Browser.app"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: screenshots-setup-macos
+          path: shots-setup
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos
+          path: dist
+
+  # Fails when a library in use has a known security problem.
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: cargo install cargo-audit --locked && cargo audit
+        working-directory: desktop
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Unit tests and release APK
+        working-directory: android
+        env:
+          INGUN_KEYSTORE_DATA: ${{ secrets.INGUN_KEYSTORE_DATA }}
+          INGUN_KEYSTORE_PASSWORD: ${{ secrets.INGUN_KEYSTORE_PASSWORD }}
+          INGUN_KEY_ALIAS: ${{ secrets.INGUN_KEY_ALIAS }}
+        run: |
+          if [ -n "$INGUN_KEYSTORE_DATA" ]; then
+            echo "$INGUN_KEYSTORE_DATA" | base64 -d > "$RUNNER_TEMP/release.jks"
+            export INGUN_KEYSTORE="$RUNNER_TEMP/release.jks"
+          fi
+          ./gradlew --console=plain testDebugUnitTest lintDebug assembleRelease assembleDebugAndroidTest
+          mkdir -p ../dist
+          cp app/build/outputs/apk/release/app-release.apk ../dist/IngUn-Browser-Android.apk
+          rm -f "$RUNNER_TEMP/release.jks"
+          ls -l ../dist
+      - name: Allow hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Test on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        timeout-minutes: 25
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          working-directory: android
+          script: |
+            ./smoke.sh ../shots ../dist/IngUn-Browser-Android.apk
+            adb uninstall com.erkawit.ingunbrowser
+            ./gradlew --console=plain connectedDebugAndroidTest || { grep -h -A12 "<failure" app/build/outputs/androidTest-results/connected/debug/*.xml; exit 1; }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: android-test-results
+          path: |
+            shots
+            android/app/build/reports/androidTests
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android
+          path: dist
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, macos, android, audit]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: "{windows,macos,android}"
+          merge-multiple: true
+          path: dist
+      # An app signed with a passing debug key could never be updated, so it is not published.
+      - name: Leave out Android when it has no signing key
+        env:
+          INGUN_KEYSTORE_DATA: ${{ secrets.INGUN_KEYSTORE_DATA }}
+        run: if [ -z "$INGUN_KEYSTORE_DATA" ]; then rm -f dist/*.apk; fi
+      - run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "IngUn Browser $GITHUB_REF_NAME" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}

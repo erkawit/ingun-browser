@@ -1,1 +1,106 @@
-# ingun-browser
+# IngUn Browser
+
+เบราว์เซอร์น้ำหนักเบาสำหรับ Windows, macOS และ Android ใช้เอนจินเว็บที่มากับระบบ จึงไม่ต้องพกเอนจินของตัวเอง
+และได้รับเอนจินรุ่นใหม่พร้อมกับการอัปเดตของระบบ
+
+| ระบบ | เอนจิน | ต้องการ |
+|---|---|---|
+| Windows | WebView2 (Chromium) | Windows 10 หรือ 11 แบบ 64 บิต |
+| macOS | WebKit (Safari) | macOS 12 ขึ้นไป ทั้ง Apple silicon และ Intel |
+| Android | Android System WebView (Chromium) | Android 8 ขึ้นไป |
+
+## ทำอะไรได้บ้าง
+
+- แท็บ เปิดแท็บที่ปิดไปแล้วกลับมา คืนแท็บเดิมเมื่อเปิดโปรแกรม และหน้าต่างส่วนตัว
+- พักแท็บที่ไม่ได้ใช้โดยอัตโนมัติเพื่อคืนหน่วยความจำ เลือกได้สามระดับ: ประหยัดสุด สมดุล หรือปิด
+- บล็อกตัวติดตามและโฆษณา ปิดเป็นรายเว็บไซต์ได้
+- บุ๊กมาร์ก ประวัติ ค้นหาในหน้า ซูม พิมพ์ และเต็มจอ
+- ดาวน์โหลดพร้อมวงแหวนความคืบหน้าบนปุ่ม เมนู 5 ไฟล์ล่าสุด และหน้ารวมที่ค้นหาได้ (Windows และ macOS)
+- บัญชีในเครื่องสำหรับรหัสผ่านและกุญแจต่างๆ แบบเข้ารหัส พร้อมรหัสกู้คืนและไฟล์สำรองที่ใช้ข้ามเครื่องได้
+- นำเข้าบุ๊กมาร์กและประวัติจาก Chrome, Edge, Brave, Vivaldi, Opera และ Firefox และรหัสผ่านจากไฟล์ CSV
+- แท็บที่ปักหมุดโหลดไว้ล่วงหน้าและกลับมาทันที ปิดได้ในการตั้งค่า
+- เปิดและพิมพ์ PDF ในตัว ตั้งเป็นโปรแกรมหลักสำหรับ PDF ได้
+- หน้าพิมพ์ในตัวพร้อมตัวอย่างก่อนพิมพ์ และบันทึกเป็น PDF (Windows)
+- รวม แยก ลบ และสลับหน้า PDF จากแถบภาพย่อ แล้วบันทึกเป็นไฟล์ใหม่ (Windows)
+- Capture หน้าเว็บเฉพาะส่วนที่เห็นหรือยาวจนสุดหน้า เป็น PNG หรือ PDF
+- ธีมสว่างและมืด ภาษาไทยและอังกฤษ
+- คีย์ลัดแบบ Firefox บนเดสก์ท็อป
+
+## ใช้ RAM เท่าไร
+
+วัดบน Windows ของ GitHub Actions เมื่อ 24 ธันวาคม 2026 ด้วยโปรไฟล์ใหม่ ค่ากลางจากการวัด 3 ครั้ง (`desktop/tests/memory.py`)
+
+| | หน้าเริ่มต้น | เปิด 5 เว็บ | PDF 100 หน้า |
+|---|---|---|---|
+| IngUn โหมดประหยัดสุด หลังผ่านไป 2 นาที | | 117 MB | |
+| IngUn ไม่พักแท็บ | 62 MB | 385 MB | 69 MB |
+| Chrome | 209 MB | 396 MB | 214 MB |
+| Edge | 365 MB | 371 MB | 204 MB |
+| Firefox | 350 MB | 1,284 MB | 420 MB |
+
+แท็บที่ปักหมุดไว้ใช้ RAM เพิ่มราว 14 MB ต่อแท็บเมื่อพักแล้ว: ปักหมุด 5 เว็บเดียวกันใช้ 134 MB และขึ้นใน 0.1–0.2 วินาทีหลังคลิก
+ถ้าปิดตัวเลือกนี้ใช้ 62 MB และขึ้นใน 1.4–3.6 วินาที (วัดครั้งเดียว)
+
+เว็บที่เปิดคือ Wikipedia, GitHub, BBC News, MDN และ Hacker News หน่วยความจำส่วนใหญ่ขึ้นกับเว็บที่เปิด
+โหมดประหยัดสุดใช้น้อยเพราะพักแท็บที่ไม่ได้ดูอยู่
+
+## ข้อจำกัด
+
+- ติดตั้งส่วนเสริมของ Firefox หรือ Chrome ไม่ได้
+- ตัวติดตั้งยังไม่ได้ลงลายเซ็นดิจิทัล Windows และ macOS จึงเตือนเมื่อเปิดครั้งแรก
+- แท็บที่ถูกพักจะโหลดหน้าใหม่เมื่อกลับมาเปิด ยกเว้นแท็บที่ปักหมุด ซึ่งหยุดทำงานชั่วคราวและไม่แจ้งเตือนจนกว่าจะคลิก
+- เครื่องมือแก้ไข PDF และหน้าพิมพ์ในตัวมีเฉพาะบน Windows บน macOS และ Android ใช้หน้าพิมพ์ของระบบ
+- เมื่อเว็บสั่งพิมพ์เองด้วยปุ่มในหน้าเว็บ จะยังเปิดหน้าต่างพิมพ์ของ Windows
+- Passkey ของเว็บไซต์ใช้ได้บน Windows ผ่าน Windows Hello แต่ยังใช้ไม่ได้บน macOS และ Android
+- ค้นหาข้อความใน PDF ได้เฉพาะบน Windows
+- บน macOS ปิดเสียงแท็บไม่ได้ และแท็บส่วนตัวแต่ละแท็บไม่ใช้คุกกี้ร่วมกัน
+
+## Development
+
+`desktop/` is a Rust app (wry and tao) and `android/` is a Java app. Both read the tracker list in `shared/blocklist.txt`.
+The presentation website lives in `website/`.
+
+```sh
+# Desktop (on Linux: apt install libwebkit2gtk-4.1-dev, for development only)
+cd desktop
+cargo run
+cargo test
+cargo build --features testing && python3 tests/e2e.py target/debug/ingun-browser shots
+
+# Windows only: compare memory use with the other browsers that are installed
+python tests/memory.py target/release/ingun-browser.exe
+
+# Android (needs JDK 17 or later and the Android SDK)
+cd android
+./gradlew testDebugUnitTest assembleRelease
+./gradlew connectedDebugAndroidTest   # with a device or emulator
+```
+
+GitHub Actions builds and tests all three platforms for each pull request. The installers are the `windows`, `macos` and
+`android` artifacts of the run. Pushing a tag such as `v0.3.2` publishes them as a release.
+
+### The installers
+
+`desktop/installer/` is the window people see. On Windows it carries the Inno Setup program made from `package/windows.iss`
+and runs it without its own pages, so options such as `/VERYSILENT` still work. On macOS it copies the app out of its own
+bundle. `cargo run --features installer --bin ingun-setup` shows the window on Linux without installing anything.
+
+### PDF files
+
+On Windows and Linux the app shows PDF files with PDFium, which `python3 package/pdfium.py` (in `desktop/`) downloads and
+checks before a build. It runs in a separate process with few rights. A Windows release build fails without it. macOS uses
+WebKit's viewer, and Android uses the system's PDF reader in an isolated process.
+
+### The account file
+
+`desktop/src/vault.rs` and `Vault.java` read and write the same format. A random key encrypts the contents with AES-256-GCM.
+The password and the recovery code each unlock that key through Argon2id (64 MiB, 3 rounds). Nothing is sent anywhere.
+
+### Signing the Android app
+
+Without a key, each build is signed with a new debug key, and Android refuses to update an app signed with another key.
+A release leaves the Android file out until there is a key. Create a keystore and add these repository secrets:
+
+- `INGUN_KEYSTORE_DATA`: the keystore file in Base64
+- `INGUN_KEYSTORE_PASSWORD`: its password
+- `INGUN_KEY_ALIAS`: the name of the key in it

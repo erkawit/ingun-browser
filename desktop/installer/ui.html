@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self'">
+<title>IngUn Browser</title>
+<style>
+:root { color-scheme: light; --left: #fff; --ink: #21123d; --dim: #6a5d84; --line: #dcd3ea; --soft: #f1ebfa; --accent: #7a1fd1; --on: #fff; --card: #f6f3fb; --page: #fff; --bad: #c02a2a;
+  --panel: radial-gradient(120% 90% at 100% 0, #ff7a00, #ff7a0000 55%), radial-gradient(110% 100% at 0 100%, #7a14ff, #7a14ff00 70%), #e0127c; }
+@media (prefers-color-scheme: dark) { :root { color-scheme: dark; --left: #1b1429; --ink: #f1ecfb; --dim: #ab9ec6; --line: #3a2d55; --soft: #2d2145; --accent: #c08bff; --on: #1b1429; --card: #171023; --page: #231a35; --bad: #ff9b9b;
+  --panel: radial-gradient(120% 90% at 100% 0, #8a3f08, #8a3f0800 55%), radial-gradient(110% 100% at 0 100%, #3c0b85, #3c0b8500 70%), #6d0d45; } }
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+html, body { height: 100%; overflow: hidden; }
+body { display: flex; font: 14px/1.45 system-ui, "Segoe UI", "Leelawadee UI", "Thonburi", "Noto Sans Thai", sans-serif; color: var(--ink); background: var(--left); user-select: none; -webkit-user-select: none; cursor: default; }
+button { font: inherit; color: inherit; border: 0; background: none; cursor: default; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+#left { width: 420px; flex: none; padding: 46px 32px 52px 36px; display: flex; flex-direction: column; }
+header { display: flex; gap: 16px; align-items: center; }
+header img { width: 60px; height: 60px; }
+h1 { font-size: 25px; line-height: 1.2; }
+#version { color: var(--dim); font-size: 13px; }
+#lead { color: var(--dim); margin: 16px 0 18px; font-size: 14.5px; }
+.feature { display: flex; gap: 14px; align-items: center; width: 100%; text-align: left; padding: 8px 14px; border-radius: 11px; color: var(--dim); }
+.feature b { display: block; color: var(--ink); font-size: 14.5px; font-weight: 600; }
+.feature span { font-size: 13px; }
+.feature.on { background: var(--soft); }
+.feature.on svg { color: var(--accent); }
+#options label.name { font-weight: 600; display: block; margin-bottom: 8px; }
+#where { display: flex; gap: 8px; margin-bottom: 16px; }
+#folder { flex: 1; min-width: 0; padding: 8px 13px; border: 1px solid var(--line); border-radius: 9px; background: var(--card); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; direction: rtl; text-align: left; }
+.check { display: flex; gap: 14px; align-items: center; padding: 10px; }
+.check input { appearance: none; -webkit-appearance: none; width: 19px; height: 19px; border: 2px solid var(--dim); border-radius: 5px; margin: 0; flex: none; }
+.check input:checked { border-color: var(--accent); background: var(--accent) center/15px no-repeat; }
+.check svg { position: absolute; width: 15px; height: 15px; margin: 2px; color: var(--on); stroke-width: 2.6; pointer-events: none; display: none; }
+.check input:checked + svg { display: block; }
+footer { margin-top: auto; min-height: 42px; }
+.row { display: flex; gap: 8px; align-items: center; }
+.go { background: linear-gradient(100deg, #c2410c, #d1105f 45%, #7a14ff); color: #fff; font-weight: 600; font-size: 15px; height: 42px; min-width: 142px; padding: 0 24px; border-radius: 12px; }
+.go:hover { filter: brightness(1.1); }
+.plain { color: var(--accent); height: 42px; padding: 0 18px; border-radius: 12px; font-weight: 500; }
+.plain:hover { background: var(--soft); }
+#bar { height: 8px; border-radius: 4px; background: var(--soft); margin-top: 10px; overflow: hidden; }
+#fill { height: 100%; width: 0; border-radius: 4px; background: linear-gradient(100deg, #ff7a00, #f5147a 50%, #7a14ff); transition: width .25s; }
+#percent { margin-left: auto; color: var(--dim); }
+#problem { color: var(--bad); margin-bottom: 10px; font-size: 13px; }
+#right { flex: 1; background: var(--panel); position: relative; display: grid; place-items: center; color: #fff; }
+#tools { position: absolute; top: 10px; right: 10px; display: flex; gap: 4px; }
+#tools button { width: 36px; height: 32px; display: grid; place-items: center; border-radius: 8px; color: #fff; }
+#tools button:hover { background: #ffffff2e; }
+#tools button:disabled { opacity: .4; }
+#shot { width: 432px; height: 318px; border-radius: 14px; background: var(--card); color: var(--ink); box-shadow: 0 22px 50px #1a033a66; overflow: hidden; display: flex; flex-direction: column; }
+#tabs { display: flex; gap: 4px; padding: 9px 10px 0; }
+.tab { display: flex; gap: 7px; align-items: center; height: 29px; padding: 0 11px; border-radius: 8px 8px 0 0; font-size: 12px; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; transition: opacity .5s; }
+.tab img { width: 15px; height: 15px; } .tab i { width: 11px; height: 11px; border-radius: 50%; flex: none; }
+.tab.on { background: var(--page); font-weight: 600; box-shadow: inset 0 2px #f5147a; }
+.tab.rest { opacity: .5; font-style: italic; }
+#scene { flex: 1; background: var(--page); padding: 14px 18px; position: relative; }
+.url { height: 27px; border-radius: 8px; background: var(--soft); display: flex; align-items: center; gap: 8px; padding: 0 11px; font-size: 12px; color: var(--dim); margin-bottom: 14px; }
+.url svg { width: 14px; height: 14px; }
+.line { height: 9px; border-radius: 5px; background: var(--soft); margin: 0 0 10px; }
+.item { display: flex; align-items: center; gap: 11px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; margin-bottom: 8px; font-size: 13px; }
+.item svg { color: var(--accent); } .item em { margin-left: auto; font-style: normal; color: var(--dim); }
+.fade { animation: in .35s both; } @keyframes in { from { opacity: 0; transform: translateY(6px); } }
+#ready { text-align: center; } #ready img { width: 190px; height: 190px; filter: drop-shadow(0 14px 26px #1a033a66); } #ready p { font-size: 27px; font-weight: 700; margin-top: 16px; }
+@media (prefers-reduced-motion: reduce) { .fade { animation: none; } #fill, .tab { transition: none; } }
+.mac #tools { display: none; } .mac #left { padding-top: 52px; }
+</style>
+<body>
+<main id="left" data-drag>
+  <header data-drag><img src="logo.png" alt=""><div data-drag><h1 data-drag>IngUn Browser</h1><div id="version" data-drag></div></div></header>
+  <p id="lead" data-drag></p>
+  <div id="features"></div>
+  <div id="options" hidden>
+    <label class="name" id="whereName"></label>
+    <div id="where"><div id="folder"></div><button class="plain" id="change" style="height:38px"></button></div>
+    <label class="check" id="desktopRow"><input type="checkbox" id="desktop" checked><svg viewBox="0 0 20 20"><path d="M4 10l4 4 8-9"/></svg><span></span></label>
+    <label class="check"><input type="checkbox" id="everyone"><svg viewBox="0 0 20 20"><path d="M4 10l4 4 8-9"/></svg><span></span></label>
+  </div>
+  <footer>
+    <div id="problem" role="alert" hidden></div>
+    <div class="row" id="buttons"><button class="go" id="go"></button><button class="plain" id="other"></button></div>
+    <div id="progress" hidden><div class="row"><b id="doing"></b><span id="percent"></span></div><div id="bar"><div id="fill"></div></div></div>
+  </footer>
+</main>
+<aside id="right" data-drag>
+  <div id="tools"><button id="min"><svg viewBox="0 0 20 20"><path d="M5 10h10"/></svg></button><button id="shut"><svg viewBox="0 0 20 20"><path d="M5 5l10 10M15 5L5 15"/></svg></button></div>
+  <div id="shot"><div id="tabs"></div><div id="scene"></div></div>
+  <div id="ready" hidden><img src="logo.png" alt=""><p></p></div>
+</aside>
+<script>
+const info = JSON.parse(decodeURIComponent(location.hash.slice(1)) || '{}');
+const thai = (info.lang || navigator.language).startsWith('th');
+const T = thai ? {
+  lead: 'เว็บทั้งโลกในเบราว์เซอร์ที่เบา ลื่น และเก็บข้อมูลของคุณไว้ในเครื่องของคุณเอง',
+  f: [['เบาและลื่น', 'แท็บที่ไม่ได้ใช้จะพักเอง แล้วคืน RAM ให้เครื่อง'], ['กันโฆษณาและตัวติดตาม', 'เปิดให้ตั้งแต่แรก ไม่ต้องลงส่วนเสริม'], ['รหัสผ่านอยู่ในเครื่อง', 'เข้ารหัสไว้ พร้อมรหัสกู้คืนและไฟล์สำรอง'], info.os === 'mac' ? ['PDF และจับภาพหน้าเว็บ', 'เปิด พิมพ์ และจับภาพยาวได้ในตัว'] : ['จัดการ PDF ได้ในตัว', 'รวม แยก ลบหน้า พิมพ์ และจับภาพหน้าเว็บ']],
+  install: 'ติดตั้ง', update: 'อัปเดต', options: 'ตัวเลือก', back: 'กลับ', where: 'ติดตั้งไว้ที่', change: 'เปลี่ยน', desktop: 'วางทางลัดไว้บนเดสก์ท็อป', everyone: 'ติดตั้งให้ทุกคนที่ใช้เครื่องนี้',
+  doing: 'กำลังติดตั้ง...', done: 'ติดตั้ง IngUn Browser เรียบร้อย เริ่มท่องเว็บได้เลย', ready: 'พร้อมใช้งานแล้ว', open: 'เปิด IngUn Browser', close: 'ปิด', min: 'ย่อ', again: 'ลองอีกครั้ง',
+  failed: 'ติดตั้งไม่สำเร็จ ปิด IngUn Browser ที่เปิดอยู่ แล้วลองอีกครั้ง', news: 'ข่าววันนี้', trip: 'แผนเที่ยวทะเล', rest: 'พักอยู่', blocked: 'บล็อกแล้ว', ad: 'โฆษณา', tracker: 'ตัวติดตาม', third: 'คุกกี้ของตัวติดตาม', mail: 'อีเมล', bank: 'ธนาคาร', shop: 'ร้านค้าออนไลน์', locked: 'เข้ารหัสไว้ในเครื่องนี้', guide: 'คู่มือ.pdf', print: 'พิมพ์', capture: 'จับภาพทั้งหน้า',
+} : {
+  lead: 'The whole web in a light, smooth browser that keeps your data on your own device.',
+  f: [['Light and smooth', 'Unused tabs rest and give RAM back.'], ['Blocks ads and trackers', 'On from the start, with nothing to add.'], ['Passwords stay here', 'Encrypted, with a recovery code and backup.'], info.os === 'mac' ? ['PDF and page capture', 'Open, print and capture whole pages.'] : ['PDF tools built in', 'Merge, split, print and capture pages.']],
+  install: 'Install', update: 'Update', options: 'Options', back: 'Back', where: 'Install to', change: 'Change', desktop: 'Put a shortcut on the desktop', everyone: 'Install for everyone on this computer',
+  doing: 'Installing...', done: 'IngUn Browser is installed. The web is yours.', ready: 'Ready to go', open: 'Open IngUn Browser', close: 'Close', min: 'Minimize', again: 'Try again',
+  failed: 'The installation did not finish. Close IngUn Browser if it is open, then try again.', news: "Today's news", trip: 'Beach trip', rest: 'Resting', blocked: 'Blocked', ad: 'Ad', tracker: 'Tracker', third: 'Tracking cookie', mail: 'Email', bank: 'Bank', shop: 'Online shop', locked: 'Encrypted on this device', guide: 'Guide.pdf', print: 'Print', capture: 'Capture page',
+};
+const I = {
+  fast: '<path d="M11 2L4 11h5l-1 7 7-10h-5z"/>', shield: '<path d="M10 2l7 3v5c0 4-3 7-7 8-4-1-7-4-7-8V5z"/><path d="M7 10l2 2 4-4"/>', key: '<circle cx="7" cy="13" r="4"/><path d="M10 10l7-7M14 6l2 2"/>',
+  pdf: '<path d="M5 2h7l4 4v12H5z"/><path d="M12 2v4h4M8 11h5M8 14h5"/>', lock: '<rect x="4" y="9" width="12" height="8" rx="2"/><path d="M7 9V6a3 3 0 016 0v3"/>', no: '<circle cx="10" cy="10" r="7"/><path d="M5 5l10 10"/>',
+  print: '<path d="M6 7V3h8v4M6 14H3V7h14v7h-3"/><path d="M6 12h8v5H6z"/>', camera: '<path d="M3 6h3l1-2h6l1 2h3v10H3z"/><circle cx="10" cy="11" r="3"/>',
+};
+const icon = n => `<svg viewBox="0 0 20 20">${I[n]}</svg>`, $ = id => document.getElementById(id), post = (c, more) => window.ipc && window.ipc.postMessage(JSON.stringify({ c, ...more }));
+document.documentElement.lang = thai ? 'th' : 'en';
+if (info.os === 'mac') document.body.classList.add('mac');
+let page = 'welcome', scene = 0, timer, touched = false;
+const line = w => `<div class="line" style="width:${w}%"></div>`, item = (i, a, b) => `<div class="item">${icon(i)}<span>${a}</span><em>${b}</em></div>`, url = a => `<div class="url">${icon('lock')}${a}</div>`;
+const scenes = [
+  () => url('news.example') + line(62) + line(94) + line(88) + line(91) + line(55) + item('fast', T.trip, T.rest),
+  () => url('news.example') + item('no', T.ad, T.blocked) + item('no', T.tracker, T.blocked) + item('no', T.third, T.blocked) + line(80),
+  () => url(T.locked) + item('key', T.mail, '••••••••') + item('key', T.bank, '••••••••') + item('key', T.shop, '••••••••'),
+  () => url(T.guide) + `<div style="display:flex;gap:12px"><div style="flex:1;border:1px solid var(--line);border-radius:8px;padding:14px;height:178px">${line(70) + line(95) + line(90) + line(96) + line(84) + line(92) + line(50)}</div><div style="width:158px">${item('print', T.print, '') + item('camera', T.capture, '')}</div></div>`,
+];
+function drawScene() {
+  $('tabs').innerHTML = `<div class="tab on"><img src="logo.png" alt="">${[T.news, T.news, 'IngUn', T.guide][scene]}</div><div class="tab ${scene ? '' : 'rest'}"><i style="background:#ff7a00"></i>${T.trip}</div><div class="tab ${scene ? '' : 'rest'}"><i style="background:#7a14ff"></i>${T.mail}</div>`;
+  $('scene').innerHTML = `<div class="fade">${scenes[scene]()}</div>`;
+  [...document.querySelectorAll('.feature')].forEach((f, i) => f.classList.toggle('on', i === scene));
+}
+function draw() {
+  const busy = page === 'installing', done = page === 'done', options = page === 'options';
+  $('lead').textContent = done ? T.done : T.lead;
+  $('features').hidden = options; $('options').hidden = !options;
+  $('buttons').hidden = busy; $('progress').hidden = !busy;
+  $('go').textContent = done ? T.open : $('problem').hidden ? (info.installed ? T.update : T.install) : T.again;
+  $('other').textContent = done ? T.close : options ? T.back : T.options;
+  $('shut').disabled = busy; $('shot').hidden = done; $('ready').hidden = !done;
+}
+function start() {
+  $('problem').hidden = true; show('installing'); progress(0);
+  post('install', { everyone: $('everyone').checked, desktop: $('desktop').checked });
+}
+function show(p) { page = p; draw(); }
+function progress(n) { $('fill').style.width = n + '%'; $('percent').textContent = n + '%'; }
+function folder(path) { $('folder').innerHTML = ''; const b = document.createElement('bdi'); b.dir = 'ltr'; b.textContent = path; $('folder').append(b); $('folder').title = path; }
+function failed() { $('problem').textContent = T.failed; $('problem').hidden = false; show('welcome'); }
+$('version').textContent = info.version; $('features').innerHTML = T.f.map(([a, b], i) => `<button class="feature">${icon(['fast', 'shield', 'key', 'pdf'][i])}<span><b>${a}</b>${b}</span></button>`).join('');
+document.querySelectorAll('.feature').forEach((f, i) => f.onclick = () => { touched = true; scene = i; drawScene(); });
+$('doing').textContent = T.doing; $('whereName').textContent = T.where; $('change').textContent = T.change; $('desktopRow').querySelector('span').textContent = T.desktop; $('everyone').parentNode.querySelector('span').textContent = T.everyone;
+$('desktopRow').hidden = info.os === 'mac'; $('change').hidden = info.os === 'mac' || info.installed; $('everyone').parentNode.hidden = info.installed; $('everyone').checked = !!info.everyone; folder(info.folder || '');
+$('ready').querySelector('p').textContent = T.ready; $('min').title = T.min; $('shut').title = T.close; $('min').setAttribute('aria-label', T.min); $('shut').setAttribute('aria-label', T.close);
+$('go').onclick = () => page === 'done' ? post('open') : start();
+$('other').onclick = () => page === 'done' ? post('close') : show(page === 'options' ? 'welcome' : 'options');
+$('min').onclick = () => post('minimize'); $('shut').onclick = () => post('close');
+$('change').onclick = () => post('folder'); $('everyone').onchange = e => post('everyone', { on: e.target.checked });
+addEventListener('mousedown', e => { if (e.button === 0 && e.target.dataset && 'drag' in e.target.dataset) post('drag'); });
+addEventListener('contextmenu', e => e.preventDefault());
+addEventListener('keydown', e => { if (e.key === 'Escape' && page === 'options') show('welcome'); });
+timer = setInterval(() => { if (!touched && page !== 'done' && !document.hidden) { scene = (scene + 1) % 4; drawScene(); } }, 4000);
+drawScene(); draw(); $('go').focus({ focusVisible: false }); post('ready');
+</script>

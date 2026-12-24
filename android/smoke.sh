@@ -1,0 +1,31 @@
+#!/bin/sh
+# Starts the release APK on the connected device, takes screenshots and fails if the app crashed.
+set -eu
+out=$1
+apk=$2
+mkdir -p "$out"
+app=com.erkawit.ingunbrowser
+shot() { sleep "${2:-3}"; adb exec-out screencap -p > "$out/$1.png"; }
+adb install -r "$apk"
+adb logcat -c
+adb shell am start -W -n $app/.BrowserActivity
+shot home-light 5
+adb shell am start -W -a android.intent.action.VIEW -d https://example.com/ $app
+shot page 8
+adb shell cmd uimode night yes
+shot page-dark 5
+adb shell am start -W -a android.intent.action.VIEW -d https://www.wikipedia.org/ $app
+sleep 8
+# The page itself is drawn by a separate WebView process, so both count.
+adb shell dumpsys meminfo $app | grep "TOTAL PSS"
+adb shell dumpsys meminfo | grep -m2 -E "$app|sandboxed_process"
+adb shell cmd uimode night no
+adb shell pidof $app
+adb shell am force-stop $app
+adb shell am start -W -n $app/.BrowserActivity
+shot start-again 5
+adb shell pidof $app
+if adb logcat -d -b crash | grep -A30 "$app"; then
+  echo "the app crashed"
+  exit 1
+fi

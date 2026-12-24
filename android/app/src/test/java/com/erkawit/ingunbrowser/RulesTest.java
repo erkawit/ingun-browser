@@ -1,0 +1,55 @@
+package com.erkawit.ingunbrowser;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+import java.util.Arrays;
+import java.util.Collections;
+import org.junit.Test;
+
+/** The same cases as the desktop app's tests, so that both behave alike. */
+public class RulesTest {
+    private static String go(String text) {
+        return Address.resolve(text, "google");
+    }
+
+    @Test
+    public void addresses() {
+        assertEquals("https://example.com", go("example.com"));
+        assertEquals("https://example.com/a?b=1", go("  example.com/a?b=1 "));
+        assertEquals("http://localhost:3000/x", go("localhost:3000/x"));
+        assertEquals("http://192.168.1.1", go("192.168.1.1"));
+        assertEquals("https://8.8.8.8", go("8.8.8.8"));
+        assertEquals("http://example.com", go("http://example.com"));
+        assertEquals("https://ไทย.ไทย", go("ไทย.ไทย"));
+        assertEquals("", go("  "));
+    }
+
+    @Test
+    public void searches() {
+        for (String text : new String[] {"แมว น่ารัก", "1.5", "10.5", "what is rust.", "a:b", "me@example.com", "javascript:alert(1)", "example.com:99999"}) {
+            assertTrue(text, go(text).startsWith("https://www.google.com/search?q="));
+        }
+        assertEquals("https://duckduckgo.com/?q=a+b%26c", Address.resolve("a b&c", "duckduckgo"));
+    }
+
+    @Test
+    public void hosts() {
+        assertEquals("example.com", Address.host("https://www.Example.com:8080/a?b#c"));
+        assertEquals("example.com", Address.host("https://user:pw@example.com/"));
+        assertEquals("", Address.host("about:blank"));
+        assertEquals("", Address.host(null));
+    }
+
+    @Test
+    public void blocking() {
+        Blocker blocker = new Blocker(Arrays.asList("# comment", "doubleclick.net", "taboola.com"));
+        assertTrue(blocker.blocks("stats.g.doubleclick.net", "news.example"));
+        assertTrue(blocker.blocks("doubleclick.net", "news.example"));
+        assertFalse(blocker.blocks("notdoubleclick.net", "news.example"));
+        assertFalse(blocker.blocks("www.taboola.com", "taboola.com"));
+        blocker.allowed = Collections.singleton("news.example");
+        assertFalse(blocker.blocks("doubleclick.net", "www.news.example"));
+    }
+}

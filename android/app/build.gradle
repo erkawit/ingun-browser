@@ -1,0 +1,68 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.erkawit.ingunbrowser'
+    compileSdk 37
+
+    defaultConfig {
+        applicationId 'com.erkawit.ingunbrowser'
+        minSdk 26
+        targetSdk 36
+        versionCode 5
+        versionName '0.3.2'
+        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+    }
+
+    // The block list is shared with the desktop app.
+    sourceSets.main.assets.srcDirs += '../../shared'
+
+    signingConfigs {
+        release {
+            def keystore = System.getenv('INGUN_KEYSTORE')
+            if (keystore) {
+                storeFile file(keystore)
+                storePassword System.getenv('INGUN_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('INGUN_KEY_ALIAS')
+                keyPassword System.getenv('INGUN_KEYSTORE_PASSWORD')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+            // Without a release key the APK is signed with the machine's debug key. It installs, but it
+            // cannot update a copy that was signed on another machine.
+            signingConfig System.getenv('INGUN_KEYSTORE') ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+
+    androidResources {
+        generateLocaleConfig true
+        ignoreAssetsPattern '!vault-sample.json'
+    }
+
+    packaging {
+        resources.excludes += ['META-INF/versions/**', 'org/bouncycastle/**']
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'androidx.webkit:webkit:1.18.0'
+    // Only its Argon2 is used. The build leaves the rest out.
+    implementation 'org.bouncycastle:bcprov-jdk18on:1.87'
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20261213'
+    androidTestImplementation 'androidx.test:runner:1.7.0'
+    androidTestImplementation 'androidx.test:core:1.7.0'
+    androidTestImplementation 'androidx.test.ext:junit:1.3.0'
+}

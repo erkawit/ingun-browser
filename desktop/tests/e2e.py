@@ -1,0 +1,894 @@
+#!/usr/bin/env python3
+"""End-to-end test: drives a real browser build over stdin against a local web server.
+
+    cargo build --release --features testing
+    python3 tests/e2e.py target/release/ingun-browser [screenshot folder]
+
+Works the same on Windows, macOS and Linux. Needs no packages.
+"""
+import base64
+import http.server
+import json
+import os
+import pathlib
+import queue
+import re
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import zlib
+
+WINDOWS, MAC = sys.platform == "win32", sys.platform == "darwin"
+
+PAGES = {
+    "/": "<title>หน้าแรกทดสอบ</title><link rel=icon href=/icon.svg><h1>แมว</h1><a id=next href=/two>two</a>",
+    "/two": "<title>Two</title><p>second page</p>",
+    "/tall": "<title>Tall</title><div style='height:5000px'>tall</div>",
+    "/form": "<title>Form</title><input id=name>",
+    "/popup": "<title>Popup</title><button id=b onclick=\"window.w=open('/child','_blank')\">open</button>",
+    "/child": "<title>Child</title><script>document.title='Child '+(opener?'has opener':'alone')</script>",
+    "/spa": "<title>Spa</title><script>setTimeout(()=>history.pushState({},'','/spa/inner'),300)</script>",
+    # Uses Ctrl+K itself, as GitHub and Vercel do.
+    "/keys": """<title>Keys</title><textarea id=t></textarea><script>window.seen = [];
+        addEventListener('keydown', e => { seen.push(e.key); if (e.key.toLowerCase() === 'k' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); document.title = 'Palette'; } })</script>""",
+    "/login": """<title>Login</title><form action=/welcome><input name=login autocomplete=username><input type=password name=p><button id=go>Sign in</button></form>""",
+    "/welcome": "<title>Welcome</title><p>signed in</p>",
+    "/links": "<title>Links</title><a id=pdf href=/doc.pdf>pdf</a><a id=saved href=/saved.pdf>saved</a><a id=blank target=_blank href=/paper>new tab</a><a id=file target=_blank href=/moved>file</a>",
+    "/dialog": "<title>Dialog</title>",
+    "/auto": "<title>Auto</title><script>window.w=open('/child')</script>",
+    # Builds with the testing feature treat localhost as a tracker.
+    "/ads": """<title>Ads</title><script>
+        window.result = 'waiting';
+        const s = document.createElement('script');
+        s.src = 'http://localhost:%PORT%/ad.js';
+        s.onerror = () => window.result = 'failed'; s.onload = () => window.result = 'loaded';
+        document.head.append(s);</script>""",
+}
+
+
+def make_pdf(pages):
+    """A PDF with one line of text per page and a link from the first page to the last."""
+    objects = ["<</Type/Catalog/Pages 2 0 R>>", ""]
+    kids = []
+    for i, text in enumerate(pages):
+        page, content = len(objects) + 1, f"BT /F 24 Tf 72 700 Td ({text}) Tj ET 1 0 0 rg 72 100 200 200 re f"
+        kids.append(f"{page} 0 R")
+        link = f"/Annots[<</Type/Annot/Subtype/Link/Rect[72 690 300 730]/Border[0 0 0]/Dest[{len(pages) * 2 + 1} 0 R/Fit]>>]" if i == 0 else ""
+        objects += [
+            f"<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Resources<</Font<</F<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>>>>>/Contents {page + 1} 0 R{link}>>",
+            f"<</Length {len(content)}>>\nstream\n{content}\nendstream",
+        ]
+    objects[1] = f"<</Type/Pages/Kids[{' '.join(kids)}]/Count {len(pages)}>>"
+    out, places = b"%PDF-1.7\n", []
+    for i, body in enumerate(objects):
+        places.append(len(out))
+        out += f"{i + 1} 0 obj\n{body}\nendobj\n".encode()
+    table = "".join(f"{p:010} 00000 n \n" for p in places)
+    return out + f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n{table}trailer\n<</Size {len(objects) + 1}/Root 1 0 R>>\nstartxref\n{len(out)}\n%%EOF\n".encode()
+
+
+def pdf_text(path):
+    """Everything in a file, with its compressed parts unpacked."""
+    data = path.read_bytes()
+    for part in re.findall(rb"stream\r?\n(.*?)\r?\nendstream", data, re.S):
+        try:
+            data += zlib.decompress(part)
+        except zlib.error:
+            pass
+    return data
+
+
+STEP = 100_000
+PDF = make_pdf([f"Page number {n}" for n in range(1, 41)])
+
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        path = self.path.split("?")[0]
+        kind, extra = "text/html; charset=utf-8", {}
+        if path == "/icon.svg":
+            kind, body = "image/svg+xml", "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 9'><circle cx='4.5' cy='4.5' r='4' fill='#f5147a'/></svg>"
+        elif path == "/ad.js":
+            kind, body = "text/javascript", "1"
+            self.server.ads += 1
+        elif path == "/moved":
+            self.send_response(302)
+            self.send_header("Location", "/file.bin")
+            self.send_header("Content-Length", "0")
+            return self.end_headers()
+        elif path == "/file.bin":
+            kind, body, extra = "application/octet-stream", "x" * 5000, {"Content-Disposition": 'attachment; filename="file.bin"'}
+        elif path == "/slow.bin":
+            # A megabyte in ten steps, each when the test asks for it.
+            self.send_response(200)
+            for name, value in {"Content-Type": "application/octet-stream", "Content-Length": 10 * STEP, "Content-Disposition": 'attachment; filename="slow.bin"'}.items():
+                self.send_header(name, value)
+            self.end_headers()
+            try:
+                for _ in range(10):
+                    self.server.steps.acquire(timeout=30)
+                    self.wfile.write(b"x" * STEP)
+            except OSError:
+                pass
+            return
+        elif path in ("/doc.pdf", "/saved.pdf", "/paper"):
+            kind, body = "application/pdf", PDF
+            if path == "/saved.pdf":
+                extra = {"Content-Disposition": 'attachment; filename="saved.pdf"'}
+        elif path in PAGES or path == "/spa/inner":
+            body = "<!doctype html>" + PAGES.get(path, PAGES["/two"]).replace("%PORT%", str(self.server.server_port))
+        else:
+            self.send_error(404)
+            return
+        data = body if isinstance(body, bytes) else body.encode()
+        self.send_response(200)
+        for name, value in {"Content-Type": kind, "Content-Length": len(data), "Cache-Control": "no-store", **extra}.items():
+            self.send_header(name, value)
+        self.end_headers()
+        self.wfile.write(data)
+
+    def log_message(self, *_):
+        pass
+
+
+class Browser:
+    def __init__(self, binary, profile, *args):
+        env = {**os.environ, "INGUN_PROFILE": str(profile)}
+        self.process = subprocess.Popen([binary, *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env)
+        self.lines = queue.Queue()
+        threading.Thread(target=lambda: [self.lines.put(l) for l in self.process.stdout], daemon=True).start()
+
+    def send(self, c, **more):
+        self.write({"c": c, **more})
+
+    def write(self, message):
+        self.process.stdin.write((json.dumps(message) + "\n").encode())
+        self.process.stdin.flush()
+
+    def ask(self, message, timeout=60):
+        while not self.lines.empty():
+            self.lines.get()
+        self.write(message)
+        return json.loads(self.lines.get(timeout=timeout))
+
+    def dump(self):
+        return self.ask({"dump": True})
+
+    def eval(self, script, ui=False):
+        return self.ask({"eval": script, "ui": ui})["eval"]
+
+    def wait(self, what, check, timeout=25):
+        end, last = time.time() + timeout, None
+        while time.time() < end:
+            last = self.dump()
+            if last["ready"] and last["dump"] and check(last):
+                return last
+            time.sleep(0.15)
+        raise AssertionError(f"timed out waiting for {what}: {json.dumps([last["dump"], last["downloads"][-1:]], ensure_ascii=False)[-1800:]}")
+
+    def wait_eval(self, what, script, want, ui=False, timeout=15):
+        end, got = time.time() + timeout, None
+        while time.time() < end:
+            got = self.eval(script, ui)
+            if got == want:
+                return
+            time.sleep(0.15)
+        raise AssertionError(f"timed out waiting for {what}: {got!r}")
+
+    def open(self, url, title):
+        self.send("go", text=url)
+        return self.wait(title, lambda d: tab(d)["title"] == title and not tab(d)["loading"])
+
+    def quit(self):
+        self.send("quit")
+        assert self.process.wait(15) == 0, "clean exit"
+
+
+def tab(dump):
+    return next(t for t in dump["dump"]["tabs"] if t["id"] == dump["dump"]["active"])
+
+
+def titles(dump):
+    return [t["title"] for t in dump["dump"]["tabs"]]
+
+
+def screenshot(folder, name):
+    if not folder:
+        return
+    time.sleep(1.2)
+    path = str(pathlib.Path(folder) / f"{name}.png")
+    if WINDOWS:
+        script = (
+            "Add-Type -AssemblyName System.Windows.Forms,System.Drawing;"
+            "$b=[System.Windows.Forms.SystemInformation]::VirtualScreen;"
+            "$i=New-Object System.Drawing.Bitmap $b.Width,$b.Height;"
+            "[System.Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location,[System.Drawing.Point]::Empty,$b.Size);"
+            f"$i.Save('{path}')"
+        )
+        return powershell(script)
+    elif MAC:
+        command = ["screencapture", "-x", path]
+    else:
+        command = ["import", "-window", "root", path]
+    subprocess.run(command, timeout=60, check=False)
+
+
+def powershell(script):
+    subprocess.run(["powershell", "-NoProfile", "-Command", script], timeout=60, check=False)
+
+
+def press(*keys):
+    """Presses keys as a person would, for example press("ctrl", "k")."""
+    if WINDOWS:
+        import ctypes
+
+        codes = {"ctrl": 0x11, "shift": 0x10, "enter": 0x0D, "escape": 0x1B}
+        codes = [codes.get(k) or ord(k.upper()) for k in keys]
+        for code in codes:
+            ctypes.windll.user32.keybd_event(code, 0, 0, 0)
+        for code in reversed(codes):
+            ctypes.windll.user32.keybd_event(code, 0, 2, 0)
+    elif MAC:
+        special = {"enter": "key code 36", "escape": "key code 53"}
+        action = special.get(keys[-1]) or f'keystroke "{keys[-1]}"' + (" using command down" if keys[0] == "ctrl" else "")
+        subprocess.run(["osascript", "-e", f'tell application "System Events" to {action}'], check=True, timeout=30, capture_output=True)
+    else:
+        subprocess.run(["xdotool", "key", "+".join({"enter": "Return", "escape": "Escape"}.get(k, k) for k in keys)], check=True)
+
+
+def main():
+    binary = os.path.abspath(sys.argv[1])
+    shots = os.path.abspath(sys.argv[2]) if len(sys.argv) > 2 else None
+    if shots:
+        os.makedirs(shots, exist_ok=True)
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    server.ads = 0
+    server.steps = threading.Semaphore(0)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    site = f"http://127.0.0.1:{server.server_port}"
+    root = pathlib.Path(tempfile.mkdtemp(prefix="ingun-e2e-"))
+    downloads = root / "downloads"
+    downloads.mkdir()
+    profile = root / "profile"
+    failures = []
+
+    def step(name, run):
+        start = time.time()
+        try:
+            run()
+            print(f"ok    {name} ({time.time() - start:.1f}s)", flush=True)
+        except Exception as error:  # keep going to report everything that is broken
+            failures.append(name)
+            print(f"FAIL  {name}: {error}", flush=True)
+            screenshot(shots, "fail-" + name.replace(" ", "-"))
+
+    b = Browser(binary, profile)
+
+    def start_page():
+        d = b.wait("start page", lambda d: d["dump"]["url"] == "ingun:home")
+        assert d["awake"] == 0, "the start page must not use a web view"
+        b.send("set", key="download_dir", value=str(downloads))
+        b.send("set", key="lang", value="th")
+        b.wait("Thai", lambda d: d["dump"]["settings"]["thai"])
+        b.wait_eval("translated tooltip", "document.getElementById('newtab').title", "แท็บใหม่", ui=True)
+        screenshot(shots, "home-light")
+
+    def navigate():
+        d = b.open(site + "/", "หน้าแรกทดสอบ")
+        assert d["dump"]["back"] and d["awake"] == 1, d
+        assert b.eval("innerHeight") > 300 and b.eval("innerWidth") > 400
+        b.wait("icon", lambda d: tab(d)["icon"].endswith("/icon.svg"))
+        b.eval("document.getElementById('next').click()")
+        b.wait("page two", lambda d: tab(d)["title"] == "Two" and not tab(d)["loading"])
+        b.send("back")
+        b.wait("back", lambda d: tab(d)["title"] == "หน้าแรกทดสอบ" and d["dump"]["forward"])
+        b.send("fwd")
+        b.wait("forward", lambda d: tab(d)["title"] == "Two")
+        b.send("back")
+        b.wait("back again", lambda d: tab(d)["title"] == "หน้าแรกทดสอบ")
+        b.send("back")
+        b.wait("start page through back", lambda d: d["dump"]["url"] == "ingun:home" and d["awake"] == 0)
+
+    def in_page_address():
+        b.open(site + "/spa", "Spa")
+        b.wait("pushState address", lambda d: d["dump"]["url"].endswith("/spa/inner"))
+
+    def tabs():
+        b.send("new")
+        b.wait("second tab", lambda d: len(d["dump"]["tabs"]) == 2)
+        b.open(site + "/two", "Two")
+        b.send("duplicate")
+        d = b.wait("duplicate", lambda d: titles(d)[-2:] == ["Two", "Two"])
+        first = d["dump"]["tabs"][0]["id"]
+        b.send("pin", id=d["dump"]["tabs"][2]["id"])
+        d = b.wait("pinned first", lambda d: d["dump"]["tabs"][0]["pinned"])
+        b.send("pin", id=d["dump"]["tabs"][0]["id"])
+        b.send("move", id=first, to=0)
+        d = b.wait("moved", lambda d: d["dump"]["tabs"][0]["id"] == first)
+        b.send("close")
+        b.wait("closed", lambda d: len(d["dump"]["tabs"]) == 2)
+        b.send("reopen")
+        d = b.wait("reopened", lambda d: len(d["dump"]["tabs"]) == 3 and tab(d)["title"] == "Two")
+        b.send("next")
+        b.wait("next tab", lambda e: e["dump"]["active"] != d["dump"]["active"])
+        b.send("nth", n=1)
+        b.wait("first tab", lambda d: d["dump"]["active"] == first)
+        b.send("closeOthers", id=first)
+        b.wait("one tab", lambda d: len(d["dump"]["tabs"]) == 1)
+
+    def sleeping():
+        b.open(site + "/tall", "Tall")
+        b.eval("scrollTo(0,1500)")
+        tall = b.dump()["dump"]["active"]
+        b.send("new")
+        b.open(site + "/form", "Form")
+        b.send("focusPage")
+        b.eval("document.getElementById('name').focus(),1")
+        time.sleep(0.5)
+        press("a")
+        b.wait_eval("typed text", "document.getElementById('name').value", "a")
+        b.send("new")
+        b.wait("three tabs", lambda d: len(d["dump"]["tabs"]) == 3 and d["awake"] == 2)
+        b.write({"sweep": True})
+        d = b.wait("one asleep", lambda d: d["awake"] == 1)
+        asleep = {t["title"]: t["asleep"] for t in d["dump"]["tabs"]}
+        assert asleep["Tall"] and not asleep["Form"], f"a tab with typed text must stay awake: {asleep}"
+        screenshot(shots, "sleeping-tab")
+        b.send("select", id=tall)
+        b.wait("awake again", lambda d: d["dump"]["active"] == tall and not tab(d)["loading"] and d["awake"] == 2)
+        b.wait_eval("scroll position", "Math.round(scrollY)", 1500)
+        assert b.dump()["dump"]["back"], "history from before the sleep"
+        b.send("closeOthers", id=tall)
+        b.wait("one tab", lambda d: len(d["dump"]["tabs"]) == 1)
+
+    def popups():
+        b.open(site + "/auto", "Auto")
+        time.sleep(1)
+        d = b.dump()
+        assert len(d["dump"]["tabs"]) == 1, f"a popup nobody asked for must not open: {titles(d)}"
+
+    def bookmarks():
+        b.open(site + "/", "หน้าแรกทดสอบ")
+        b.send("bookmark")
+        b.wait("bookmarked", lambda d: d["dump"]["bookmarked"] and d["dump"]["bookmarks"][0]["title"] == "หน้าแรกทดสอบ")
+        b.wait_eval("bookmarks bar", "document.getElementById('marks').hidden", False, ui=True)
+        b.wait("toolbar height", lambda d: d["top"] > 100)
+
+    def address_bar():
+        b.eval("$('url').focus(),$('url').value='แรก',$('url').dispatchEvent(new Event('input')),1", ui=True)
+        b.wait_eval("suggestions", "hints.length>1&&hints[1].title", "หน้าแรกทดสอบ", ui=True)
+        screenshot(shots, "suggestions")
+        b.eval("$('url').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'})),$('url').blur(),1", ui=True)
+        b.wait_eval("suggestions closed", "$('suggest').hidden", True, ui=True)
+
+    def shortcuts():
+        b.open(site + "/keys", "Keys")
+        b.send("focusPage")
+        b.eval("document.getElementById('t').focus(),1")
+        time.sleep(0.5)
+        press("ctrl", "k")
+        b.wait("the page's own Ctrl+K", lambda d: tab(d)["title"] == "Palette")
+        time.sleep(0.5)
+        assert b.eval("document.activeElement===$('url')", ui=True) is False, "the address bar must not take Ctrl+K from the page"
+        press("ctrl", "f")
+        b.wait_eval("find bar", "$('findbar').hidden", False, ui=True)
+        b.eval("closeFind(),1", ui=True)
+
+    def edit_menu():
+        b.send("focusUrl")
+        time.sleep(0.5)
+        b.eval("edited=$('url'),edited.value='one two',edited.setSelectionRange(0,3),1", ui=True)
+        b.send("edit", do="copy")
+        time.sleep(0.3)
+        b.eval("edited.setSelectionRange(7,7),1", ui=True)
+        b.send("edit", do="paste")
+        b.wait_eval("copied and pasted", "edited.value", "one twoone", ui=True)
+        b.send("edit", do="selectAll")
+        b.send("edit", do="cut")
+        b.wait_eval("cut", "edited.value", "", ui=True)
+        b.eval(f"edited.value='{site}/two',edited.select(),1", ui=True)
+        b.send("edit", do="cut")
+        time.sleep(0.3)
+        b.send("edit", do="pasteGo")
+        b.wait("paste and go", lambda d: tab(d)["title"] == "Two")
+
+    def printing():
+        """The print page shows the page as sheets, and changes them when the options change."""
+        if MAC:
+            return
+        if WINDOWS:
+            b.open(site + "/tall", "Tall")
+            b.send("print")
+            b.wait_eval("sheets", "job?.nodes.length>2&&job.go.disabled===false", True, ui=True)
+            b.wait_eval("picture of a sheet", "document.querySelector('.sheet img')?.naturalWidth>300", True, ui=True)
+            screenshot(shots, "print")
+            sheets = b.eval("job.nodes.length", ui=True)
+            b.eval("job.f.turn.value='wide',job.f.turn.dispatchEvent(new Event('change')),1", ui=True)
+            b.wait_eval("wide sheets", f"job.nodes.length>{sheets}&&job.nodes[0].clientWidth>job.nodes[0].clientHeight", True, ui=True)
+            b.eval("job.f.which.value='some',job.f.range.value='2-3',planSheets(),job.f.printer.value=PDF_FILE,choosePrinter(),1", ui=True)
+            b.wait_eval("two chosen", "job.nodes.length===2&&!job.go.disabled", True, ui=True)
+            saved = root / "page.pdf"
+            b.send("printing", do="save", pages=[1, 2], path=str(saved))
+            b.wait("page saved as a PDF", lambda d: saved.exists() and not d["dump"]["print"])
+            assert saved.read_bytes().startswith(b"%PDF")
+            b.eval("drawAsk({}),1", ui=True)
+            b.send("print")
+            b.wait_eval("print page again", "!!job&&job.go.disabled===false", True, ui=True)
+            b.send("printing", do="system")
+            print_dialog("print-system")
+        book = root / "book.pdf"
+        book.write_bytes(make_pdf([f"Sheet {n}" for n in range(1, 13)]))
+        b.send("open", url=book.as_uri())
+        b.wait_eval("a PDF", "pdf&&pdf.pages.length", 12, ui=True)
+        b.send("print")
+        b.wait_eval("its sheets", "job?.nodes.length===12&&job.go.disabled===false", True, ui=True)
+        b.wait_eval("only sheets near the screen", "document.querySelectorAll('.sheet img').length>0&&document.querySelectorAll('.sheet img').length<9", True, ui=True)
+        b.eval("job.f.which.value='some',job.f.range.value='2-4, 9',job.f.range.hidden=false,planSheets(),1", ui=True)
+        assert b.eval("job.chosen.join()", ui=True) == "1,2,3,8"
+        screenshot(shots, "print-pdf")
+        if not WINDOWS:
+            press("enter")
+            b.wait("printed", lambda d: not d["dump"]["print"] and d["dump"]["pdf"])
+            b.wait_eval("message", "asking&&asking.kind", "note", ui=True)
+            b.eval("drawAsk({}),1", ui=True)
+        b.send("print")
+        b.wait_eval("print page once more", "!!job", True, ui=True)
+        b.send("go", text=site + "/two")
+        b.wait("a new address closes it", lambda d: not d["dump"]["print"] and tab(d)["title"] == "Two")
+        b.send("close")
+
+    def print_dialog(name, target=None):
+        """The system's print dialog must open, or with a target the question of its PDF printer for a file name."""
+        import ctypes
+
+        def dialog():
+            window, kind, title = ctypes.windll.user32.GetForegroundWindow(), ctypes.create_unicode_buffer(99), ctypes.create_unicode_buffer(99)
+            ctypes.windll.user32.GetClassNameW(window, kind, 99)
+            ctypes.windll.user32.GetWindowTextW(window, title, 99)
+            return window if kind.value == "#32770" else 0, title.value
+
+        def wait_for(what):
+            end = time.time() + 15
+            while not dialog()[0] and time.time() < end:
+                time.sleep(0.3)
+            assert dialog()[0], f"no {what}: {dialog()}"
+
+        try:
+            wait_for("dialog")
+            time.sleep(1)
+        finally:
+            screenshot(shots, name)
+        if not target:
+            press("escape")
+            return time.sleep(1)
+        # Typed keys can get lost, a pasted name cannot.
+        powershell(f"Add-Type -AssemblyName System.Windows.Forms;[System.Windows.Forms.Clipboard]::SetText('{target}');[System.Windows.Forms.SendKeys]::SendWait('^a^v{{ENTER}}')")
+
+    def find():
+        b.open(site + "/two", "Two")
+        b.send("search", text="SECOND", fresh=True)
+        b.wait_eval("found text", "String(getSelection())", "second")
+
+    def zoom():
+        before = b.eval("innerWidth")
+        b.send("zoomIn")
+        b.send("zoomIn")
+        b.wait("zoom", lambda d: d["dump"]["zoom"] == 1.2)
+        end = time.time() + 5
+        while b.eval("innerWidth") >= before and time.time() < end:
+            time.sleep(0.1)
+        assert b.eval("innerWidth") < before
+        b.send("zoomReset")
+        b.wait("zoom reset", lambda d: d["dump"]["zoom"] == 1)
+
+    def download():
+        for name in ("file.bin", "file (1).bin"):
+            b.send("open", url=site + "/file.bin")
+            b.wait(name, lambda d: any(x["path"].endswith(name) and x["state"] == "done" for x in d["downloads"]))
+            assert (downloads / name).stat().st_size == 5000
+            b.wait("empty tab closed", lambda d: len(d["dump"]["tabs"]) == 1)
+        # As on GitHub: a link that opens a new tab, which is sent on to a file.
+        b.open(site + "/links", "Links")
+        b.eval("document.getElementById('file').click(),1")
+        b.wait("file from a new tab", lambda d: any(x["path"].endswith("file (2).bin") and x["state"] == "done" for x in d["downloads"]))
+        assert (downloads / "file (2).bin").stat().st_size == 5000
+        b.wait("back at the link", lambda d: len(d["dump"]["tabs"]) == 1 and tab(d)["title"] == "Links")
+        # The only tab of a window: the window stays.
+        b.send("new")
+        b.send("closeOthers", id=b.wait("two tabs", lambda d: len(d["dump"]["tabs"]) == 2)["dump"]["active"])
+        b.send("go", text=site + "/file.bin")
+        b.wait("fourth file", lambda d: any(x["path"].endswith("file (3).bin") and x["state"] == "done" for x in d["downloads"]))
+        b.wait("one tab stays", lambda d: len(d["dump"]["tabs"]) == 1)
+        b.send("open", url="ingun:downloads")
+        count = 5 if WINDOWS else 4
+        b.wait_eval("download list", "document.querySelectorAll('.group .file').length", count, ui=True)
+        for t in b.dump()["dump"]["tabs"][1:]:
+            b.send("close", id=t["id"])
+        # The ring, the menu under the button and its row follow a download.
+        b.open(site + "/two", "Two")
+        b.send("open", url=site + "/slow.bin")
+        server.steps.release(1)
+        b.wait("slow download", lambda d: d["dump"]["downloads"] == 1)
+        server.steps.release(3)
+        ring = "Math.round(getComputedStyle(document.querySelector('.ring')).getPropertyValue('--turn')*10)"
+        b.wait_eval("ring", ring, 4, ui=True)
+        # The menu opens by itself and stays while the pointer is on it.
+        b.wait_eval("menu", "document.querySelectorAll('#shelf .file').length", 5, ui=True)
+        b.eval("document.getElementById('shelf').dispatchEvent(new PointerEvent('pointerenter')),1", ui=True)
+        time.sleep(0.6)
+        screenshot(shots, "downloads-menu")
+        server.steps.release(3)
+        b.wait_eval("row", "document.querySelector('#shelf .meter').style.getPropertyValue('--p')", "0.7", ui=True)
+        server.steps.release(3)
+        b.wait("slow file", lambda d: d["dump"]["downloads"] == 0 and d["downloads"][-1]["state"] == "done")
+        assert (downloads / "slow.bin").stat().st_size == 10 * STEP
+        b.wait_eval("ring gone", "document.querySelector('.ring').hidden", True, ui=True)
+        # Stopping one in the middle leaves no file.
+        b.send("open", url=site + "/slow.bin")
+        server.steps.release(1)
+        b.wait("second slow download", lambda d: d["dump"]["downloads"] == 1)
+        server.steps.release(1)
+        b.wait_eval("second row", "document.querySelector('#shelf .meter')?.style.getPropertyValue('--p')", "0.2", ui=True)
+        b.eval("document.querySelector('#shelf .act').click(),1", ui=True)
+        b.wait("stopped", lambda d: d["dump"]["downloads"] == 0 and d["downloads"][-1]["state"] == "stopped")
+        server.steps.release(20)
+        time.sleep(1)
+        assert b.dump()["downloads"][-1]["state"] == "stopped"
+        assert not (downloads / "slow (1).bin").exists()
+        b.eval("document.querySelector('#shelf > button').click(),1", ui=True)
+        b.wait_eval("whole list", "document.querySelectorAll('.group .file').length", count + 2, ui=True)
+        assert b.eval("document.getElementById('shelf').hidden", ui=True)
+        time.sleep(0.4)
+        screenshot(shots, "downloads")
+        for t in b.dump()["dump"]["tabs"][1:]:
+            b.send("close", id=t["id"])
+        b.wait("one tab", lambda d: len(d["dump"]["tabs"]) == 1)
+
+    def blocking():
+        b.open(site + "/ads", "Ads")
+        b.wait_eval("blocked script", "window.result", "failed")
+        assert server.ads == 0, "the request must not leave the browser"
+        b.send("blockHere")
+        b.wait("allowed here", lambda d: not d["dump"]["blockHere"] and not tab(d)["loading"])
+        b.wait_eval("allowed script", "window.result", "loaded")
+        b.send("blockHere")
+        b.wait("blocked again", lambda d: d["dump"]["blockHere"] and not tab(d)["loading"])
+        b.wait_eval("blocked script again", "window.result", "failed")
+
+    def capture():
+        b.open(site + "/tall", "Tall")
+        width, height, ratio = b.eval("innerWidth"), b.eval("document.documentElement.scrollHeight"), b.eval("devicePixelRatio")
+        for full, kind, name in ((True, "png", "Tall.png"), (True, "pdf", "Tall.pdf"), (False, "png", "Tall (1).png")):
+            b.send("capture", full=full, **{"as": kind})
+            b.wait(name, lambda d: any(x["path"].endswith(name) and x["state"] != "active" for x in d["downloads"]), 40)
+            data = (downloads / name).read_bytes()
+            if kind == "pdf":
+                assert data.startswith(b"%PDF"), data[:20]
+                continue
+            size = int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")
+            print(f"  {name}: {size[0]} x {size[1]} pixels, page {width} x {height} at {ratio}", flush=True)
+            assert (size[1] > size[0] * height / width * 0.95) == full and size[0] >= width * 0.95, size
+        b.wait_eval("message", "asking&&asking.kind==='saved'&&asking.ok", True, ui=True)
+        screenshot(shots, "capture")
+        b.eval("drawAsk({}),1", ui=True)
+
+    def pdf():
+        file = root / "คู่มือ.pdf"
+        file.write_bytes(PDF)
+        if MAC:
+            b.send("open", url=file.as_uri())
+            b.wait("PDF in the system's viewer", lambda d: d["dump"]["url"].endswith(".pdf") and not tab(d)["loading"])
+            time.sleep(2)
+            screenshot(shots, "pdf")
+            return b.send("close")
+        awake = b.dump()["awake"]
+        b.send("open", url=file.as_uri())
+        d = b.wait("PDF tab", lambda d: d["dump"]["pdf"] and tab(d)["title"] == "คู่มือ.pdf")
+        assert d["awake"] == awake, "a PDF needs no web view"
+        b.wait_eval("pages", "pdf&&pdf.pages.length", 40, ui=True)
+        b.wait_eval("first page drawn", "[...document.querySelectorAll('#leaf0 img')].map(i=>i.naturalWidth>300&&i.complete).join()", "true", ui=True)
+        b.wait_eval("text", "document.querySelector('#leaf0 .words')?.innerText.trim()", "Page number 1", ui=True)
+        assert b.eval("document.querySelectorAll('.leaf img').length", ui=True) < 8, "only pages near the screen are drawn"
+        screenshot(shots, "pdf")
+        b.eval("$('findbar').hidden=false,$('findtext').value='number 33',find(false,true),1", ui=True)
+        b.wait_eval("found", "pdf.found.length===1&&currentLeaf()", 32, ui=True)
+        b.wait_eval("marked", "document.querySelectorAll('#leaf32 mark.now').length", 1, ui=True)
+        screenshot(shots, "pdf-find")
+        b.eval("closeFind(),showPdfPage(0),1", ui=True)
+        b.wait_eval("link", "document.querySelectorAll('#leaf0 .words a').length", 1, ui=True)
+        b.eval("document.querySelector('#leaf0 .words a').click(),1", ui=True)
+        b.wait_eval("link followed", "currentLeaf()>37", True, ui=True)
+        edit_pdf(file)
+        width = b.eval("$('leaf0').clientWidth", ui=True)
+        b.send("zoomIn")
+        b.wait_eval("zoomed", f"$('leaf0').clientWidth>{width}", True, ui=True)
+        if WINDOWS:
+            # Enter alone has to print, here into a new PDF file.
+            short, printed = root / "short.pdf", root / "printed.pdf"
+            short.write_bytes(make_pdf(["Sheet 1", "Sheet 2"]))
+            b.send("open", url=short.as_uri())
+            b.wait_eval("two pages", "pdf&&pdf.pages.length", 2, ui=True)
+            powershell("(Get-CimInstance Win32_Printer -Filter \"Name='Microsoft Print to PDF'\")|Invoke-CimMethod -MethodName SetDefaultPrinter|Out-Null")
+            b.send("print")
+            b.wait_eval("ready to print", "job?.nodes.length===2&&job.go.disabled===false&&job.f.printer.value", "Microsoft Print to PDF", ui=True)
+            press("enter")
+            print_dialog("print-enter", printed)
+            end = time.time() + 40
+            while not (printed.exists() and printed.stat().st_size > 1000) and time.time() < end:
+                time.sleep(0.5)
+            assert printed.exists(), "Enter printed nothing"
+            time.sleep(2)
+            b.send("open", url=printed.as_uri())
+            b.wait_eval("printed pages", "pdf&&pdf.pages.length", 2, ui=True)
+            screenshot(shots, "printed")
+            b.send("close")
+            b.send("close")
+        b.send("close")
+        b.send("open", url=site + "/links")
+        b.wait("links", lambda d: tab(d)["title"] == "Links")
+        if WINDOWS:
+            b.eval("document.getElementById('pdf').click(),1")
+            b.wait("PDF from the web", lambda d: d["dump"]["pdf"] and tab(d)["title"] == "doc.pdf" and d["dump"]["url"].endswith("/doc.pdf"))
+            b.wait_eval("its pages", "pdf&&pdf.pages.length", 40, ui=True)
+            assert not any(x["path"].endswith("doc.pdf") for x in b.dump()["downloads"])
+            b.send("back")
+            b.wait("back to the page", lambda d: tab(d)["title"] == "Links" and not d["dump"]["pdf"])
+            shown = lambda d: d["dump"]["pdf"] and tab(d)["title"] == "doc.pdf"
+            b.send("open", url=site + "/doc.pdf")
+            b.wait("PDF as the first page of a tab", shown)
+            b.send("close")
+            b.wait("links again", lambda d: tab(d)["title"] == "Links" and not tab(d)["loading"])
+            b.eval("document.getElementById('blank').focus(),1")
+            b.send("focusPage")
+            time.sleep(0.5)
+            press("enter")
+            b.wait("PDF from a link to a new tab", lambda d: d["dump"]["pdf"] and "paper" in tab(d)["title"])
+            b.send("close")
+            b.wait("links once more", lambda d: tab(d)["title"] == "Links")
+        b.wait("page ready", lambda d: not tab(d)["loading"])
+        b.eval("document.getElementById('saved').click(),1")
+        b.wait("PDF download", lambda d: any(x["path"].endswith("saved.pdf") and x["state"] == "done" for x in d["downloads"]))
+        b.send("close")
+
+    def edit_pdf(file):
+        """Pages come in from another file, go, change places and end up in new files."""
+        extra = json.dumps(base64.b64encode(make_pdf(["Extra one", "Extra two"])).decode())
+        first = "pdf.pages.map(p=>p[1]).join()"
+        b.wait_eval("thumbnails", "document.querySelectorAll('.thumb img').length>2&&document.querySelectorAll('.thumb img').length<25", True, ui=True)
+        b.eval("pickThumb(3,{}),pickThumb(39,{shiftKey:true}),deletePicked(),1", ui=True)
+        b.wait_eval("pages deleted", first, "0,1,2", ui=True)
+        # As when files are dragged from the desktop to between the first two thumbnails.
+        b.eval(
+            f"{{const d=new DataTransfer();d.items.add(new File([Uint8Array.from(atob({extra}),c=>c.charCodeAt(0))],'extra.pdf'));d.items.add(new File(['no'],'no.pdf'));"
+            "const r=pdf.side.nodes[1].getBoundingClientRect();pdf.side.nodes[1].dispatchEvent(new DragEvent('drop',{dataTransfer:d,clientY:r.top+4,bubbles:true,cancelable:true}))};1",
+            ui=True,
+        )
+        b.wait_eval("pages added", first, "0,0,1,1,2", ui=True)
+        b.wait_eval("a file that is no PDF", "asking&&asking.bad&&pdf.queue.length===0&&!pdf.adding", True, ui=True)
+        b.eval("showPdfPage(1),1", ui=True)
+        b.wait_eval("text of the added page", "document.querySelector('#leaf1 .words')?.innerText.trim()", "Extra one", ui=True)
+        b.eval("drawAsk({}),pickThumb(0,{}),pickThumb(2,{ctrlKey:true}),1", ui=True)
+        screenshot(shots, "pdf-edit")
+        b.eval("undoPdf(),1", ui=True)
+        b.wait_eval("undone", first, "0,1,2", ui=True)
+        b.eval("setPages([pdf.pages[2],pdf.pages[0]]),1", ui=True)
+        b.wait_eval("moved", first, "2,0", ui=True)
+        part, whole = root / "part.pdf", root / "whole.pdf"
+        b.send("pdf", do="export", pages=[0], path=str(part))
+        b.wait("part saved", lambda d: part.exists())
+        # Closing asks first, and saving leads on to what was asked for.
+        b.wait("edited", lambda d: d["dump"]["edited"])
+        before = len(b.dump()["dump"]["tabs"])
+        b.send("close")
+        b.wait_eval("question about the changes", "$('modal')?.open", True, ui=True)
+        screenshot(shots, "pdf-unsaved")
+        assert len(b.dump()["dump"]["tabs"]) == before
+        b.eval("$('modal').remove(),1", ui=True)
+        b.send("pdf", do="export", path=str(whole))
+        b.wait_eval("the new file", "pdf&&pdf.pages.length===2&&!pdf.edited&&state.url.endsWith('whole.pdf')", True, ui=True)
+        b.wait_eval("its first page", "document.querySelector('#leaf0 .words')?.innerText.trim()", "Page number 3", ui=True)
+        for path, there, gone in ((part, b"number 3)", b"number 1)"), (whole, b"number 1)", b"number 40)")):
+            data = pdf_text(path)
+            assert there in data and gone not in data, f"{path.name}: a deleted page is still in the file"
+        b.send("go", text=file.as_uri())
+        b.wait_eval("the old file", "pdf&&pdf.pages.length", 40, ui=True)
+
+    def account():
+        """Makes an account, saves a login from a page, fills it in, and brings it back from a backup."""
+        ui = lambda script: b.eval(script + ",1", ui=True)
+        ask = lambda what, **more: b.send("account", do=what, **more)
+        state = lambda want: b.wait_eval(f"account {want}", "account&&!account.busy&&account.state", want, ui=True)
+        b.send("open", url="ingun:account")
+        state("none")
+        screenshot(shots, "account-new")
+        ui("$('page').querySelector('form').inputs.name.value='แมว'")
+        ui("['password','again'].forEach(k=>$('page').querySelector('form').inputs[k].value='correct horse')")
+        ui("$('page').querySelector('form button.go').click()")
+        b.wait_eval("recovery code", "account&&account.code&&account.code.length", 39, ui=True)
+        code = b.eval("account.code", ui=True)
+        screenshot(shots, "account-code")
+        ui(f"$('page').querySelector('form').inputs.last.value='{code[-4:]}'")
+        ui("$('page').querySelector('form button.go').click()")
+        b.wait_eval("code confirmed", "account.code", None, ui=True)
+        assert "แมว" in (profile / "account.ingun").read_text("utf-8")
+
+        b.open(site + "/login", "Login")
+        b.eval("document.querySelector('[name=login]').focus(),1")
+        b.send("focusPage")
+        time.sleep(0.5)
+        for key in ["m", "e"]:
+            press(key)
+        b.wait_eval("typed name", "document.querySelector('[name=login]').value", "me")
+        b.eval("document.querySelector('[name=p]').focus(),1")
+        for key in ["s", "3", "c"]:
+            press(key)
+        b.wait_eval("typed password", "document.querySelector('[name=p]').value", "s3c")
+        b.eval("document.getElementById('go').click(),1")
+        b.wait("signed in", lambda d: tab(d)["title"] == "Welcome")
+        b.wait_eval("offer to save", "asking&&asking.kind+asking.user", "saveme", ui=True)
+        screenshot(shots, "save-login")
+        ui("$('ask').requestSubmit()")
+        b.open(site + "/login", "Login")
+        b.wait("key button", lambda d: d["dump"]["login"] == "ready")
+        b.send("fill")
+        b.wait_eval("filled in", "[...document.querySelectorAll('input')].map(i=>i.value).join()", "me,s3c")
+        b.send("account", do="lock")
+        b.wait("locked", lambda d: d["dump"]["login"] == "locked")
+        b.open(site + "/login?2", "Login")
+        b.wait("key button while locked", lambda d: d["dump"]["login"] == "locked")
+        b.send("fill")
+        b.wait_eval("asks for the password", "asking&&asking.kind", "unlock", ui=True)
+        screenshot(shots, "unlock-bar")
+        ui("$('ask').querySelector('input').value='wrong horse',$('ask').requestSubmit()")
+        b.wait_eval("refused", "!!$('ask').querySelector('.bad')", True, ui=True)
+        ui("$('ask').querySelector('input').value='correct horse',$('ask').requestSubmit()")
+        b.wait_eval("filled in after unlocking", "[...document.querySelectorAll('input')].map(i=>i.value).join()", "me,s3c")
+
+        b.send("open", url="ingun:account")
+        state("open")
+        ask("importPasswords", file="name,url,username,password\\nx,https://import.example/login,u,p\\n".replace("\\n", "\n"))
+        ask("put", kind="key", site="Vercel API", secret="key-1", note="")
+        b.wait_eval("three entries", "account.entries.length", 3, ui=True)
+        ask("reveal", entry=1)
+        b.wait_eval("shown password", "$('entry1').querySelector('code')&&$('entry1').querySelector('code').textContent", "s3c", ui=True)
+        ask("backupTo", folder=str(root))
+        b.wait_eval("backup", "!!account.backup&&!account.backupError", True, ui=True)
+        screenshot(shots, "account")
+        backup = next(root.glob("*.ingun")).read_text("utf-8")
+        assert "s3c" not in backup and "import.example" not in backup and "127.0.0.1" not in backup, "the backup must be encrypted"
+        ask("delete")
+        state("none")
+        assert not (profile / "account.ingun").exists()
+        ask("restore", file=backup, secret="wrong horse")
+        time.sleep(1)
+        state("none")
+        ask("restore", file=backup, secret=code.lower(), **{"with": "code"})
+        state("open")
+        b.wait_eval("restored entries", "account.entries.length", 3, ui=True)
+        ask("delete")
+        state("none")
+        b.send("close")
+
+    def theme():
+        for name in ("dark", "light"):
+            b.send("set", key="theme", value=name)
+            b.wait_eval(f"{name} interface", "document.documentElement.classList.contains('dark')", name == "dark", ui=True)
+            if name == "dark":
+                b.wait_eval("dark pages", "matchMedia('(prefers-color-scheme: dark)').matches", True)
+                b.send("open", url="ingun:settings")
+                b.wait_eval("settings", "document.querySelectorAll('.set').length>8", True, ui=True)
+                screenshot(shots, "settings-dark")
+                b.eval("document.querySelectorAll('.prefs nav button')[4].click(),1", ui=True)
+                b.wait_eval("last part", "document.querySelectorAll('.prefs nav button')[4].className", "on", ui=True)
+                b.eval("document.querySelector('.cards input:not(:checked)').click(),1", ui=True)
+                b.wait("theme from its card", lambda d: d["dump"]["settings"]["theme"] == "system")
+                screenshot(shots, "settings-system")
+                b.send("home")
+                b.wait("home", lambda d: d["dump"]["url"] == "ingun:home")
+                screenshot(shots, "home-dark")
+                b.send("close")
+
+    def private():
+        count = len(b.dump()["history"])
+        b.open(site + "/", "หน้าแรกทดสอบ")
+        b.eval("document.cookie='a=1; max-age=9999',1")
+        b.send("private")
+        b.wait("private window", lambda d: d["windows"] == 2 and d["dump"]["private"])
+        d = b.open(site + "/two", "Two")
+        assert b.eval("document.cookie") == "", "private windows must not see normal cookies"
+        screenshot(shots, "private")
+        assert len(d["history"]) <= count + 1 and d["history"][-1]["title"] != "Two", d["history"]
+        b.send("closeWindow")
+        b.wait("back to one window", lambda d: d["windows"] == 1 and not d["dump"]["private"])
+        assert "a=1" in b.eval("document.cookie")
+
+    def history():
+        d = b.dump()
+        titles = {v["url"].removeprefix(site): v["title"] for v in d["history"]}
+        assert (titles["/two"], titles["/form"], titles["/tall"]) == ("Two", "Form", "Tall"), d["history"]
+        b.send("open", url="ingun:history")
+        b.wait_eval("history rows", "document.querySelectorAll('.row').length>2", True, ui=True)
+        screenshot(shots, "history")
+        b.send("close")
+
+    def dead_link():
+        b.send("go", text="http://127.0.0.1:9/")
+        b.wait("load ends", lambda d: not tab(d)["loading"])
+        b.open(site + "/two", "Two")
+
+    def second_launch():
+        env = {**os.environ, "INGUN_PROFILE": str(profile)}
+        assert subprocess.run([binary, site + "/tall"], env=env, timeout=15).returncode == 0
+        b.wait("link from another app", lambda d: tab(d)["title"] == "Tall")
+        # The same with a link that is sent on to a file: the file arrives and the menu says so.
+        before = len(titles(b.dump()))
+        assert subprocess.run([binary, site + "/moved"], env=env, timeout=15).returncode == 0
+        b.wait("file from another app", lambda d: d["downloads"] and d["downloads"][-1]["path"].endswith(".bin") and d["downloads"][-1]["state"] == "done")
+        b.wait_eval("menu by itself", "document.querySelectorAll('#shelf:not([hidden]) .file').length > 0", True, ui=True)
+        b.wait("back at the page", lambda d: tab(d)["title"] == "Tall" and len(titles(d)) == before)
+        assert pathlib.Path(b.dump()["downloads"][-1]["path"]).stat().st_size == 5000
+        screenshot(shots, "link-from-app")
+
+    for name, run in [
+        ("start page", start_page), ("navigate", navigate), ("in-page address", in_page_address), ("tabs", tabs),
+        ("sleeping tabs", sleeping), ("popup blocking", popups), ("bookmarks", bookmarks), ("address bar", address_bar),
+        ("shortcuts", shortcuts), ("edit menu", edit_menu), ("printing", printing), ("find in page", find), ("zoom", zoom), ("downloads", download), ("ad blocking", blocking), ("capture", capture), ("pdf", pdf), ("account", account), ("theme", theme),
+        ("private window", private), ("history", history), ("dead link", dead_link), ("second launch", second_launch),
+    ]:
+        step(name, run)
+
+    step("quit", b.quit)
+    b = Browser(binary, profile)
+
+    def restored():
+        d = b.wait("restored session", lambda d: tab(d)["title"] == "Tall" and not tab(d)["loading"])
+        assert "Two" in titles(d) and d["awake"] == 1, f"other tabs start asleep: {d['awake']}"
+        visits = len(b.dump()["history"])
+        two = next(t["id"] for t in d["dump"]["tabs"] if t["title"] == "Two")
+        b.eval(f"nodes.get({two}).dispatchEvent(new PointerEvent('pointerenter')),1", ui=True)
+        b.wait("a tab under the pointer loads", lambda d: d["awake"] == 2 and not d["dump"]["tabs"][0]["loading"])
+        assert len(b.dump()["history"]) == visits
+        b.send("pin", id=two)
+        b.wait("pinned", lambda d: any(t["pinned"] for t in d["dump"]["tabs"]))
+
+    def ready_pins():
+        d = b.wait("a pinned tab loads by itself", lambda d: d["awake"] == 2 and not any(t["loading"] for t in d["dump"]["tabs"]))
+        pinned = d["dump"]["tabs"][0]
+        assert pinned["pinned"] and not pinned["asleep"] and d["dump"]["active"] != pinned["id"], d["dump"]["tabs"]
+        b.write({"freeze": True})
+        b.wait("frozen", lambda d: d["frozen"] == 1 and d["awake"] == 2)
+        time.sleep(2)
+        begin = time.time()
+        b.send("select", id=pinned["id"])
+        b.wait_eval("page of the frozen tab", "document.readyState", "complete")
+        print(f"  frozen tab answered after {time.time() - begin:.2f} s")
+        assert not tab(b.dump())["loading"], "it must not load again"
+        b.send("sleep", id=pinned["id"])
+        d = b.wait("put to sleep", lambda d: d["awake"] == 1)
+        time.sleep(1)
+        assert b.dump()["awake"] == 1, "a tab the user put to sleep stays asleep"
+        b.send("clear", history=True, downloads=True, site=True)
+        b.wait("cleared", lambda d: not d["history"] and not d["downloads"])
+    step("restore session", restored)
+    step("quit with a pinned tab", b.quit)
+    b = Browser(binary, profile)
+    step("pinned tabs ready", ready_pins)
+    step("quit again", b.quit)
+    b = Browser(binary, profile, site + "/moved")
+
+    def started_by_link():
+        b.wait("file from the link", lambda d: d["downloads"] and d["downloads"][-1]["path"].endswith("file (5).bin") and d["downloads"][-1]["state"] == "done")
+        b.wait_eval("menu by itself", "document.querySelectorAll('#shelf:not([hidden]) .file').length > 0", True, ui=True)
+
+    step("started by a link to a file", started_by_link)
+    step("last quit", b.quit)
+    if b.process.poll() is None:
+        b.process.kill()
+    print("failed: " + ", ".join(failures) if failures else "all passed")
+    sys.exit(bool(failures))
+
+
+if __name__ == "__main__":
+    main()

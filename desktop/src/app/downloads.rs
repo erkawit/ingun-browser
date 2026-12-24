@@ -1,0 +1,195 @@
+//! The list of downloads and how far the running ones are.
+
+use super::{App, HOME, Tab, Win, now, platform};
+use crate::{TabId, WinId, running, store::{Download, File}};
+use serde_json::{Value, json};
+use std::{path::PathBuf, time::{Duration, Instant}};
+
+/// How often the interface hears about running downloads. Nothing runs while there are none.
+const STEP: Duration = Duration::from_millis(300);
+/// How many files the menu under the button shows.
+const RECENT: usize = 5;
+
+impl App {
+    pub(super) fn download_started(&mut self, tab: TabId, id: u64, url: String, path: PathBuf) {
+        running::claim(id, &url);
+        let filled = platform::take_filled(&url);
+        if let Some(path) = platform::take_pdf(&url) {
+            running::forget(id);
+            if let Some(t) = self.tab_mut(tab) {
+                t.loading = true;
+            }
+            self.pdfs.insert(path, (url, tab));
+            self.changed = true;
+            return;
+        }
+        // WebKitGTK reports downloads to the first view, so prefer the tab that is opening the file.
+        let opening = |t: &&Tab| t.url == url && t.title.is_empty() && t.view.is_some();
+        let tab = self.wins.iter().flat_map(|w| &w.tabs).find(opening).map_or(tab, |t| t.id);
+        let private = self.is_private(tab);
+        self.active_downloads.insert(id, tab);
+        self.progress.insert(id, (0, 0));
+        self.store.add_download(Download { id, url, path, state: "active".into(), time: now(), private });
+        // Without this, a link that another app opened seems to close its tab for no reason.
+        if let Some(w) = self.owner(tab).or(Some(self.focused)).and_then(|w| self.win_mut(w)) {
+            w.started = true;
+        }
+        let mut empty = false;
+        if let Some(t) = self.tab_mut(tab) {
+            t.loading = false;
+            empty = filled || t.title.is_empty() && !t.can_go_back();
+        }
+        // A link that only started a download leaves an empty new tab behind.
+        if empty && let Some(win) = self.owner(tab) {
+            if self.win(win).is_some_and(|w| w.tabs.len() == 1) {
+                self.add_tab(win, HOME, None, true);
+            }
+            self.close_tab(win, tab);
+            if let Some(w) = self.win_mut(win) {
+                w.closed.pop();
+            }
+        }
+        self.changed = true;
+        self.refresh("downloads");
+    }
+
+    pub(super) fn download_ended(&mut self, url: &str, path: Option<PathBuf>, ok: bool) {
+        let shown = self.pdfs.iter().find(|(p, (u, _))| path.as_ref() == Some(p) || path.is_none() && u == url).map(|(p, _)| p.clone());
+        if let Some((file, (url, tab))) = shown.and_then(|p| self.pdfs.remove_entry(&p)) {
+            if let Some(tab) = self.tab_mut(tab) {
+                tab.loading = false;
+            }
+            if ok { self.pdf_arrived(tab, &url, file) } else { self.fail(tab, "error") }
+            return;
+        }
+        self.stopped.retain(|(_, at)| at.elapsed() < Duration::from_secs(5));
+        if let (false, Some(at)) = (ok, self.stopped.iter().position(|(u, _)| u == url)) {
+            self.stopped.remove(at);
+            return;
+        }
+        let running = |d: &&mut Download| d.state == "active" && (path.as_ref() == Some(&d.path) || d.url == url);
+        if let Some(download) = self.store.downloads.iter_mut().find(running) {
+            if let Some(path) = path.clone() {
+                download.path = path;
+            }
+            let id = download.id;
+            self.finish(id, if ok { "done" } else { "failed" });
+        }
+    }
+
+    fn finish(&mut self, id: u64, state: &str) {
+        running::forget(id);
+        self.active_downloads.remove(&id);
+        self.progress.remove(&id);
+        if let Some(download) = self.store.downloads.iter_mut().find(|d| d.id == id) {
+            download.state = state.into();
+            let private = download.private;
+            for win in self.wins.iter_mut().filter(|w| w.host.private || !private) {
+                if state != "stopped" && !win.shelf {
+                    win.news = if state == "done" { "done" } else { "failed" };
+                }
+            }
+        }
+        self.store.touch(File::Downloads);
+        let active = &self.active_downloads;
+        self.parked.retain(|(tab, _)| active.values().any(|t| t == tab));
+        self.changed = true;
+        self.refresh("downloads");
+    }
+
+    /// Ends the wait of the event loop: for the regular work, for running downloads or for both.
+    pub fn wake_up(&mut self) {
+        if !self.progress.is_empty() && self.last_step.elapsed() >= STEP {
+            self.last_step = Instant::now();
+            let mut moved = false;
+            for (id, known) in &mut self.progress {
+                if let Some(bytes) = running::bytes(*id).filter(|b| b != known) {
+                    *known = bytes;
+                    moved = true;
+                }
+            }
+            if moved {
+                self.wins.iter().for_each(|w| self.send_progress(w));
+            }
+        }
+        if self.last_tick.elapsed() >= Self::tick_length() {
+            self.tick();
+        }
+    }
+
+    pub fn next_tick(&self) -> Instant {
+        let tick = self.last_tick + Self::tick_length();
+        if self.progress.is_empty() { tick } else { tick.min(self.last_step + STEP) }
+    }
+
+    fn visible<'a>(&'a self, win: &'a Win) -> impl Iterator<Item = &'a Download> {
+        self.store.downloads.iter().rev().filter(|d| !d.private || win.host.private)
+    }
+
+    fn send_progress(&self, win: &Win) {
+        let items: Vec<_> = self.visible(win).filter_map(|d| self.progress.get(&d.id).map(|(got, all)| json!([d.id, got, all]))).collect();
+        win.send(&json!({"type": "progress", "items": items}));
+    }
+
+    pub(super) fn running_downloads(&self, win: &Win) -> usize {
+        self.visible(win).filter(|d| self.active_downloads.contains_key(&d.id)).count()
+    }
+
+    pub(super) fn download_items(&self, win: &Win, most: usize) -> Value {
+        let items = self.visible(win).take(most).map(|d| {
+            let name = d.path.file_name().map(|n| n.to_string_lossy()).unwrap_or_default();
+            let file = d.path.metadata();
+            let (got, all) = self.progress.get(&d.id).copied().unwrap_or_default();
+            json!({
+                "id": d.id, "name": name, "url": d.url, "state": d.state, "time": d.time,
+                "exists": file.is_ok(), "size": file.map(|f| f.len()).unwrap_or(0), "got": got, "all": all,
+            })
+        });
+        json!(items.collect::<Vec<_>>())
+    }
+
+    /// Fills the menu under the button of every window that has it open.
+    pub(super) fn refresh_shelf(&self) {
+        for win in self.wins.iter().filter(|w| w.shelf) {
+            win.send(&json!({"type": "shelf", "items": self.download_items(win, RECENT)}));
+        }
+    }
+
+    pub(super) fn download_command(&mut self, win: WinId, command: &Value) {
+        let what = command["c"].as_str().unwrap_or_default();
+        if what == "shelf" {
+            // The place of the open menu, or nothing when it closed.
+            let place: Option<Vec<f64>> = serde_json::from_value(command["place"].clone()).ok();
+            let Some(w) = self.win_mut(win) else { return };
+            w.shelf = command["open"] == json!(true);
+            w.news = "";
+            let area = w.host.area.get().position.to_logical::<f64>(1.0);
+            let hole = place.and_then(|p| <[f64; 4]>::try_from(p).ok()).map(|[x, y, width, height]| [x - area.x, y - area.y, width, height]);
+            platform::uncover(&w.ui, w.tab(w.active).and_then(|t| t.view.as_ref()), hole, w.host.window.scale_factor(), command["auto"] != json!(true));
+            self.changed = true;
+            if command["fill"] == json!(true) {
+                self.refresh_shelf();
+            }
+            return;
+        }
+        let Some(download) = self.store.downloads.iter().find(|d| Some(d.id) == command["id"].as_u64()) else { return };
+        let (id, path) = (download.id, download.path.clone());
+        match what {
+            "downloadOpen" if download.state == "done" => platform::open_external(&path.to_string_lossy()),
+            "downloadShow" => platform::reveal(&path),
+            "downloadStop" if self.active_downloads.contains_key(&id) => {
+                self.stopped.push((download.url.clone(), Instant::now()));
+                running::stop(id);
+                self.finish(id, "stopped");
+                // The name was free when the download began, so this can only be the unfinished file.
+                let _ = std::fs::remove_file(path);
+            }
+            "downloadRemove" => {
+                self.store.downloads.retain(|d| d.id != id);
+                self.store.touch(File::Downloads);
+                self.refresh("downloads");
+            }
+            _ => {}
+        }
+    }
+}
