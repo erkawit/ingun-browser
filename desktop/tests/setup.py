@@ -46,9 +46,9 @@ def through_window(name, *last):
     time.sleep(8)
     screenshot(shots, f"setup-{name}-done")
     assert process.poll() is None
-    # The last page has the big logo; anything else means that it failed.
-    send("if($('ready').hidden){}else{post('" + last[0] + "')}")
-    assert process.wait(20) == 0
+    # The last page has the big logo. A busy machine needs longer to get there; a failure never does.
+    send("setInterval(()=>$('ready').hidden||post('" + last[0] + "'),300)")
+    assert process.wait(90) == 0
     print(f"ok    {name}: {app.stat().st_size} bytes, changed {before} to {app.stat().st_mtime_ns}", flush=True)
 
 
