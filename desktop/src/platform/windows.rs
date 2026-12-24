@@ -1,4 +1,4 @@
-use super::windows_pdf::{catch_pdf, hook_pdf};
+use super::windows_pdf::{catch_pdf, hook_pdf, settle};
 use crate::{Msg, Proxy, Source, block, capture::{self, Piece, Sink}, keys, store::Settings, view::Host};
 use muda::ContextMenu;
 use serde_json::json;
@@ -85,6 +85,7 @@ pub fn configure_popup<'a>(builder: WebViewBuilder<'a>, opener: &NewWindowOpener
 }
 
 pub fn popup_response(view: &WebView) -> NewWindowResponse {
+    settle(&view.webview());
     NewWindowResponse::Create { webview: view.webview() }
 }
 

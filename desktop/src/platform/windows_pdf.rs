@@ -13,6 +13,7 @@ use std::{
     process::Child,
     rc::Rc,
     sync::atomic::{AtomicU32, Ordering},
+    time::{Duration, Instant},
 };
 use tao::{platform::windows::WindowExtWindows, window::Window};
 use webview2_com::{Microsoft::Web::WebView2::Win32::*, *};
@@ -39,6 +40,7 @@ use windows::{
                 ProcessImageLoadPolicy, SetProcessMitigationPolicy,
             },
         },
+        UI::WindowsAndMessaging::{DispatchMessageW, MSG, MsgWaitForMultipleObjects, PM_REMOVE, PeekMessageW, QS_ALLINPUT, TranslateMessage},
         UI::Controls::Dialogs::{
             PD_NOCURRENTPAGE, PD_NOSELECTION, PD_PAGENUMS, PD_RESULT_PRINT, PD_RETURNDC, PD_USEDEVMODECOPIESANDCOLLATE, PRINTDLGEXW, PRINTPAGERANGE,
             PrintDlgExW, START_PAGE_GENERAL,
@@ -83,15 +85,6 @@ pub fn catch_pdf(webview: &ICoreWebView2) -> Result<()> {
     devtools(webview, w!("Page.getFrameTree"), &json!({}), move |tree| {
         *main.borrow_mut() = tree.unwrap_or_default()["frameTree"]["frame"]["id"].as_str().unwrap_or_default().into();
     });
-    // A tab that a page opened starts to load at once, maybe before the request below is in force.
-    let first = Cell::new(true);
-    let loaded = NavigationCompletedEventHandler::create(Box::new(move |webview, _| match webview {
-        Some(webview) if first.replace(false) => unsafe {
-            webview.ExecuteScript(w!("document.contentType==='application/pdf'&&location.reload()"), &ExecuteScriptCompletedHandler::create(Box::new(|_, _| Ok(()))))
-        },
-        _ => Ok(()),
-    }));
-    unsafe { webview.add_NavigationCompleted(&loaded, &mut 0)? };
     let wanted = json!({"patterns": [{"resourceType": "Document", "requestStage": "Response"}]});
     devtools(webview, w!("Fetch.enable"), &wanted, |answer| {
         if let Err(e) = answer {
@@ -99,6 +92,25 @@ pub fn catch_pdf(webview: &ICoreWebView2) -> Result<()> {
         }
     });
     Ok(())
+}
+
+/// Waits until the engine has taken in the requests above. A tab that a page opened starts to load as
+/// soon as the engine gets it, so they have to be in force before that.
+pub fn settle(webview: &ICoreWebView2) {
+    let settled = Rc::new(Cell::new(false));
+    let done = settled.clone();
+    devtools(webview, w!("Page.getFrameTree"), &json!({}), move |_| done.set(true));
+    let end = Instant::now() + Duration::from_millis(500);
+    while !settled.get() && Instant::now() < end {
+        unsafe {
+            MsgWaitForMultipleObjects(None, false, 20, QS_ALLINPUT);
+            let mut message = MSG::default();
+            while !settled.get() && PeekMessageW(&mut message, None, 0, 0, PM_REMOVE).as_bool() {
+                let _ = TranslateMessage(&message);
+                DispatchMessageW(&message);
+            }
+        }
+    }
 }
 
 /// The headers that make a PDF a download, unless the answer is something else or already is one.

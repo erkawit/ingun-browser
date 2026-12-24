@@ -32,7 +32,7 @@ PAGES = {
         addEventListener('keydown', e => { seen.push(e.key); if (e.key.toLowerCase() === 'k' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); document.title = 'Palette'; } })</script>""",
     "/login": """<title>Login</title><form action=/welcome><input name=login autocomplete=username><input type=password name=p><button id=go>Sign in</button></form>""",
     "/welcome": "<title>Welcome</title><p>signed in</p>",
-    "/links": "<title>Links</title><a id=pdf href=/doc.pdf>pdf</a><a id=saved href=/saved.pdf>saved</a><a id=blank target=_blank href=/doc.pdf>new tab</a>",
+    "/links": "<title>Links</title><a id=pdf href=/doc.pdf>pdf</a><a id=saved href=/saved.pdf>saved</a><a id=blank target=_blank href=/paper>new tab</a>",
     "/dialog": "<title>Dialog</title>",
     "/auto": "<title>Auto</title><script>window.w=open('/child')</script>",
     # Builds with the testing feature treat localhost as a tracker.
@@ -80,7 +80,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.server.ads += 1
         elif path == "/file.bin":
             kind, body, extra = "application/octet-stream", "x" * 5000, {"Content-Disposition": 'attachment; filename="file.bin"'}
-        elif path in ("/doc.pdf", "/saved.pdf"):
+        elif path in ("/doc.pdf", "/saved.pdf", "/paper"):
             kind, body = "application/pdf", PDF
             if path == "/saved.pdf":
                 extra = {"Content-Disposition": 'attachment; filename="saved.pdf"'}
@@ -133,7 +133,7 @@ class Browser:
             if last["ready"] and last["dump"] and check(last):
                 return last
             time.sleep(0.15)
-        raise AssertionError(f"timed out waiting for {what}: {json.dumps(last, ensure_ascii=False)[:1500]}")
+        raise AssertionError(f"timed out waiting for {what}: {json.dumps([last["dump"], last["downloads"][-1:]], ensure_ascii=False)[-1800:]}")
 
     def wait_eval(self, what, script, want, ui=False, timeout=15):
         end, got = time.time() + timeout, None
@@ -525,7 +525,7 @@ def main():
             b.send("focusPage")
             time.sleep(0.5)
             press("enter")
-            b.wait("PDF from a link to a new tab", shown)
+            b.wait("PDF from a link to a new tab", lambda d: d["dump"]["pdf"] and "paper" in tab(d)["title"])
             b.send("close")
             b.wait("links once more", lambda d: tab(d)["title"] == "Links")
         b.wait("page ready", lambda d: not tab(d)["loading"])
