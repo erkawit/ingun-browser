@@ -20,6 +20,9 @@ const EN = {
   g6:"PDF and saving pages", g6a:"Built-in PDF viewer, can be the default on Windows", g6b:"Print web pages and PDF files, with a built-in preview on Windows", g6c:"Capture a whole page as PNG or PDF", g6d:"Merge, split, delete and reorder PDF pages on Windows",
   k0:"Firefox-style shortcuts on your computer", l1:"Light by day, dark by night", l2:"Choose a theme, or follow your device’s setting. Press a picture to try it on this page.",
   d1:"The first version is in development", d2:"The app passes its automated tests on Windows, Mac and Android, but it is not open for download yet.", d3:"Follow progress on GitHub",
+  o0:"If your computer warns you the first time", o1:"The warning appears because the installer does not have a publisher certificate from Microsoft or Apple yet. Only open files you downloaded from this page.",
+  o2:"Open the installer. If a blue window says Windows protected your PC, press More info", o3:"Check that the file name is IngUn-Browser-Setup-x64.exe, then press Run anyway",
+  o4:"Open the app once. When your Mac says it cannot be opened, press Done", o5:"Open System Settings, choose Privacy & Security and scroll down to Security", o6:"Press Open Anyway and enter your Mac password",
   dn:"One coffee buys this project a little more time...", db:"Donate with Buy Me a Coffee", top:"Back to top"
 };
 const TH = {}; for (const e of all("[data-i]")) TH[e.dataset.i] ??= e.textContent;
@@ -92,8 +95,13 @@ function drawModes() {
 // Downloads, from release.js
 function drawGet() {
   const P = [["Windows", R.windows, "WebView2"], ["Mac", R.mac, "WebKit"], ["Android", R.android, "Android WebView"]], ready = P.some(p => p[1].url);
-  $("get").innerHTML = P.map(([n, p, eng]) => `<div><h3>${n}</h3><p>${[p.requires || T(`ใช้ ${eng}`, `Uses ${eng}`), p.size].filter(Boolean).join(", ")}</p>${p.url ? `<a class="btn" href="${p.url}">${T("ดาวน์โหลด", "Download")} ${R.version}</a>${p.portable ? `<p><a href="${p.portable}">${T("รุ่นพกพา ไม่ต้องติดตั้ง", "Portable version, no installation")}</a></p>` : ""}` : `<span class="st">${T("กำลังพัฒนา", "In development")}</span>`}</div>`).join("");
-  if (ready) { $("cta").textContent = T("ดาวน์โหลด", "Download"); $("dh").textContent = T("ดาวน์โหลด IngUn Browser", "Download IngUn Browser"); $("dp").textContent = ""; }
+  $("get").innerHTML = P.map(([n, p, eng]) => `<div><h3>${n}</h3><p>${[p.requires || T(`ใช้ ${eng}`, `Uses ${eng}`), p.size].filter(Boolean).join(", ")}</p>${p.url ? `<a class="btn" href="${p.url}">${T("ดาวน์โหลด", "Download")} ${R.version}</a>${p.portable ? `<p><a href="${p.portable}">${T("รุ่นพกพา ไม่ต้องติดตั้ง", "Portable version, no installation")}</a></p>` : ""}` : `<span class="st">${ready ? T("เปิดให้ดาวน์โหลดภายหลัง", "Coming later") : T("กำลังพัฒนา", "In development")}</span>`}</div>`).join("");
+  $("notes").href = R.repo; $("first-open").hidden = !ready;
+  if (!ready) return;
+  const later = P.filter(p => !p[1].url).map(p => p[0]).join(", ");
+  $("cta").textContent = T("ดาวน์โหลด", "Download"); $("dh").textContent = T("ดาวน์โหลด IngUn Browser", "Download IngUn Browser");
+  $("dp").textContent = T(`รุ่น ${R.version} เปิดให้ดาวน์โหลดแล้ว`, `Version ${R.version} is ready to download.`) + (later ? T(` ส่วน ${later} จะตามมาภายหลัง`, ` ${later} will follow later.`) : "");
+  $("notes").href = R.repo + "/releases/tag/v" + R.version; $("notes").textContent = T("ดูรายละเอียดรุ่นนี้บน GitHub", "See this version on GitHub");
 }
 
 function draw() {
