@@ -188,6 +188,8 @@ pub fn install(folder: &Path, release: &Release) -> io::Result<Next> {
     let path = folder.join(&asset.name);
     let mut held = system::hold(&path)?;
     if let Err(e) = verify(&mut held, asset) {
+        // Windows deletes no file that is still open.
+        drop(held);
         clear(folder);
         return Err(e);
     }
