@@ -572,6 +572,8 @@ def main():
         d = b.wait("nothing left", lambda d: len(d["dump"]["tabs"]) == 1 and d["dump"]["downloads"] == 0)
         assert len(d["downloads"]) == count, d["downloads"]
         assert not (other / "file (1).bin").exists()
+        left = [p.name for p in (pathlib.Path.home() / "Downloads").glob("*") if p.name.startswith("file") or p.suffix == ".crdownload"]
+        assert not left, left
         # The download folder is still the old one.
         b.send("set", key="ask_where", value=False)
         fetch(next(p for p in (downloads / f"file ({n}).bin" for n in range(1, 99)) if not p.exists()))
@@ -909,7 +911,7 @@ def main():
     b = Browser(binary, profile, site + "/moved")
 
     def started_by_link():
-        b.wait("file from the link", lambda d: d["downloads"] and d["downloads"][-1]["path"].endswith("file (5).bin") and d["downloads"][-1]["state"] == "done")
+        b.wait("file from the link", lambda d: d["downloads"] and d["downloads"][-1]["path"].endswith(f"file ({6 if WINDOWS or MAC else 5}).bin") and d["downloads"][-1]["state"] == "done")
         b.wait_eval("menu by itself", "document.querySelectorAll('#shelf:not([hidden]) .file').length > 0", True, ui=True)
 
     step("started by a link to a file", started_by_link)

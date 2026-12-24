@@ -265,7 +265,23 @@ fn download_name(suggested: &std::path::Path, url: &str) -> String {
         url::Url::parse(url).ok()?.path_segments()?.next_back().filter(|s| !s.is_empty()).map(str::to_owned)
     };
     let name = suggested.file_name().map(|n| n.to_string_lossy().into_owned()).or_else(from_url).unwrap_or_default();
-    safe_name(&name)
+    // The engine numbers names that are taken in its own folder, which says nothing about the folder used here.
+    let plain = from_url().map(|n| safe_name(&decode(&n))).filter(|n| is_numbered(&name, n));
+    plain.unwrap_or_else(|| safe_name(&name))
+}
+
+fn decode(text: &str) -> String {
+    let kept = text.replace('+', "%2B").replace('&', "%26").replace('=', "%3D");
+    url::form_urlencoded::parse(kept.as_bytes()).next().map(|(name, _)| name.into_owned()).unwrap_or_default()
+}
+
+/// Whether a name is the plain one with a number, such as "a (1).txt" for "a.txt".
+fn is_numbered(name: &str, plain: &str) -> bool {
+    name.match_indices(" (").any(|(start, _)| {
+        let rest = &name[start + 2..];
+        let Some((number, end)) = rest.split_once(')') else { return false };
+        !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit()) && format!("{}{end}", &name[..start]) == plain
+    })
 }
 
 pub fn safe_name(name: &str) -> String {
@@ -325,6 +341,10 @@ mod tests {
         assert_eq!(name("a*b?.txt", ""), "a_b_.txt");
         assert_eq!(name("", "https://a.example/%2e%2e"), "download");
         assert_eq!(name("รูปแมว.png", ""), "รูปแมว.png");
+        assert_eq!(name("file (1).bin", "https://a.example/file.bin?x"), "file.bin");
+        assert_eq!(name("แมว+a (12).tar.gz", "https://a.example/%E0%B9%81%E0%B8%A1%E0%B8%A7+a.tar.gz"), "แมว+a.tar.gz");
+        assert_eq!(name("file (1).bin", "https://a.example/file%20(1).bin"), "file (1).bin");
+        assert_eq!(name("report (2024).pdf", "https://a.example/get"), "report (2024).pdf");
     }
 
     #[test]
