@@ -167,7 +167,7 @@ jobs:
           script: |
             ./smoke.sh ../shots ../dist/IngUn-Browser-Android.apk
             adb uninstall com.erkawit.ingunbrowser
-            ./gradlew --console=plain connectedDebugAndroidTest
+            ./gradlew --console=plain connectedDebugAndroidTest || { grep -h -A12 "<failure" app/build/outputs/androidTest-results/connected/debug/*.xml; exit 1; }
       - uses: actions/upload-artifact@v7
         if: always()
         with:

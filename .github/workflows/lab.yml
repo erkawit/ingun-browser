@@ -80,7 +80,9 @@ jobs:
           profile: pixel_6
           disable-animations: true
           working-directory: android
-          script: ./gradlew --console=plain connectedDebugAndroidTest || { adb logcat -d | grep -E "IngUn|AndroidRuntime" | tail -60; adb pull /sdcard/Download ../shots; exit 1; }; adb pull /sdcard/Download ../shots
+          script: ./gradlew --console=plain connectedDebugAndroidTest || { grep -h -A12 "<failure" app/build/outputs/androidTest-results/connected/debug/*.xml; adb logcat -d | grep -E " (E|W|I) (IngUn|AndroidRuntime|chromium)" | tail -60; adb pull /sdcard/Download ../shots; exit 1; }; adb pull /sdcard/Download ../shots
+      - if: always()
+        run: sudo apt-get install -yq python3-pil >/dev/null
       - if: always()
         shell: python
         run: *show

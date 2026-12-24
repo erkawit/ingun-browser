@@ -15,6 +15,10 @@
 - พักแท็บที่ไม่ได้ใช้โดยอัตโนมัติเพื่อคืนหน่วยความจำ เลือกได้สามระดับ: ประหยัดสุด สมดุล หรือปิด
 - บล็อกตัวติดตามและโฆษณา ปิดเป็นรายเว็บไซต์ได้
 - บุ๊กมาร์ก ประวัติ ดาวน์โหลด ค้นหาในหน้า ซูม พิมพ์ และเต็มจอ
+- บัญชีในเครื่องสำหรับรหัสผ่านและกุญแจต่างๆ แบบเข้ารหัส พร้อมรหัสกู้คืนและไฟล์สำรองที่ใช้ข้ามเครื่องได้
+- นำเข้าบุ๊กมาร์กและประวัติจาก Chrome, Edge, Brave, Vivaldi, Opera และ Firefox และรหัสผ่านจากไฟล์ CSV
+- เปิดและพิมพ์ PDF ในตัว ตั้งเป็นโปรแกรมหลักสำหรับ PDF ได้
+- Capture หน้าเว็บเฉพาะส่วนที่เห็นหรือยาวจนสุดหน้า เป็น PNG หรือ PDF
 - ธีมสว่างและมืด ภาษาไทยและอังกฤษ
 - คีย์ลัดแบบ Firefox บนเดสก์ท็อป
 
@@ -38,7 +42,8 @@
 - ติดตั้งส่วนเสริมของ Firefox หรือ Chrome ไม่ได้
 - ตัวติดตั้งยังไม่ได้ลงลายเซ็นดิจิทัล Windows และ macOS จึงเตือนเมื่อเปิดครั้งแรก
 - แท็บที่ถูกพักจะโหลดหน้าใหม่เมื่อกลับมาเปิด
-- การจำรหัสผ่านบนเดสก์ท็อปมีเฉพาะบน Windows
+- Passkey ของเว็บไซต์ใช้ได้บน Windows ผ่าน Windows Hello แต่ยังใช้ไม่ได้บน macOS และ Android
+- ค้นหาข้อความใน PDF ได้เฉพาะบน Windows
 - บน macOS ปิดเสียงแท็บไม่ได้ และแท็บส่วนตัวแต่ละแท็บไม่ใช้คุกกี้ร่วมกัน
 
 ## Development
@@ -64,6 +69,17 @@ cd android
 
 GitHub Actions builds and tests all three platforms for each pull request. The installers are the `windows`, `macos` and
 `android` artifacts of the run. Pushing a tag such as `v0.1.0` publishes them as a release.
+
+### PDF files
+
+On Windows and Linux the app shows PDF files with PDFium, which `python3 package/pdfium.py` (in `desktop/`) downloads and
+checks before a build. It runs in a separate process with few rights. A Windows release build fails without it. macOS uses
+WebKit's viewer, and Android uses the system's PDF reader in an isolated process.
+
+### The account file
+
+`desktop/src/vault.rs` and `Vault.java` read and write the same format. A random key encrypts the contents with AES-256-GCM.
+The password and the recovery code each unlock that key through Argon2id (64 MiB, 3 rounds). Nothing is sent anywhere.
 
 ### Signing the Android app
 
