@@ -289,6 +289,20 @@ en: { t: "Make it yours", s: "Theme, language and home page", b: `
 <div data-p="windows mac"><h2>Language</h2><p>Under {{Language}}, choose Thai or English.</p><h2>Home page</h2><p>Type an address in {{Home page}}. Leave it empty for the IngUn start page.</p></div>
 <div data-p="android"><h2>Language</h2><p>The app follows your phone’s language.</p></div>` } },
 
+{ id: "update", g: "help", mood: "happy",
+th: { t: "อัปเดตเป็นรุ่นใหม่", s: "แอพบอกเองเมื่อมีรุ่นใหม่ อัปเดตได้ในแอพ", b: `
+<div data-p="windows mac"><h2>เมื่อมีปุ่มอัปเดตขึ้นมา</h2><p>แอพตรวจหารุ่นใหม่หลังเปิดโปรแกรม แล้วตรวจอีกทุก 6 ชั่วโมง ถ้ามี ปุ่ม {{อัปเดต}} จะขึ้นที่มุมขวาบน</p><figure class="pic" data-shot="update" data-alt="หน้าต่างรุ่นใหม่ ข้อความในภาพเป็นตัวอย่าง"></figure>
+<ol class="steps"><li>กดปุ่ม {{อัปเดต}} แล้วอ่านว่ามีอะไรเปลี่ยน</li><li>กด {{ดาวน์โหลด}} ระหว่างรอใช้งานต่อได้</li><li>ส่งข้อความหรือแบบฟอร์มที่พิมพ์ค้างไว้ให้เสร็จก่อน แล้วกด {{อัปเดต}} แอพจะปิดแล้วเปิดใหม่พร้อมแท็บเดิม</li></ol><p>ยังไม่พร้อมก็กด {{ปิด}} ได้ แอพจะถามอีกเมื่อเปิดครั้งหน้า</p>
+<h2>อัปเดตเพื่อความปลอดภัย</h2><p>ถ้ารุ่นที่ใช้มีช่องโหว่ หน้าต่าง {{ต้องอัปเดตเพื่อความปลอดภัย}} จะบังหน้าเว็บและดาวน์โหลดให้เอง ต้องอัปเดตก่อนจึงใช้ต่อได้ ถ้าอัปเดตไม่สำเร็จ กด {{ลองอีกครั้ง}} หรือ {{ใช้ต่อโดยไม่อัปเดต}} ไปก่อนได้</p>
+<h2>ตรวจเอง</h2><p>เปิด {{การตั้งค่า}} หัวข้อ {{เกี่ยวกับ}} แล้วกด {{ตรวจหาอัปเดต}}</p></div>
+<div data-p="android"><h2>บน Android</h2><p>ยังไม่มีการแจ้งรุ่นใหม่ในแอพ ให้ดูที่<a href="/#download">หน้าดาวน์โหลด</a> แล้วติดตั้งทับรุ่นเดิม</p></div>` },
+en: { t: "Update to a new version", s: "The app tells you and updates itself", b: `
+<div data-p="windows mac"><h2>When the update button appears</h2><p>The app looks for new versions after it starts, then every 6 hours. When there is one, an {{Update}} button appears at the top right.</p><figure class="pic" data-shot="update" data-alt="The new version window. The text in the picture is an example"></figure>
+<ol class="steps"><li>Click {{Update}} and read what has changed.</li><li>Click {{Download}}. You can keep browsing while it loads.</li><li>Finish any message or form you are typing, then click {{Update}}. The app closes and opens again with your tabs.</li></ol><p>Not a good time? Click {{Close}}. The app asks again the next time it starts.</p>
+<h2>Security updates</h2><p>If your version has a security problem, {{A security update is required}} covers the page and downloads by itself. You need to update before you carry on. If the update fails, click {{Try again}}, or {{Go on without it}} for now.</p>
+<h2>Check for yourself</h2><p>Open {{Settings}}, go to {{About}} and click {{Check for updates}}.</p></div>
+<div data-p="android"><h2>On Android</h2><p>The app does not announce new versions yet. Look at the <a href="/#download">download page</a> and install the new version over the old one.</p></div>` } },
+
 { id: "keys", g: "help", mood: "wow",
 th: { t: "ปุ่มลัด", s: "ถ้าเคยใช้ Firefox มือจะจำได้เลย", b: `
 <div data-p="windows mac"><h2>เกมทายปุ่มลัด</h2><div data-demo="quiz"></div><h2>ปุ่มลัดทั้งหมด</h2><div data-keys></div></div>
