@@ -29,7 +29,7 @@ function drawKind(name) {
   const tone = TONES.find(([, types]) => types.split(' ').includes(type))?.[0] || '#6a5d84';
   return el('span', { className: 'kind', style: `--tone:${tone}` }, type && type.length < 5 ? type : icon('down'));
 }
-function drawFile(d) {
+function drawFile(d, short) {
   const gone = d.state === 'done' && !d.exists;
   const facts = gone ? [t('missing')] : d.state === 'done' ? [size(d.size)] : [t(d.state)];
   const text = [...facts, site(d.url), clock(d.time)].filter(Boolean).join(' · ');
@@ -41,7 +41,7 @@ function drawFile(d) {
     ['failed', 'stopped'].includes(d.state) && /^https?:/.test(d.url) && act('reload', t('retry'), () => { post('downloadRemove', { id: d.id }); post('open', { url: d.url, background: true }); }),
     d.state === 'done' && !gone && act('folder', t('show'), () => { post('downloadShow', { id: d.id }); closeShelf(); }),
     !active && act('x', t('unlist'), () => post('downloadRemove', { id: d.id })));
-  if (active) { node.dataset.file = d.id; drawAmount(node, d.got, d.all); }
+  if (active) { node.dataset.file = d.id; node.classList.toggle('short', short); drawAmount(node, d.got, d.all); }
   return node;
 }
 function drawAmount(node, got, all) {
@@ -51,7 +51,7 @@ function drawAmount(node, got, all) {
   node.querySelector('i').textContent = [
     all ? `${Math.floor(Math.min(1, got / all) * 100)}%` : '',
     all ? `${size(got)} ${t('ofAll')} ${size(all)}` : got ? size(got) : t('active'),
-    speed && !node.closest('#shelf') ? `${size(speed)}/s` : '',
+    speed && !node.classList.contains('short') ? `${size(speed)}/s` : '',
     speed && all > got ? `${t('left')} ${wait((all - got) / speed)}` : '',
   ].filter(Boolean).join(' · ');
 }
@@ -102,7 +102,7 @@ function drawShelf(items) {
   box.className = state.overlay || covered() ? '' : 'flow';
   box.style.top = $('chrome').offsetHeight + 4 + 'px';
   box.replaceChildren(el('h2', {}, t('recentDownloads')),
-    items.length ? el('div', { className: 'files' }, ...items.map(drawFile)) : el('p', { className: 'none' }, t('noDownloads')),
+    items.length ? el('div', { className: 'files' }, ...items.map(d => drawFile(d, true))) : el('p', { className: 'none' }, t('noDownloads')),
     el('button', { onclick: () => { closeShelf(); post('open', { url: 'ingun:downloads' }); } }, t('allDownloads')));
   box.hidden = false;
   layout();
@@ -147,6 +147,6 @@ function listDownloads() {
   $('page').querySelector('.head').querySelectorAll('input, .btn').forEach(n => { n.hidden = !files.length; });
   const groups = new Map();
   for (const d of found) groups.set(day(d.time), [...(groups.get(day(d.time)) || []), d]);
-  $('page').querySelector('.found').replaceChildren(...[...groups].flatMap(([when, list]) => [el('h2', { className: 'when' }, when), el('div', { className: 'group' }, ...list.map(drawFile))]),
+  $('page').querySelector('.found').replaceChildren(...[...groups].flatMap(([when, list]) => [el('h2', { className: 'when' }, when), el('div', { className: 'group' }, ...list.map(d => drawFile(d, false)))]),
     ...(found.length ? [] : [files.length ? el('p', { className: 'none' }, t('notFound')) : el('div', { className: 'empty' }, el('span', {}, icon('down')), el('b', {}, t('noDownloads')), t('noDownloadsNote'))]));
 }

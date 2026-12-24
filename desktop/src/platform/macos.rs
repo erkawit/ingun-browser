@@ -178,7 +178,10 @@ fn watch_downloads() {
         return;
     }
     let name = sel!(download:decideDestinationUsingResponse:suggestedFilename:completionHandler:);
-    let Some(class) = AnyClass::classes().iter().copied().find(|c| c.name().to_bytes().ends_with(b"WryDownloadDelegate")) else { return };
+    // The full name also has the module and the version of wry in it.
+    let Some(class) = AnyClass::classes().iter().copied().find(|c| c.name().to_string_lossy().contains("WryDownloadDelegate")) else {
+        return eprintln!("the progress of downloads is unavailable");
+    };
     unsafe {
         let new = std::mem::transmute::<*const (), Imp>(choose as *const ());
         if let Some(old) = class_replaceMethod(class as *const AnyClass as *mut AnyClass, name, new, c"v@:@@@@?".as_ptr()) {
