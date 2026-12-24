@@ -890,7 +890,7 @@ def main():
     b = Browser(binary, profile, str(started))
 
     def started_by_file():
-        d = b.wait("the file in front", lambda d: tab(d)["title"] == "started.pdf")
+        d = b.wait("the file in front", lambda d: d["dump"]["url"].endswith("/started.pdf") and not tab(d)["loading"])
         assert "Two" in titles(d), titles(d)
         loaded = [t["title"] for t in d["dump"]["tabs"] if t["title"] == "Two" and not t["pinned"] and not t["asleep"]]
         assert not loaded, "the page from last time must not load first"
