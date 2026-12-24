@@ -34,7 +34,8 @@ const TEXT = {
   speed: ['ความเร็วและ RAM', 'Speed and memory'], memory: ['พักแท็บที่ไม่ได้ใช้', 'Put unused tabs to sleep'],
   memoryNote: ['แท็บที่พักจะคืน RAM และโหลดใหม่เมื่อคลิก แท็บที่กำลังเล่นเสียงหรือมีข้อความที่พิมพ์ค้างไว้จะไม่ถูกพัก', 'A sleeping tab gives its memory back and reloads when you click it. Tabs that play sound or hold text you typed stay awake.'],
   readyPins: ['เตรียมแท็บที่ปักหมุดไว้ให้พร้อม', 'Keep pinned tabs ready'], readyPinsNote: ['โหลดแท็บที่ปักหมุดตั้งแต่เปิดโปรแกรม แล้วหยุดไว้ใน RAM เมื่อไม่ได้ใช้ คลิกแล้วขึ้นทันที แต่ใช้ RAM เพิ่มตามจำนวนแท็บ', 'Loads pinned tabs at the start and pauses them in memory while unused. They open at once, but each one uses memory.'],
-  max: ['ประหยัด RAM ที่สุด (1 นาที)', 'Save the most (1 minute)'], balanced: ['สมดุล (5 นาที)', 'Balanced (5 minutes)'], off: ['ไม่พักแท็บ', 'Never'],
+  max: ['ประหยัดที่สุด', 'Save the most'], maxNote: ['พักหลังไม่ใช้ 1 นาที', 'After 1 minute unused'], balanced: ['สมดุล', 'Balanced'], balancedNote: ['พักหลังไม่ใช้ 5 นาที', 'After 5 minutes unused'], off: ['ไม่พักแท็บ', 'Never'], offNote: ['ทุกแท็บทำงานตลอด', 'Every tab keeps working'],
+  barNote: ['แสดงบุ๊กมาร์กใต้ช่องที่อยู่', 'Shows bookmarks under the address bar'], restoreNote: ['กลับมาทำงานต่อจากครั้งก่อน', 'Carry on where you left off'], passwordsNote: ['ถามก่อนบันทึกทุกครั้ง', 'Always asks before it saves'], tagline: ['เบราว์เซอร์ที่เบา ลื่น และเก็บข้อมูลไว้ในเครื่องของคุณ', 'A light, smooth browser that keeps your data on your own device'], defaultNote: ['เปิดลิงก์จากโปรแกรมอื่นใน IngUn เสมอ', 'Open links from other apps in IngUn'],
   browsing: ['การใช้งาน', 'Browsing'], engine: ['เครื่องมือค้นหา', 'Search engine'], homepage: ['หน้าแรก', 'Home page'], homepageNote: ['เว้นว่างเพื่อใช้หน้าเริ่มต้นของ IngUn', 'Leave empty for the IngUn start page'],
   restore: ['เปิดแท็บเดิมเมื่อเริ่มโปรแกรม', 'Reopen my tabs on start'], downloadDir: ['โฟลเดอร์ดาวน์โหลด', 'Download folder'], choose: ['เลือก…', 'Choose…'],
   privacy: ['ความเป็นส่วนตัว', 'Privacy'], block: ['บล็อกโฆษณาและตัวติดตาม', 'Block ads and trackers'], blockNote: ['ช่วยให้เว็บโหลดเร็วขึ้นและใช้ RAM น้อยลง ปิดเฉพาะบางเว็บได้ที่รูปโล่', 'Pages load faster and use less memory. Use the shield button to turn it off for one site.'],
@@ -613,35 +614,54 @@ function generate() {
 }
 
 function drawSettings({ values, engines, downloadDir, version, engine, system, account: has, sources }) {
-  const top = $('page').scrollTop;
+  const page = $('page'), top = page.querySelector('.prefs') ? page.scrollTop : 0;
   const set = (key, value) => post('set', { key, value });
   const row = (title, note, control) => el('label', { className: 'set' }, el('div', {}, title, note ? el('small', {}, note) : null), control);
   const choice = (key, options) => el('select', { onchange: e => set(key, e.target.value) }, ...options.map(([value, text]) => el('option', { value, selected: values[key] === value }, text)));
   const toggle = key => el('input', { type: 'checkbox', checked: values[key], onchange: e => set(key, e.target.checked) });
   const field = (key, placeholder) => el('input', { value: values[key], placeholder, spellcheck: false, onchange: e => set(key, e.target.value.trim()) });
-  section(el('h1', {}, t('settings')),
-    el('h2', {}, t('look')),
-    row(t('theme'), '', choice('theme', [['system', t('system')], ['light', t('light')], ['dark', t('dark')]])),
-    row(t('lang'), '', choice('lang', [['auto', t('system')], ['th', 'ไทย'], ['en', 'English']])),
-    row(t('bar'), '', toggle('bookmark_bar')),
-    el('h2', {}, t('speed')),
-    row(t('memory'), t('memoryNote'), choice('memory', [['max', t('max')], ['balanced', t('balanced')], ['off', t('off')]])),
-    row(t('readyPins'), t('readyPinsNote'), toggle('ready_pins')),
-    el('h2', {}, t('browsing')),
-    row(t('engine'), '', choice('engine', engines)),
-    row(t('homepage'), t('homepageNote'), field('homepage', 'example.com')),
-    row(t('restore'), '', toggle('restore')),
-    row(t('downloadDir'), downloadDir, el('button', { className: 'btn', onclick: () => post('pickFolder') }, t('choose'))),
-    row(t('importFrom'), sources.length ? t('importNote') : t('importNone'), el('div', { style: 'flex:0 1 auto;display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end' }, ...importButtons(sources))),
-    el('h2', {}, t('privacy')),
-    row(t('account'), t('accountLead'), el('button', { className: 'btn', onclick: () => post('open', { url: 'ingun:account' }) }, t(has ? 'openAccount' : 'create'))),
-    row(t('block'), t('blockNote'), toggle('block')),
-    has || system === 'windows' ? row(t('passwords'), '', toggle('save_passwords')) : null,
-    row(t('clearAll'), t('clearNote'), confirmButton(t('clearNow'), () => post('clear', { history: true, downloads: true, site: true }))),
-    el('h2', {}, t('about')),
-    row(t('isDefault'), '', el('button', { className: 'btn', onclick: () => post('defaultBrowser') }, t('openSettings'))),
-    row('IngUn Browser', `${t('version')} ${version} · ${{ windows: 'WebView2', macos: 'WebKit' }[system] || 'WebKitGTK'} ${engine}`, null));
-  $('page').scrollTop = top;
+  // A choice of a few, each with a picture or a line of text.
+  const cards = (key, title, note, options) => el('div', { className: 'pick', role: 'radiogroup', ariaLabel: title }, el('div', {}, title, note && el('small', {}, note)),
+    el('div', { className: 'cards' }, ...options.map(([value, text, more, picture]) => el('label', {}, el('input', { type: 'radio', name: key, checked: values[key] === value, onchange: () => set(key, value) }),
+      picture, el('b', {}, text), more && el('small', {}, more)))));
+  const mini = look => el('span', { className: 'look ' + look }, el('i', {}), el('i', {}));
+  const part = (name, sign, ...rows) => el('div', { className: 'part', id: 'set-' + name }, el('h2', {}, icon(sign), t(name)), el('div', { className: 'panel' }, ...rows.filter(Boolean)));
+  const parts = [
+    part('look', 'eye',
+      cards('theme', t('theme'), '', ['system', 'light', 'dark'].map(v => [v, t(v), '', mini(v)])),
+      row(t('lang'), '', choice('lang', [['auto', t('system')], ['th', 'ไทย'], ['en', 'English']])),
+      row(t('bar'), t('barNote'), toggle('bookmark_bar'))),
+    part('speed', 'bolt',
+      cards('memory', t('memory'), t('memoryNote'), ['max', 'balanced', 'off'].map(v => [v, t(v), t(v + 'Note')])),
+      row(t('readyPins'), t('readyPinsNote'), toggle('ready_pins'))),
+    part('browsing', 'globe',
+      row(t('engine'), '', choice('engine', engines)),
+      row(t('homepage'), t('homepageNote'), field('homepage', 'example.com')),
+      row(t('restore'), t('restoreNote'), toggle('restore')),
+      row(t('downloadDir'), downloadDir, el('button', { className: 'btn', onclick: () => post('pickFolder') }, t('choose'))),
+      row(t('importFrom'), sources.length ? t('importNote') : t('importNone'), sources.length ? el('div', { className: 'many' }, ...importButtons(sources)) : null)),
+    part('privacy', 'shield',
+      row(t('account'), t('accountLead'), el('button', { className: 'btn', onclick: () => post('open', { url: 'ingun:account' }) }, t(has ? 'openAccount' : 'create'))),
+      row(t('block'), t('blockNote'), toggle('block')),
+      has || system === 'windows' ? row(t('passwords'), t('passwordsNote'), toggle('save_passwords')) : null,
+      row(t('clearAll'), t('clearNote'), confirmButton(t('clearNow'), () => post('clear', { history: true, downloads: true, site: true })))),
+    part('about', 'info',
+      el('div', { className: 'app' }, el('img', { src: 'logo.png', alt: '' }), el('div', {}, el('b', {}, 'IngUn Browser'), el('span', {}, t('tagline')),
+        el('small', {}, `${t('version')} ${version} · ${{ windows: 'WebView2', macos: 'WebKit' }[system] || 'WebKitGTK'} ${engine}`))),
+      row(t('isDefault'), t('defaultNote'), el('button', { className: 'btn', onclick: () => post('defaultBrowser') }, t('openSettings')))),
+  ];
+  const links = [['look', 'eye'], ['speed', 'bolt'], ['browsing', 'globe'], ['privacy', 'shield'], ['about', 'info']].map(([name, sign]) =>
+    el('button', { onclick: () => $('set-' + name).scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }) }, icon(sign), t(name)));
+  page.replaceChildren(el('section', { className: 'prefs' }, el('nav', {}, el('h1', {}, t('settings')), ...links), el('div', {}, ...parts)));
+  // The list on the left follows the page.
+  page.onscroll = () => {
+    if (!parts[0].isConnected) return void (page.onscroll = null);
+    const end = page.scrollTop + page.clientHeight >= page.scrollHeight - 4;
+    const now = end ? parts.length - 1 : Math.max(0, parts.filter(p => p.getBoundingClientRect().top - page.getBoundingClientRect().top < 120).length - 1);
+    links.forEach((link, i) => link.classList.toggle('on', i === now));
+  };
+  page.scrollTop = top;
+  page.onscroll();
 }
 
 const DRAW = { home: drawHome, history: drawHistory, bookmarks: drawBookmarks, downloads: items => drawDownloads(items), settings: drawSettings, account: drawAccount };
@@ -664,6 +684,7 @@ function receive(message) {
       if (state && state.url === 'ingun:' + message.page) DRAW[message.page](message.items);
       break;
     case 'shelf': drawShelf(message.items); break;
+    case 'started': showStarted(); break;
     case 'progress': drawProgress(message.items); break;
     case 'ask': drawAsk(message); break;
     case 'accountError': accountError(message.error); break;

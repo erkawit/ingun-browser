@@ -169,6 +169,8 @@ struct Win {
     page_fullscreen: bool,
     /// The menu under the download button is open.
     shelf: bool,
+    /// A download began, which the interface has yet to show.
+    started: bool,
     /// How the last download ended, until the user looks: "done", "failed" or empty.
     news: &'static str,
     closed: Vec<(usize, SavedTab)>,
@@ -363,6 +365,7 @@ impl App {
             shift: 0.0,
             page_fullscreen: false,
             shelf: false,
+            started: false,
             news: "",
             closed: Vec::new(),
             query: String::new(),
@@ -501,7 +504,7 @@ impl App {
         }
         let previous = w.active;
         if previous != id && std::mem::take(&mut w.shelf) {
-            platform::uncover(&w.ui, w.tab(previous).and_then(|t| t.view.as_ref()), None, 1.0);
+            platform::uncover(&w.ui, w.tab(previous).and_then(|t| t.view.as_ref()), None, 1.0, false);
         }
         w.active = id;
         w.layout();
@@ -1168,6 +1171,9 @@ impl App {
                 win.host.window.set_title(&title);
                 win.send(&state);
                 win.last_state = text;
+            }
+            if win.ready && std::mem::take(&mut win.started) {
+                win.send(&json!({"type": "started"}));
             }
         }
     }

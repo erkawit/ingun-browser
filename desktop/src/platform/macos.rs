@@ -218,7 +218,7 @@ impl Transfer for Operation {
 /// While a menu is open, the interface lies over the page and is clear next to the menu.
 pub const OVERLAY: bool = true;
 
-pub fn uncover(ui: &WebView, tab: Option<&WebView>, hole: Option<[f64; 4]>, _scale: f64) {
+pub fn uncover(ui: &WebView, tab: Option<&WebView>, hole: Option<[f64; 4]>, _scale: f64, focus: bool) {
     let ui = ui.webview();
     let Some(parent) = (unsafe { ui.superview() }) else { return };
     let over = hole.is_some() && tab.is_some();
@@ -227,7 +227,7 @@ pub fn uncover(ui: &WebView, tab: Option<&WebView>, hole: Option<[f64; 4]>, _sca
     }
     let place = if over { NSWindowOrderingMode::Above } else { NSWindowOrderingMode::Below };
     parent.addSubview_positioned_relativeTo(&ui, place, None);
-    if over && let Some(window) = ui.window() {
+    if over && focus && let Some(window) = ui.window() {
         window.makeFirstResponder(Some(&ui));
     }
 }

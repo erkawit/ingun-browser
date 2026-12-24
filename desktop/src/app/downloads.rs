@@ -30,6 +30,10 @@ impl App {
         self.active_downloads.insert(id, tab);
         self.progress.insert(id, (0, 0));
         self.store.add_download(Download { id, url, path, state: "active".into(), time: now(), private });
+        // Without this, a link that another app opened seems to close its tab for no reason.
+        if let Some(w) = self.owner(tab).or(Some(self.focused)).and_then(|w| self.win_mut(w)) {
+            w.started = true;
+        }
         let mut empty = false;
         if let Some(t) = self.tab_mut(tab) {
             t.loading = false;
@@ -161,7 +165,7 @@ impl App {
             w.news = "";
             let area = w.host.area.get().position.to_logical::<f64>(1.0);
             let hole = place.and_then(|p| <[f64; 4]>::try_from(p).ok()).map(|[x, y, width, height]| [x - area.x, y - area.y, width, height]);
-            platform::uncover(&w.ui, w.tab(w.active).and_then(|t| t.view.as_ref()), hole, w.host.window.scale_factor());
+            platform::uncover(&w.ui, w.tab(w.active).and_then(|t| t.view.as_ref()), hole, w.host.window.scale_factor(), command["auto"] != json!(true));
             self.changed = true;
             if command["fill"] == json!(true) {
                 self.refresh_shelf();

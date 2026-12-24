@@ -514,8 +514,9 @@ def main():
         server.steps.release(3)
         ring = "Math.round(getComputedStyle(document.querySelector('.ring')).getPropertyValue('--turn')*10)"
         b.wait_eval("ring", ring, 4, ui=True)
-        b.eval("document.getElementById('downloads').click(),1", ui=True)
+        # The menu opens by itself and stays while the pointer is on it.
         b.wait_eval("menu", "document.querySelectorAll('#shelf .file').length", 5, ui=True)
+        b.eval("document.getElementById('shelf').dispatchEvent(new PointerEvent('pointerenter')),1", ui=True)
         time.sleep(0.6)
         screenshot(shots, "downloads-menu")
         server.steps.release(3)
@@ -529,7 +530,6 @@ def main():
         server.steps.release(1)
         b.wait("second slow download", lambda d: d["dump"]["downloads"] == 1)
         server.steps.release(1)
-        b.eval("document.getElementById('downloads').click(),1", ui=True)
         b.wait_eval("second row", "document.querySelector('#shelf .meter')?.style.getPropertyValue('--p')", "0.2", ui=True)
         b.eval("document.querySelector('#shelf .act').click(),1", ui=True)
         b.wait("stopped", lambda d: d["dump"]["downloads"] == 0 and d["downloads"][-1]["state"] == "stopped")
@@ -780,6 +780,11 @@ def main():
                 b.send("open", url="ingun:settings")
                 b.wait_eval("settings", "document.querySelectorAll('.set').length>8", True, ui=True)
                 screenshot(shots, "settings-dark")
+                b.eval("document.querySelectorAll('.prefs nav button')[4].click(),1", ui=True)
+                b.wait_eval("last part", "document.querySelectorAll('.prefs nav button')[4].className", "on", ui=True)
+                b.eval("document.querySelector('.cards input:not(:checked)').click(),1", ui=True)
+                b.wait("theme from its card", lambda d: d["dump"]["settings"]["theme"] == "system")
+                screenshot(shots, "settings-system")
                 b.send("home")
                 b.wait("home", lambda d: d["dump"]["url"] == "ingun:home")
                 screenshot(shots, "home-dark")
@@ -817,6 +822,14 @@ def main():
         env = {**os.environ, "INGUN_PROFILE": str(profile)}
         assert subprocess.run([binary, site + "/tall"], env=env, timeout=15).returncode == 0
         b.wait("link from another app", lambda d: tab(d)["title"] == "Tall")
+        # The same with a link that is sent on to a file: the file arrives and the menu says so.
+        before = len(titles(b.dump()))
+        assert subprocess.run([binary, site + "/moved"], env=env, timeout=15).returncode == 0
+        b.wait("file from another app", lambda d: d["downloads"] and d["downloads"][-1]["path"].endswith(".bin") and d["downloads"][-1]["state"] == "done")
+        b.wait_eval("menu by itself", "document.querySelectorAll('#shelf:not([hidden]) .file').length > 0", True, ui=True)
+        b.wait("back at the page", lambda d: tab(d)["title"] == "Tall" and len(titles(d)) == before)
+        assert pathlib.Path(b.dump()["downloads"][-1]["path"]).stat().st_size == 5000
+        screenshot(shots, "link-from-app")
 
     for name, run in [
         ("start page", start_page), ("navigate", navigate), ("in-page address", in_page_address), ("tabs", tabs),
@@ -863,6 +876,14 @@ def main():
     b = Browser(binary, profile)
     step("pinned tabs ready", ready_pins)
     step("quit again", b.quit)
+    b = Browser(binary, profile, site + "/moved")
+
+    def started_by_link():
+        b.wait("file from the link", lambda d: d["downloads"][-1]["path"].endswith("file (5).bin") and d["downloads"][-1]["state"] == "done")
+        b.wait_eval("menu by itself", "document.querySelectorAll('#shelf:not([hidden]) .file').length > 0", True, ui=True)
+
+    step("started by a link to a file", started_by_link)
+    step("last quit", b.quit)
     if b.process.poll() is None:
         b.process.kill()
     print("failed: " + ", ".join(failures) if failures else "all passed")

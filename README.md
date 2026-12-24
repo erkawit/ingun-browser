@@ -77,7 +77,7 @@ cd android
 ```
 
 GitHub Actions builds and tests all three platforms for each pull request. The installers are the `windows`, `macos` and
-`android` artifacts of the run. Pushing a tag such as `v0.3.1` publishes them as a release.
+`android` artifacts of the run. Pushing a tag such as `v0.3.2` publishes them as a release.
 
 ### The installers
 

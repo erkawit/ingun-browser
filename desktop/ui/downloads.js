@@ -3,6 +3,7 @@
 
 let shelf = null;           // the tab the menu was opened in
 let placed = '';
+let leaving = 0;            // closes a menu that opened by itself
 let files = [];             // what the page lists
 let marks = new Map();      // the last measurement of each running download, for its speed
 
@@ -96,6 +97,13 @@ function openShelf() {
   $('downloads').setAttribute('aria-expanded', 'true');
   post('shelf', { open: true, fill: true });
 }
+// Shows for a moment where a new download went.
+function showStarted() {
+  if (shelf || hints.length || state.url === 'ingun:downloads') return;
+  openShelf();
+  leaving = setTimeout(closeShelf, 6000);
+}
+$('shelf').addEventListener('pointerenter', () => { clearTimeout(leaving); leaving = 0; });
 function drawShelf(items) {
   if (!shelf) return;
   const box = $('shelf');
@@ -110,11 +118,12 @@ function drawShelf(items) {
   // Asks the app to let the page make room for the menu.
   document.body.classList.add('over');
   const r = box.getBoundingClientRect(), place = [r.x, r.y, r.width, r.height];
-  if (placed !== String(place)) { placed = String(place); post('shelf', { open: true, place }); }
+  if (placed !== String(place)) { placed = String(place); post('shelf', { open: true, place, auto: !!leaving }); }
 }
 function closeShelf() {
   if (!shelf) return;
-  shelf = null; placed = '';
+  clearTimeout(leaving);
+  shelf = null; placed = ''; leaving = 0;
   $('shelf').hidden = true;
   $('shelf').className = '';
   document.body.classList.remove('over');

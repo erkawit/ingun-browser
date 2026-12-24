@@ -316,7 +316,7 @@ impl Transfer for Operation {
 pub const OVERLAY: bool = true;
 
 /// `hole` is the left, top, width and height in the page, before scaling.
-pub fn uncover(_ui: &WebView, tab: Option<&WebView>, hole: Option<[f64; 4]>, scale: f64) {
+pub fn uncover(_ui: &WebView, tab: Option<&WebView>, hole: Option<[f64; 4]>, scale: f64, _focus: bool) {
     let Some(tab) = tab else { return };
     unsafe {
         let region = hole.map(|hole| {

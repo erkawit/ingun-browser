@@ -141,7 +141,7 @@ impl Transfer for Operation {
 /// Menus of the interface push the page down.
 pub const OVERLAY: bool = false;
 
-pub fn uncover(_ui: &WebView, _tab: Option<&WebView>, _hole: Option<[f64; 4]>, _scale: f64) {}
+pub fn uncover(_ui: &WebView, _tab: Option<&WebView>, _hole: Option<[f64; 4]>, _scale: f64, _focus: bool) {}
 
 pub fn set_theme(_view: &WebView, dark: bool) {
     if let Some(settings) = gtk::Settings::default() {
