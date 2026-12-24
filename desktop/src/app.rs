@@ -774,7 +774,7 @@ impl App {
             .wins
             .iter()
             .flat_map(|w| w.tabs.iter().filter(|t| t.id != w.active))
-            .filter(|t| !(t.pinned && ready_pins) && t.view.is_some() && !(t.loading && t.used.elapsed() < STUCK) && !t.playing && !self.active_downloads.values().any(|d| *d == t.id))
+            .filter(|t| !(t.pinned && ready_pins) && t.print.is_none() && t.view.is_some() && !(t.loading && t.used.elapsed() < STUCK) && !t.playing && !self.active_downloads.values().any(|d| *d == t.id))
             .collect();
         idle.sort_by_key(|t| t.used);
         let awake = self.wins.iter().flat_map(|w| &w.tabs).filter(|t| t.view.is_some() && !(t.pinned && ready_pins)).count();
@@ -822,7 +822,7 @@ impl App {
     fn freeze_pins(&mut self, unused: Duration) {
         let downloads = &self.active_downloads;
         for win in &mut self.wins {
-            for tab in win.tabs.iter_mut().filter(|t| t.pinned && t.id != win.active && !t.frozen && !t.loading && !t.playing) {
+            for tab in win.tabs.iter_mut().filter(|t| t.pinned && t.id != win.active && !t.frozen && !t.loading && !t.playing && t.print.is_none()) {
                 if tab.used.elapsed() >= unused
                     && !downloads.values().any(|d| *d == tab.id)
                     && let Some(view) = &tab.view
@@ -1265,6 +1265,7 @@ impl App {
         if self.keeps_edits(win, command) {
             return;
         }
+        self.uncover(win, command);
         let engine = self.store.settings.engine.clone();
         let Some(w) = self.win_mut(win) else { return };
         let active = w.active;

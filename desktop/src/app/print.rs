@@ -104,6 +104,16 @@ impl App {
         }
     }
 
+    /// Commands that are about the page itself close the print page in front of it.
+    pub(super) fn uncover(&mut self, win: WinId, command: &Value) {
+        let Some(w) = self.win(win) else { return };
+        let id = command["id"].as_u64().map_or(w.active, |i| i as TabId);
+        let about_page = matches!(command["c"].as_str(), Some("go" | "home" | "back" | "fwd" | "reload" | "hardReload" | "find" | "capture"));
+        if about_page && w.tab(id).is_some_and(|t| t.print.is_some()) {
+            self.end_print(win, id);
+        }
+    }
+
     pub(super) fn end_print(&mut self, win: WinId, id: TabId) {
         let Some(tab) = self.tab_mut(id) else { return };
         let close = tab.print.as_ref().is_some_and(|p| p.close);

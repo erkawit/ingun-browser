@@ -418,8 +418,10 @@ def main():
             b.wait("printed", lambda d: not d["dump"]["print"] and d["dump"]["pdf"])
             b.wait_eval("message", "asking&&asking.kind", "note", ui=True)
             b.eval("drawAsk({}),1", ui=True)
-        else:
-            b.send("printing", do="close")
+        b.send("print")
+        b.wait_eval("print page once more", "!!job", True, ui=True)
+        b.send("go", text=site + "/two")
+        b.wait("a new address closes it", lambda d: not d["dump"]["print"] and tab(d)["title"] == "Two")
         b.send("close")
 
     def print_dialog(name, target=None):
@@ -602,7 +604,12 @@ def main():
         b.wait_eval("thumbnails", "document.querySelectorAll('.thumb img').length>2&&document.querySelectorAll('.thumb img').length<25", True, ui=True)
         b.eval("pickThumb(3,{}),pickThumb(39,{shiftKey:true}),deletePicked(),1", ui=True)
         b.wait_eval("pages deleted", first, "0,1,2", ui=True)
-        b.eval(f"addFiles([new File([Uint8Array.from(atob({extra}),c=>c.charCodeAt(0))],'extra.pdf'),new File(['no'],'no.pdf')],1),1", ui=True)
+        # As when files are dragged from the desktop to between the first two thumbnails.
+        b.eval(
+            f"{{const d=new DataTransfer();d.items.add(new File([Uint8Array.from(atob({extra}),c=>c.charCodeAt(0))],'extra.pdf'));d.items.add(new File(['no'],'no.pdf'));"
+            "const r=pdf.side.nodes[1].getBoundingClientRect();pdf.side.nodes[1].dispatchEvent(new DragEvent('drop',{dataTransfer:d,clientY:r.top+4,bubbles:true,cancelable:true}))};1",
+            ui=True,
+        )
         b.wait_eval("pages added", first, "0,0,1,1,2", ui=True)
         b.wait_eval("a file that is no PDF", "asking&&asking.bad&&pdf.queue.length===0&&!pdf.adding", True, ui=True)
         b.eval("showPdfPage(1),1", ui=True)
