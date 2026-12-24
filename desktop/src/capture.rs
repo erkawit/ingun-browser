@@ -164,6 +164,12 @@ fn encoder<W: Write>(out: W, width: u32, height: u32) -> png::Encoder<'static, W
     encoder
 }
 
+pub fn encode(width: u32, height: u32, rgb: &[u8]) -> io::Result<Vec<u8>> {
+    let mut file = Vec::new();
+    encoder(&mut file, width, height).write_header()?.write_image_data(rgb)?;
+    Ok(file)
+}
+
 /// One PNG that is written slice by slice.
 struct Tall {
     out: png::StreamWriter<'static, BufWriter<File>>,
@@ -224,9 +230,7 @@ impl Pdf {
     }
 
     fn add(&mut self, slice: &Slice) -> io::Result<()> {
-        let mut file = Vec::new();
-        encoder(&mut file, slice.width, slice.height).write_header()?.write_image_data(&slice.rgb)?;
-        let data = image_data(&file);
+        let data = image_data(&encode(slice.width, slice.height, &slice.rgb)?);
         let id = self.objects.len();
         self.objects.push(self.at);
         let (w, h) = (slice.width, slice.height);
@@ -291,9 +295,7 @@ mod tests {
         let sink = Sink(send);
         sink.size(10.0, 25.0);
         for colour in [10, 20, 30] {
-            let mut png = Vec::new();
-            encoder(&mut png, 20, 20).write_header().unwrap().write_image_data(&[colour; 20 * 20 * 3]).unwrap();
-            sink.piece(Piece::Png(png));
+            sink.piece(Piece::Png(encode(20, 20, &[colour; 20 * 20 * 3]).unwrap()));
         }
         sink.end();
         write(&path, &parts).unwrap();

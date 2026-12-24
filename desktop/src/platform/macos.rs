@@ -19,7 +19,7 @@ use std::{
     cell::{Cell, RefCell},
     ffi::c_char,
     io,
-    path::Path,
+    path::{Path, PathBuf},
     process::Command,
     rc::Rc,
 };
@@ -354,7 +354,7 @@ pub fn device_key(_create: bool) -> Result<zeroize::Zeroizing<String>, String> {
     Err("not available".into())
 }
 
-pub fn pick_folder(window: &Window, start: &Path) -> Option<std::path::PathBuf> {
+pub fn pick_folder(window: &Window, start: &Path) -> Option<PathBuf> {
     rfd::FileDialog::new().set_parent(window).set_directory(start).pick_folder()
 }
 
@@ -365,3 +365,12 @@ pub fn default_browser_settings() {
 pub fn missing_engine(error: &str) {
     eprintln!("WebKit is unavailable: {error}");
 }
+
+/// Only Windows needs this: WebKit has a light viewer of its own.
+pub fn take_pdf(_url: &str) -> Option<PathBuf> {
+    None
+}
+
+pub fn prepare_profile(_engine: &Path) {}
+
+pub fn print_pdf(_window: &Window, _name: &str, _sizes: Vec<[f64; 2]>, _pages: crate::pdf::Asker) {}

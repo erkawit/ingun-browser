@@ -13,6 +13,7 @@ mod capture;
 mod import;
 mod keys;
 mod menu;
+mod pdf;
 mod platform;
 mod single;
 mod store;
@@ -69,6 +70,8 @@ pub enum Msg {
     Offer(TabId),
     OfferAnswer(TabId, bool),
     ForgetCopied,
+    /// What the PDF process answered, and to which question.
+    Pdf(TabId, &'static str, Value),
     /// The page was scrolled through and is ready for its picture.
     Capture { tab: TabId, full: bool, path: PathBuf },
     Captured { win: WinId, id: u64, error: Option<String> },
@@ -85,6 +88,10 @@ pub fn data_dir() -> PathBuf {
 }
 
 fn main() {
+    let mut arguments = std::env::args_os().skip(1);
+    if arguments.next().is_some_and(|a| a == pdf::WORKER) {
+        return pdf::work(std::path::Path::new(&arguments.next().unwrap_or_default()));
+    }
     let dir = data_dir();
     let urls: Vec<String> = std::env::args().skip(1).filter(|a| !a.starts_with('-')).map(|a| from_argument(&a)).collect();
     let private = std::env::args().any(|a| a == "--private");

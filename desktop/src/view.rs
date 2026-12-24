@@ -1,6 +1,6 @@
 //! Creates the web views for the interface and for tabs.
 
-use crate::{Msg, Proxy, Source, TabId, WinId, address, platform, store};
+use crate::{Msg, Proxy, Source, TabId, WinId, address, pdf, platform, store};
 use std::{
     cell::{Cell, RefCell},
     path::PathBuf,
@@ -133,21 +133,33 @@ pub fn build_ui(host: &Rc<Host>) -> wry::Result<WebView> {
     let (proxy, id) = (host.proxy.clone(), host.id);
     let mut context = host.context.borrow_mut();
     let builder = WebViewBuilder::new_with_web_context(&mut context)
-        .with_custom_protocol("ingun".into(), |_, request| {
-            let (kind, body): (_, &'static [u8]) = match request.uri().path() {
+        .with_asynchronous_custom_protocol("ingun".into(), |_, request, responder| {
+            let path = request.uri().path();
+            if path.starts_with("/pdf/") {
+                return pdf::picture(path, request.uri().query().unwrap_or_default(), move |png| {
+                    let answer = Response::builder().status(if png.is_empty() { 404 } else { 200 });
+                    if let Ok(answer) = answer.header("Content-Type", "image/png").header("Cache-Control", "no-store").body(png) {
+                        responder.respond(answer);
+                    }
+                });
+            }
+            let (kind, body): (_, &'static [u8]) = match path {
                 "/ui.css" => ("text/css", include_bytes!("../ui/ui.css")),
+                "/pdf.js" => ("text/javascript", include_bytes!("../ui/pdf.js")),
                 "/ui.js" => ("text/javascript", include_bytes!("../ui/ui.js")),
                 "/logo.png" => ("image/png", include_bytes!("../ui/logo.png")),
                 _ => ("text/html; charset=utf-8", include_bytes!("../ui/index.html")),
             };
-            Response::builder()
+            let answer = Response::builder()
                 .header("Content-Type", kind)
                 .header(
                     "Content-Security-Policy",
                     "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: http: data:",
                 )
-                .body(body.into())
-                .unwrap()
+                .body(body);
+            if let Ok(answer) = answer {
+                responder.respond(answer);
+            }
         })
         .with_url("ingun://ui/")
         .with_navigation_handler(|url| url.starts_with("ingun://ui/") || url.starts_with("http://ingun.ui/"))

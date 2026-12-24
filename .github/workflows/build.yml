@@ -22,6 +22,8 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
+      - name: Fetch the PDF engine
+        run: python desktop/package/pdfium.py
       - name: Unit tests
         run: cargo test --locked
         working-directory: desktop

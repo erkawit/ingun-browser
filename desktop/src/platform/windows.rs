@@ -1,3 +1,4 @@
+use super::windows_pdf::hook_pdf;
 use crate::{Msg, Proxy, Source, block, capture::{self, Piece, Sink}, keys, store::Settings, view::Host};
 use muda::ContextMenu;
 use serde_json::json;
@@ -204,6 +205,7 @@ fn hook_tab(view: &WebView, id: u32, proxy: &Proxy) -> Result<()> {
             })),
             &mut 0,
         )?;
+        hook_pdf(&webview)?;
         let crashed = send(Msg::Crashed);
         webview.add_ProcessFailed(
             &ProcessFailedEventHandler::create(Box::new(move |_, args| {

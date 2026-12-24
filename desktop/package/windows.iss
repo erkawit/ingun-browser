@@ -22,6 +22,7 @@ CloseApplications=yes
 
 [Files]
 Source: "..\..\dist\IngUnBrowser.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\vendor\PDFIUM-LICENSES.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\IngUn Browser"; Filename: "{app}\IngUnBrowser.exe"
@@ -43,10 +44,16 @@ Root: HKA; Subkey: "Software\Clients\StartMenuInternet\IngUn Browser\Capabilitie
 Root: HKA; Subkey: "Software\Clients\StartMenuInternet\IngUn Browser\Capabilities\URLAssociations"; ValueType: string; ValueName: "https"; ValueData: "IngUnBrowserURL"
 Root: HKA; Subkey: "Software\Clients\StartMenuInternet\IngUn Browser\Capabilities\FileAssociations"; ValueType: string; ValueName: ".html"; ValueData: "IngUnBrowserURL"
 Root: HKA; Subkey: "Software\Clients\StartMenuInternet\IngUn Browser\Capabilities\FileAssociations"; ValueType: string; ValueName: ".htm"; ValueData: "IngUnBrowserURL"
+Root: HKA; Subkey: "Software\Clients\StartMenuInternet\IngUn Browser\Capabilities\FileAssociations"; ValueType: string; ValueName: ".pdf"; ValueData: "IngUnBrowserPDF"
 Root: HKA; Subkey: "Software\Classes\IngUnBrowserURL"; ValueType: string; ValueData: "IngUn Browser Document"; Flags: uninsdeletekey
 Root: HKA; Subkey: "Software\Classes\IngUnBrowserURL"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
 Root: HKA; Subkey: "Software\Classes\IngUnBrowserURL\DefaultIcon"; ValueType: string; ValueData: "{app}\IngUnBrowser.exe,0"
 Root: HKA; Subkey: "Software\Classes\IngUnBrowserURL\shell\open\command"; ValueType: string; ValueData: """{app}\IngUnBrowser.exe"" ""%1"""
+Root: HKA; Subkey: "Software\Classes\IngUnBrowserPDF"; ValueType: string; ValueData: "PDF Document"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\IngUnBrowserPDF\DefaultIcon"; ValueType: string; ValueData: "{app}\IngUnBrowser.exe,0"
+Root: HKA; Subkey: "Software\Classes\IngUnBrowserPDF\shell\open\command"; ValueType: string; ValueData: """{app}\IngUnBrowser.exe"" ""%1"""
+; Offers the app under "Open with" for PDF files.
+Root: HKA; Subkey: "Software\Classes\.pdf\OpenWithProgids"; ValueType: string; ValueName: "IngUnBrowserPDF"; ValueData: ""; Flags: uninsdeletevalue
 
 [Run]
 Filename: "{app}\IngUnBrowser.exe"; Description: "{cm:LaunchProgram,IngUn Browser}"; Flags: nowait postinstall skipifsilent

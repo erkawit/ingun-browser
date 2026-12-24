@@ -6,7 +6,7 @@ const TEXT = {
   newTab: ['แท็บใหม่', 'New tab'], back: ['ย้อนกลับ', 'Back'], fwd: ['ไปข้างหน้า', 'Forward'],
   reload: ['โหลดใหม่', 'Reload'], stop: ['หยุดโหลด', 'Stop'], home: ['หน้าแรก', 'Home'], menu: ['เมนู', 'Menu'],
   bookmark: ['บันทึกหน้านี้เป็นบุ๊กมาร์ก', 'Bookmark this page'], unbookmark: ['ลบบุ๊กมาร์กของหน้านี้', 'Remove this bookmark'],
-  capture: ['Capture หน้าเว็บ', 'Capture page'], capturing: ['กำลังเก็บภาพหน้าเว็บ…', 'Capturing the page…'], captured: ['บันทึกแล้ว', 'Saved'], captureFailed: ['เก็บภาพหน้านี้ไม่สำเร็จ', 'This page could not be captured'], open: ['เปิด', 'Open'], close: ['ปิด', 'Close'],
+  capture: ['Capture หน้าเว็บ', 'Capture page'], capturing: ['กำลังเก็บภาพหน้าเว็บ…', 'Capturing the page…'], captured: ['บันทึกแล้ว', 'Saved'], captureFailed: ['เก็บภาพหน้านี้ไม่สำเร็จ', 'This page could not be captured'], open: ['เปิด', 'Open'], pdfLocked: ['ไฟล์ PDF นี้มีรหัสผ่าน', 'This PDF is protected by a password'], pdfWrong: ['รหัสผ่านไม่ถูกต้อง', 'Wrong password'], pdfBroken: ['เปิดไฟล์ PDF นี้ไม่ได้', 'This PDF could not be opened'], pdfPage: ['หน้า', 'Page'], pdfFit: ['พอดีความกว้าง', 'Fit width'], pdfSave: ['บันทึกลงโฟลเดอร์ดาวน์โหลด', 'Save to the download folder'], pdfNone: ['ไม่พบ', 'None'], zoomIn: ['ขยาย', 'Zoom in'], zoomOut: ['ย่อ', 'Zoom out'], close: ['ปิด', 'Close'],
   print: ['พิมพ์', 'Print'], downloads: ['ดาวน์โหลด', 'Downloads'], bookmarks: ['บุ๊กมาร์ก', 'Bookmarks'], history: ['ประวัติ', 'History'], settings: ['การตั้งค่า', 'Settings'],
   zoomReset: ['กลับเป็นขนาดปกติ', 'Reset zoom'], private: ['ส่วนตัว', 'Private'],
   address: ['ค้นหาหรือพิมพ์ที่อยู่เว็บ', 'Search or enter an address'],
@@ -206,7 +206,8 @@ function drawBar() {
   $('shield').hidden = !state.settings.block || !/^https?:/.test(state.url);
   $('shield').className = state.blockHere ? 'on' : 'off';
   $('shield').title = $('shield').ariaLabel = t(state.blockHere ? 'shieldOn' : 'shieldOff');
-  $('print').disabled = $('capture').disabled = !web;
+  $('print').disabled = !web;
+  $('capture').disabled = !web || state.pdf;
   $('downloads').classList.toggle('busy', state.downloads > 0);
   $('private').hidden = !state.private;
   const marks = $('marks');
@@ -279,6 +280,8 @@ $('field').addEventListener('submit', e => {
 // ---- Find in page ----
 function find(back, fresh) {
   const text = $('findtext').value;
+  $('findcount').textContent = '';
+  if (pdf) return findPdf(back, fresh);
   if (text) post('search', { text, back, fresh });
 }
 function closeFind() {
@@ -341,13 +344,15 @@ const section = (...children) => $('page').replaceChildren(el('section', {}, ...
 const load = (page, text) => post('data', { page, text });
 
 function drawPage() {
-  const key = [state.active, state.url, state.problem, thai, state.private].join('|');
+  const key = [state.active, state.url, state.problem, state.pdf, thai, state.private].join('|');
   if (key === shown) return;
   shown = key;
+  leavePdf();
   if (state.problem) {
     section(el('div', { className: 'start' }, el('h1', {}, t(state.problem)), el('p', { className: 'note' }, pretty(state.url)), el('p', { className: 'note' }, t(state.problem + 'Note')), el('p', { style: 'margin-top:22px' }, el('button', { className: 'btn go', onclick: () => post('reload') }, t('retry')))));
     return;
   }
+  if (state.pdf) return drawPdf();
   if (!state.url.startsWith('ingun:')) return $('page').replaceChildren();
   const page = state.url.slice(6);
   if (!['home', 'history', 'bookmarks', 'downloads', 'settings', 'account'].includes(page)) return section(el('p', { className: 'none' }, t('unknown')));
@@ -650,6 +655,8 @@ function receive(message) {
     case 'accountDone': if (message.slot === 'password') usedCode = ''; form = ''; mark = ''; load('account'); break;
     case 'secret': secret(message.entry, message.secret); break;
     case 'imported': imported(message.counts); break;
+    case 'pdf': if (state.pdf) ({ open: pdfOpened, text: a => pdfText(a.page, a), find: pdfFound })[message.kind](message.answer); break;
+    case 'pdfZoom': zoomPdf(message.step); break;
     case 'suggest': drawHints(message); break;
     case 'focusUrl': $('url').focus(); $('url').select(); break;
     case 'find': openFind(); break;
@@ -701,5 +708,3 @@ addEventListener('drop', e => {
   const url = e.dataTransfer.getData('text/uri-list').split('\n').find(l => /^https?:/.test(l));
   if (url) post('open', { url: url.trim() });
 });
-applyTheme();
-post('ready', { lang: navigator.language });

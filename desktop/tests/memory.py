@@ -76,12 +76,23 @@ def profile(settings=None):
     return folder
 
 
+def pdf():
+    """A file with 100 pages of text."""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from e2e import make_pdf
+
+    path = pathlib.Path(tempfile.mkdtemp(), "book.pdf")
+    path.write_bytes(make_pdf([f"Page {n}" for n in range(1, 101)]))
+    return str(path)
+
+
 def main():
     ours = os.path.abspath(sys.argv[1])
     if DETAIL:
         # python memory.py <testing build> --detail [browser arguments]: where the memory of IngUn itself goes.
         extra = {"INGUN_ARGUMENTS": sys.argv[-1]} if sys.argv[-1].startswith("--disable") else {}
         run("start page", [ours], 20, {"INGUN_PROFILE": profile(), **extra})
+        run("a PDF of 100 pages", [ours, pdf()], 20, {"INGUN_PROFILE": profile(), **extra})
         run("5 tabs, most saving", [ours, *PAGES], 130, {"INGUN_PROFILE": profile({"memory": "max"}), **extra})
         return
     print(f"| {len(PAGES)} tabs | Memory | Processes | Of them for pages |\n|---|---|---|---|")
@@ -94,6 +105,15 @@ def main():
         run("Edge", [edge, f"--user-data-dir={profile()}", *chromium, *PAGES], 45)
     if firefox := find(r"Mozilla Firefox\firefox.exe"):
         run("Firefox", [firefox, "-no-remote", "-profile", profile(), *PAGES], 45)
+    print("| A PDF of 100 pages | Memory | Processes | Of them for pages |\n|---|---|---|---|")
+    book = pdf()
+    run("IngUn", [ours, book], 20, {"INGUN_PROFILE": profile()})
+    if chrome:
+        run("Chrome", [chrome, f"--user-data-dir={profile()}", *chromium, pathlib.Path(book).as_uri()], 20)
+    if edge:
+        run("Edge", [edge, f"--user-data-dir={profile()}", *chromium, pathlib.Path(book).as_uri()], 20)
+    if firefox:
+        run("Firefox", [firefox, "-no-remote", "-profile", profile(), pathlib.Path(book).as_uri()], 20)
     print("| Start page only | Memory | Processes | Of them for pages |\n|---|---|---|---|")
     run("IngUn", [ours], 20, {"INGUN_PROFILE": profile()})
     if chrome:

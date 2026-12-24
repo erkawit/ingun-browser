@@ -32,6 +32,7 @@ PAGES = {
         addEventListener('keydown', e => { seen.push(e.key); if (e.key.toLowerCase() === 'k' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); document.title = 'Palette'; } })</script>""",
     "/login": """<title>Login</title><form action=/welcome><input name=login autocomplete=username><input type=password name=p><button id=go>Sign in</button></form>""",
     "/welcome": "<title>Welcome</title><p>signed in</p>",
+    "/links": "<title>Links</title><a id=pdf href=/doc.pdf>pdf</a><a id=saved href=/saved.pdf>saved</a>",
     "/dialog": "<title>Dialog</title>",
     "/auto": "<title>Auto</title><script>window.w=open('/child')</script>",
     # Builds with the testing feature treat localhost as a tracker.
@@ -42,6 +43,30 @@ PAGES = {
         s.onerror = () => window.result = 'failed'; s.onload = () => window.result = 'loaded';
         document.head.append(s);</script>""",
 }
+
+
+def make_pdf(pages):
+    """A PDF with one line of text per page and a link from the first page to the last."""
+    objects = ["<</Type/Catalog/Pages 2 0 R>>", ""]
+    kids = []
+    for i, text in enumerate(pages):
+        page, content = len(objects) + 1, f"BT /F 24 Tf 72 700 Td ({text}) Tj ET 1 0 0 rg 72 100 200 200 re f"
+        kids.append(f"{page} 0 R")
+        link = f"/Annots[<</Type/Annot/Subtype/Link/Rect[72 690 300 730]/Border[0 0 0]/Dest[{len(pages) * 2 + 1} 0 R/Fit]>>]" if i == 0 else ""
+        objects += [
+            f"<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Resources<</Font<</F<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>>>>>/Contents {page + 1} 0 R{link}>>",
+            f"<</Length {len(content)}>>\nstream\n{content}\nendstream",
+        ]
+    objects[1] = f"<</Type/Pages/Kids[{' '.join(kids)}]/Count {len(pages)}>>"
+    out, places = b"%PDF-1.7\n", []
+    for i, body in enumerate(objects):
+        places.append(len(out))
+        out += f"{i + 1} 0 obj\n{body}\nendobj\n".encode()
+    table = "".join(f"{p:010} 00000 n \n" for p in places)
+    return out + f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n{table}trailer\n<</Size {len(objects) + 1}/Root 1 0 R>>\nstartxref\n{len(out)}\n%%EOF\n".encode()
+
+
+PDF = make_pdf([f"Page number {n}" for n in range(1, 41)])
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -55,12 +80,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.server.ads += 1
         elif path == "/file.bin":
             kind, body, extra = "application/octet-stream", "x" * 5000, {"Content-Disposition": 'attachment; filename="file.bin"'}
+        elif path in ("/doc.pdf", "/saved.pdf"):
+            kind, body = "application/pdf", PDF
+            if path == "/saved.pdf":
+                extra = {"Content-Disposition": 'attachment; filename="saved.pdf"'}
         elif path in PAGES or path == "/spa/inner":
             body = "<!doctype html>" + PAGES.get(path, PAGES["/two"]).replace("%PORT%", str(self.server.server_port))
         else:
             self.send_error(404)
             return
-        data = body.encode()
+        data = body if isinstance(body, bytes) else body.encode()
         self.send_response(200)
         for name, value in {"Content-Type": kind, "Content-Length": len(data), "Cache-Control": "no-store", **extra}.items():
             self.send_header(name, value)
@@ -328,22 +357,24 @@ def main():
         b.wait("paste and go", lambda d: tab(d)["title"] == "Two")
 
     def printing():
-        """The system dialog must open with a default button, so that Enter prints."""
-        if not WINDOWS:
-            return
+        if WINDOWS:
+            b.open(site + "/two", "Two")
+            b.send("print")
+            print_dialog("print")
+
+    def print_dialog(name):
+        """The system dialog must open and take the keyboard, so that Enter prints."""
         import ctypes
 
         def dialog():
-            name = ctypes.create_unicode_buffer(99)
-            ctypes.windll.user32.GetClassNameW(ctypes.windll.user32.GetForegroundWindow(), name, 99)
-            return name.value
+            kind = ctypes.create_unicode_buffer(99)
+            ctypes.windll.user32.GetClassNameW(ctypes.windll.user32.GetForegroundWindow(), kind, 99)
+            return kind.value
 
-        b.open(site + "/two", "Two")
-        b.send("print")
         end = time.time() + 15
         while dialog() != "#32770" and time.time() < end:
             time.sleep(0.3)
-        screenshot(shots, "print")
+        screenshot(shots, name)
         assert dialog() == "#32770", f"no print dialog: {dialog()}"
         press("escape")
         time.sleep(1)
@@ -404,6 +435,53 @@ def main():
         b.wait_eval("message", "asking&&asking.kind==='saved'&&asking.ok", True, ui=True)
         screenshot(shots, "capture")
         b.eval("drawAsk({}),1", ui=True)
+
+    def pdf():
+        file = root / "คู่มือ.pdf"
+        file.write_bytes(PDF)
+        if MAC:
+            b.send("open", url=file.as_uri())
+            b.wait("PDF in the system's viewer", lambda d: d["dump"]["url"].endswith(".pdf") and not tab(d)["loading"])
+            time.sleep(2)
+            screenshot(shots, "pdf")
+            return b.send("close")
+        awake = b.dump()["awake"]
+        b.send("open", url=file.as_uri())
+        d = b.wait("PDF tab", lambda d: d["dump"]["pdf"] and tab(d)["title"] == "คู่มือ.pdf")
+        assert d["awake"] == awake, "a PDF needs no web view"
+        b.wait_eval("pages", "pdf&&pdf.sizes.length", 40, ui=True)
+        b.wait_eval("first page drawn", "[...document.querySelectorAll('#leaf0 img')].map(i=>i.naturalWidth>300&&i.complete).join()", "true", ui=True)
+        b.wait_eval("text", "document.querySelector('#leaf0 .words')?.innerText.trim()", "Page number 1", ui=True)
+        assert b.eval("document.querySelectorAll('.leaf img').length", ui=True) < 8, "only pages near the screen are drawn"
+        screenshot(shots, "pdf")
+        b.eval("$('findbar').hidden=false,$('findtext').value='number 33',find(false,true),1", ui=True)
+        b.wait_eval("found", "pdf.found.length===1&&currentLeaf()", 32, ui=True)
+        b.wait_eval("marked", "document.querySelectorAll('#leaf32 mark.now').length", 1, ui=True)
+        screenshot(shots, "pdf-find")
+        b.eval("closeFind(),showPdfPage(0),1", ui=True)
+        b.wait_eval("link", "document.querySelectorAll('#leaf0 .words a').length", 1, ui=True)
+        b.eval("document.querySelector('#leaf0 .words a').click(),1", ui=True)
+        b.wait_eval("link followed", "currentLeaf()>37", True, ui=True)
+        width = b.eval("$('leaf0').clientWidth", ui=True)
+        b.send("zoomIn")
+        b.wait_eval("zoomed", f"$('leaf0').clientWidth>{width}", True, ui=True)
+        if WINDOWS:
+            b.send("print")
+            print_dialog("print-pdf")
+        b.send("close")
+        b.send("open", url=site + "/links")
+        b.wait("links", lambda d: tab(d)["title"] == "Links")
+        if WINDOWS:
+            b.eval("document.getElementById('pdf').click(),1")
+            b.wait("PDF from the web", lambda d: d["dump"]["pdf"] and tab(d)["title"] == "doc.pdf" and d["dump"]["url"].endswith("/doc.pdf"))
+            b.wait_eval("its pages", "pdf&&pdf.sizes.length", 40, ui=True)
+            assert not any(x["path"].endswith("doc.pdf") for x in b.dump()["downloads"])
+            b.send("back")
+            b.wait("back to the page", lambda d: tab(d)["title"] == "Links" and not d["dump"]["pdf"])
+        b.wait("page ready", lambda d: not tab(d)["loading"])
+        b.eval("document.getElementById('saved').click(),1")
+        b.wait("PDF download", lambda d: any(x["path"].endswith("saved.pdf") and x["state"] == "done" for x in d["downloads"]))
+        b.send("close")
 
     def account():
         """Makes an account, saves a login from a page, fills it in, and brings it back from a backup."""
@@ -530,7 +608,7 @@ def main():
     for name, run in [
         ("start page", start_page), ("navigate", navigate), ("in-page address", in_page_address), ("tabs", tabs),
         ("sleeping tabs", sleeping), ("popup blocking", popups), ("bookmarks", bookmarks), ("address bar", address_bar),
-        ("shortcuts", shortcuts), ("edit menu", edit_menu), ("printing", printing), ("find in page", find), ("zoom", zoom), ("downloads", download), ("ad blocking", blocking), ("capture", capture), ("account", account), ("theme", theme),
+        ("shortcuts", shortcuts), ("edit menu", edit_menu), ("printing", printing), ("find in page", find), ("zoom", zoom), ("downloads", download), ("ad blocking", blocking), ("capture", capture), ("pdf", pdf), ("account", account), ("theme", theme),
         ("private window", private), ("history", history), ("dead link", dead_link), ("second launch", second_launch),
     ]:
         step(name, run)

@@ -3,7 +3,7 @@
 use crate::{Msg, Proxy, Source, block, capture::{Piece, Sink, Slice}, keys, store::Settings, view::Host};
 use gtk::{gdk, gio, glib, glib::translate::ToGlibPtr, prelude::*};
 use muda::ContextMenu;
-use std::{cell::Cell, ffi::CString, path::Path, process::Command, ptr, rc::Rc};
+use std::{cell::Cell, ffi::CString, path::{Path, PathBuf}, process::Command, ptr, rc::Rc};
 use tao::{platform::unix::WindowExtUnix, window::Window};
 use webkit2gtk::{SettingsExt, WebViewExt};
 use webkit2gtk_sys as ffi;
@@ -221,7 +221,7 @@ pub fn device_key(_create: bool) -> Result<zeroize::Zeroizing<String>, String> {
     Err("not available".into())
 }
 
-pub fn pick_folder(window: &Window, start: &Path) -> Option<std::path::PathBuf> {
+pub fn pick_folder(window: &Window, start: &Path) -> Option<PathBuf> {
     let dialog = gtk::FileChooserNative::new(None, Some(window.gtk_window()), gtk::FileChooserAction::SelectFolder, None, None);
     dialog.set_current_folder(start);
     (dialog.run() == gtk::ResponseType::Accept).then(|| dialog.filename()).flatten()
@@ -231,4 +231,19 @@ pub fn default_browser_settings() {}
 
 pub fn missing_engine(error: &str) {
     eprintln!("WebKitGTK is unavailable: {error}");
+}
+
+/// Only Windows needs this: WebKit has a light viewer of its own.
+pub fn take_pdf(_url: &str) -> Option<PathBuf> {
+    None
+}
+
+pub fn prepare_profile(_engine: &Path) {}
+
+pub fn print_pdf(_window: &Window, _name: &str, _sizes: Vec<[f64; 2]>, _pages: crate::pdf::Asker) {}
+
+/// The development build has no sandbox for PDF files.
+#[cfg_attr(not(has_pdfium), allow(dead_code))]
+pub fn drop_rights() -> Result<(), String> {
+    Ok(())
 }

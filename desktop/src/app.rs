@@ -1,11 +1,12 @@
 //! Windows, tabs and the commands that act on them.
 
 pub mod account;
+mod document;
 mod picture;
 
 use account::Account;
 use crate::{
-    Msg, Proxy, Source, TabId, WinId, address, import, menu, platform,
+    Msg, Proxy, Source, TabId, WinId, address, import, menu, pdf, platform,
     store::{Bookmark, Download, File, SavedTab, SavedWindow, Store, now},
     view::{self, Host},
 };
@@ -45,6 +46,10 @@ struct Tab {
     playing: bool,
     /// "crash" or "error" when the interface shows a message in place of the page.
     problem: &'static str,
+    /// The PDF file the interface shows for this tab.
+    pdf: Option<PathBuf>,
+    /// The address the engine started to load last.
+    started: String,
     used: Instant,
     /// Addresses visited in the current view, ending with the current one.
     trail: Vec<String>,
@@ -71,6 +76,8 @@ impl Tab {
             muted: false,
             playing: false,
             problem: "",
+            pdf: None,
+            started: String::new(),
             used: Instant::now(),
             trail: Vec::new(),
             earlier: Vec::new(),
@@ -195,6 +202,8 @@ pub struct App {
     account: Account,
     context: Rc<RefCell<WebContext>>,
     proxy: Proxy,
+    /// PDF files on their way from the web: where they go, their address and the tab.
+    pdfs: HashMap<PathBuf, (String, TabId)>,
     /// The tab to reload once the changed block list is in force.
     reload_when_filtered: Option<(WinId, TabId)>,
     focused: WinId,
@@ -211,6 +220,8 @@ pub struct App {
 
 impl App {
     pub fn new(dir: PathBuf, proxy: Proxy) -> Self {
+        let _ = std::fs::remove_dir_all(pdf::cache());
+        platform::prepare_profile(&dir.join("engine"));
         Self {
             wins: Vec::new(),
             parked: Vec::new(),
@@ -219,6 +230,7 @@ impl App {
             account: Account::load(dir.join("account.ingun")),
             store: Store::open(dir),
             proxy,
+            pdfs: HashMap::new(),
             reload_when_filtered: None,
             focused: 0,
             next_win: 1,
@@ -487,8 +499,11 @@ impl App {
         let host = w.host.clone();
         let Some(tab) = w.tab_mut(id) else { return };
         tab.used = Instant::now();
-        if tab.view.is_some() || address::is_internal(&tab.url) || !tab.problem.is_empty() {
+        if tab.view.is_some() || tab.pdf.is_some() || address::is_internal(&tab.url) || !tab.problem.is_empty() {
             return;
+        }
+        if let Some(path) = pdf::local_file(&tab.url) {
+            return tab.show_pdf(path);
         }
         match view::build_tab(&host, id, &tab.url) {
             Ok(view) => {
@@ -543,6 +558,7 @@ impl App {
         }
         let index = w.index(id);
         let mut tab = w.tabs.remove(index);
+        tab.leave_pdf();
         let saved = tab.saved();
         let view = tab.drop_view();
         if saved.url != HOME && !w.host.private {
@@ -571,8 +587,9 @@ impl App {
         let Some(tab) = self.win_mut(win).and_then(|w| w.tab_mut(id)) else { return };
         tab.problem = "";
         tab.scroll = None;
+        tab.leave_pdf();
         match &tab.view {
-            Some(view) if !address::is_internal(url) => {
+            Some(view) if !address::is_internal(url) && pdf::local_file(url).is_none() => {
                 tab.loading = true;
                 let _ = view.zoom(zoom);
                 let _ = view.load_url(url);
@@ -607,6 +624,7 @@ impl App {
             let _ = view.go_back();
         } else if let Some(url) = tab.earlier.pop() {
             tab.drop_view();
+            tab.leave_pdf();
             tab.url = url;
             tab.title.clear();
             tab.icon.clear();
@@ -621,13 +639,20 @@ impl App {
         match &tab.view {
             Some(_) if hard => tab.run("location.reload(true)"),
             Some(view) => drop(view.reload()),
-            None => self.show_again(win, id),
+            None => {
+                tab.leave_pdf();
+                self.show_again(win, id);
+            }
         }
         self.changed = true;
     }
 
     fn zoom(&mut self, win: WinId, step: i32) {
-        let Some(tab) = self.win(win).and_then(|w| w.tab(w.active)) else { return };
+        let Some(w) = self.win(win) else { return };
+        let Some(tab) = w.tab(w.active) else { return };
+        if tab.pdf.is_some() {
+            return w.send(&json!({"type": "pdfZoom", "step": step}));
+        }
         let (Some(view), Some(host)) = (&tab.view, address::host(&tab.url)) else { return };
         let now = self.store.settings.zoom.get(&host).copied().unwrap_or(1.0);
         let next = match step {
@@ -857,6 +882,14 @@ impl App {
                 }
             }
             Msg::DownloadStart { tab, id, url, path } => {
+                if let Some(path) = platform::take_pdf(&url) {
+                    if let Some(t) = self.tab_mut(tab) {
+                        t.loading = true;
+                    }
+                    self.pdfs.insert(path, (url, tab));
+                    self.changed = true;
+                    return;
+                }
                 // WebKitGTK reports downloads to the first view, so prefer the tab that is opening the file.
                 let opening = |t: &&Tab| t.url == url && t.title.is_empty() && t.view.is_some();
                 let tab = self.wins.iter().flat_map(|w| &w.tabs).find(opening).map_or(tab, |t| t.id);
@@ -894,6 +927,7 @@ impl App {
             Msg::Page(id, url, body) => self.page_message(id, &url, &body),
             Msg::Offer(id) => self.offer(id),
             Msg::OfferAnswer(id, left) => self.offer_answer(id, left),
+            Msg::Pdf(id, kind, answer) => self.pdf_answer(id, kind, &answer),
             Msg::ForgetCopied => self.forget_copied(),
             Msg::Capture { tab, full, path } => self.capture_now(tab, full, path),
             Msg::Captured { win, id, error } => self.captured(win, id, error),
@@ -947,6 +981,7 @@ impl App {
         if started {
             tab.used = Instant::now();
             tab.has_login = false;
+            tab.started = url.into();
             if !url.is_empty() && address::host(url) != address::host(&tab.url) {
                 tab.icon.clear();
             }
@@ -1001,6 +1036,14 @@ impl App {
     }
 
     fn download_ended(&mut self, url: &str, path: Option<PathBuf>, ok: bool) {
+        let shown = self.pdfs.iter().find(|(p, (u, _))| path.as_ref() == Some(p) || path.is_none() && u == url).map(|(p, _)| p.clone());
+        if let Some((file, (url, tab))) = shown.and_then(|p| self.pdfs.remove_entry(&p)) {
+            if let Some(tab) = self.tab_mut(tab) {
+                tab.loading = false;
+            }
+            if ok { self.pdf_arrived(tab, &url, file) } else { self.fail(tab, "error") }
+            return;
+        }
         let running = |d: &&mut Download| d.state == "active" && (path.as_ref() == Some(&d.path) || d.url == url);
         if let Some(download) = self.store.downloads.iter_mut().find(running) {
             download.state = if ok { "done" } else { "failed" }.into();
@@ -1041,10 +1084,11 @@ impl App {
                 "tabs": win.tabs.iter().map(|t| json!({
                     "id": t.id, "url": t.url, "title": t.title, "icon": t.icon, "loading": t.loading,
                     "pinned": t.pinned, "muted": t.muted, "playing": t.playing,
-                    "asleep": t.view.is_none() && !address::is_internal(&t.url) && t.problem.is_empty(),
+                    "asleep": t.view.is_none() && t.pdf.is_none() && !address::is_internal(&t.url) && t.problem.is_empty(),
                 })).collect::<Vec<_>>(),
                 "url": tab.url,
                 "problem": tab.problem,
+                "pdf": tab.pdf.is_some(),
                 "back": tab.can_go_back(),
                 "forward": tab.can_go_forward(),
                 "bookmarked": self.store.is_bookmarked(&tab.url),
@@ -1266,6 +1310,8 @@ impl App {
             "zoomIn" => self.zoom(win, 1),
             "zoomOut" => self.zoom(win, -1),
             "zoomReset" => self.zoom(win, 0),
+            "print" if w.tab(id).is_some_and(|t| t.pdf.is_some()) => self.ask_pdf(id, "print", json!({"do": "open"})),
+            "pdf" => self.pdf_command(win, command),
             "print" => {
                 if let Some(view) = w.tab(id).and_then(|t| t.view.as_ref()) {
                     let _ = view.print();

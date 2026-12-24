@@ -12,6 +12,7 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
+      - run: python desktop/package/pdfium.py
       - run: cargo build --locked --release --features testing
         working-directory: desktop
       - uses: actions/upload-artifact@v7

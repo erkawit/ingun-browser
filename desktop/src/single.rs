@@ -2,7 +2,6 @@
 
 use std::{
     fs,
-    hash::{BuildHasher, Hasher, RandomState},
     io::{BufRead, BufReader, Read, Write},
     net::{Ipv4Addr, TcpListener, TcpStream},
     path::Path,
@@ -21,7 +20,11 @@ pub fn claim(dir: &Path, urls: &[String], on_open: impl Fn(Vec<String>) + Send +
     }
     let Ok(listener) = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)) else { return true };
     let Ok(address) = listener.local_addr() else { return true };
-    let token = format!("{:016x}{:016x}", RandomState::new().build_hasher().finish(), RandomState::new().build_hasher().finish());
+    let mut token = [0; 16];
+    if getrandom::fill(&mut token).is_err() {
+        return true;
+    }
+    let token = format!("{:032x}", u128::from_ne_bytes(token));
     let _ = fs::create_dir_all(dir);
     if write_private(&file, &format!("{} {token}", address.port())).is_err() {
         return true;
