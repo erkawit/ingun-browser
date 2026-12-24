@@ -564,6 +564,11 @@ public class BrowserTest {
         screen("app-outside");
         TEST.runOnMainSync(window::comeBack);
         waitUntil("back in the app", window, () -> at(window, "/app") && window.bar.getVisibility() == View.GONE);
+        // The same after a script left the app.
+        TEST.runOnMainSync(() -> window.session.active.view.evaluateJavascript("document.links[1].click()", null));
+        waitUntil("another site again", window, () -> at(window, "/other") && window.bar.getVisibility() == View.VISIBLE);
+        TEST.runOnMainSync(window::comeBack);
+        waitUntil("back in the app again", window, () -> at(window, "/app") && window.bar.getVisibility() == View.GONE);
         AtomicReference<String> cookie = new AtomicReference<>("");
         TEST.runOnMainSync(() -> window.session.active.view.evaluateJavascript("document.cookie", cookie::set));
         waitUntil("the login of the browser", () -> cookie.get().contains("shared=1"));

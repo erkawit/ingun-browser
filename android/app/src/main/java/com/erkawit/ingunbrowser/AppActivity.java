@@ -216,7 +216,12 @@ public final class AppActivity extends BrowserActivity {
         WebBackForwardList list = tab.view.copyBackForwardList();
         for (int i = list.getCurrentIndex() - 1; i >= 0; i--) {
             if (WebApp.inside(start, list.getItemAtIndex(i).getUrl())) {
+                String url = tab.url;
                 tab.view.goBackOrForward(i - list.getCurrentIndex());
+                // The engine does not always go back over pages that a script opened.
+                root.postDelayed(() -> {
+                    if (tab == session.active && tab.view != null && tab.url.equals(url)) tab.view.loadUrl(start);
+                }, 1000);
                 return;
             }
         }
