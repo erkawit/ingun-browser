@@ -282,6 +282,7 @@ jobs:
           disable-animations: true
           working-directory: android
           script: |
+            adb shell settings put global hide_error_dialogs 1
             ./smoke.sh ../shots ../dist/IngUn-Browser-Android.apk
             adb uninstall com.erkawit.ingunbrowser
             ./gradlew --console=plain connectedDebugAndroidTest || { grep -h -A12 "<failure" app/build/outputs/androidTest-results/connected/debug/*.xml; exit 1; }

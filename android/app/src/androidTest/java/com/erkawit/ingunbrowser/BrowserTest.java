@@ -146,7 +146,8 @@ public class BrowserTest {
             }
             SystemClock.sleep(200);
         }
-        throw new AssertionError("no button " + label);
+        AccessibilityNodeInfo window = TEST.getUiAutomation().getRootInActiveWindow();
+        throw new AssertionError("no button " + label + " in the window of " + (window == null ? "nobody" : window.getPackageName()));
     }
 
     /** Draws a window into the Download folder. A screenshot would not show the account. */
