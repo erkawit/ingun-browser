@@ -36,36 +36,11 @@ e.preventDefault();open(a.href,'_blank','noopener'+(e.shiftKey?'':',width=101,he
 addEventListener('click',h);addEventListener('auxclick',h)})()";
 /// Notices logins, so that the app can offer to save them. It reports a password field, the name typed
 /// in the first step of a two-step login, and the login itself when the user sends it.
-const LOGIN_SCRIPT: &str = r#"(()=>{const say=o=>window.ipc.postMessage(JSON.stringify(o)),shown=e=>e.offsetWidth>0;
-const secrets=new Set;let told=false,last='';
-const look=()=>{if(!told&&[...document.querySelectorAll('input[type=password]')].some(shown)){told=true;say({k:'field'})}};
-addEventListener('load',()=>setTimeout(look,300));
-addEventListener('focusin',()=>setTimeout(look),true);
-addEventListener('input',e=>{const t=e.composedPath()[0];if(t.type==='password')secrets.add(t)},true);
-const NAMES='input[autocomplete~="username"],input[type=email],input[type=text],input[type=tel],input:not([type])';
-const names=r=>[...r.querySelectorAll(NAMES)].filter(e=>e.value&&!secrets.has(e));
-const send=()=>{const f=[...secrets].filter(e=>e.isConnected&&e.value);
-if(!f.length){const n=names(document).filter(e=>/username|email/.test(e.autocomplete+e.type+e.name)&&shown(e))[0];
-if(n)say({k:'user',user:n.value.slice(0,300)});return}
-const s=f.length>1&&f[f.length-1].value===f[f.length-2].value?f[f.length-1]:f[0];
-const before=names(s.form||document).filter(e=>e.compareDocumentPosition(s)&4);
-const n=before.filter(shown).pop()||before.pop();
-const o={k:'login',user:n?n.value.slice(0,300):'',secret:s.value.slice(0,1000)},key=o.user+'\n'+o.secret;
-if(key!==last){last=key;say(o)}};
-addEventListener('submit',e=>e.isTrusted&&send(),true);
-addEventListener('click',e=>{if(e.isTrusted&&e.composedPath().some(n=>n.matches&&n.matches('button,[type=submit],[role=button]')))send()},true);
-addEventListener('keydown',e=>{if(e.isTrusted&&e.key==='Enter'&&e.composedPath()[0].tagName==='INPUT')send()},true)})()"#;
+const LOGIN_SCRIPT: &str = concat!("(", include_str!("../../shared/login.js"), ")(o=>window.ipc.postMessage(JSON.stringify(o)))");
 /// Whether the login form is still there.
 pub const LOGIN_LEFT_SCRIPT: &str = "[...document.querySelectorAll('input[type=password]')].some(e=>e.offsetWidth>0)";
 /// Fills a login in the way that a person's typing does, so that frameworks such as React notice.
-pub const FILL_SCRIPT: &str = r#"(origin,user,secret)=>{if(location.origin!==origin)return;
-const shown=e=>e.offsetWidth>0&&!e.disabled&&!e.readOnly,all=(r,s)=>[...r.querySelectorAll(s)].filter(shown);
-const put=(e,v)=>{e.focus();Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,v);
-for(const n of ['input','change'])e.dispatchEvent(new Event(n,{bubbles:true}))};
-const s=all(document,'input[type=password]').sort((a,b)=>(a.autocomplete==='new-password')-(b.autocomplete==='new-password'))[0];
-const names=all(s&&s.form||document,'input[autocomplete~="username"],input[type=email],input[type=text],input[type=tel],input:not([type])');
-const n=s?names.filter(e=>e.compareDocumentPosition(s)&4).pop():names.find(e=>/username|email|login/.test(e.autocomplete+e.type+e.name+e.id));
-if(n&&user)put(n,user);if(s)put(s,secret)}"#;
+pub const FILL_SCRIPT: &str = include_str!("../../shared/fill.js");
 /// Lets the tests see what fails in a page.
 #[cfg(feature = "testing")]
 const ERROR_SCRIPT: &str = r"window.__errors=[];addEventListener('error',e=>__errors.push(String(e.message||'failed: '+(e.target.src||e.target.href)).slice(0,200)),true);

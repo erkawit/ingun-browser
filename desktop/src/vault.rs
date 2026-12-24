@@ -174,7 +174,7 @@ impl Sealed {
         Ok(())
     }
 
-        pub fn remove_secret(&mut self, slot: &str) {
+    pub fn remove_secret(&mut self, slot: &str) {
         self.keys.remove(slot);
     }
 

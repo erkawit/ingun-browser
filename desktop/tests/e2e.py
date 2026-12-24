@@ -508,6 +508,7 @@ def main():
         time.sleep(0.5)
         for key in ["m", "e"]:
             press(key)
+        b.wait_eval("typed name", "document.querySelector('[name=login]').value", "me")
         b.eval("document.querySelector('[name=p]').focus(),1")
         for key in ["s", "3", "c"]:
             press(key)
