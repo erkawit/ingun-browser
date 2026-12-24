@@ -80,6 +80,7 @@ def pdf_text(path):
     return data
 
 
+STEP = 100_000
 PDF = make_pdf([f"Page number {n}" for n in range(1, 41)])
 
 
@@ -99,6 +100,19 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.end_headers()
         elif path == "/file.bin":
             kind, body, extra = "application/octet-stream", "x" * 5000, {"Content-Disposition": 'attachment; filename="file.bin"'}
+        elif path == "/slow.bin":
+            # A megabyte in ten steps, each when the test asks for it.
+            self.send_response(200)
+            for name, value in {"Content-Type": "application/octet-stream", "Content-Length": 10 * STEP, "Content-Disposition": 'attachment; filename="slow.bin"'}.items():
+                self.send_header(name, value)
+            self.end_headers()
+            try:
+                for _ in range(10):
+                    self.server.steps.acquire(timeout=30)
+                    self.wfile.write(b"x" * STEP)
+            except OSError:
+                pass
+            return
         elif path in ("/doc.pdf", "/saved.pdf", "/paper"):
             kind, body = "application/pdf", PDF
             if path == "/saved.pdf":
@@ -231,6 +245,7 @@ def main():
         os.makedirs(shots, exist_ok=True)
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     server.ads = 0
+    server.steps = threading.Semaphore(0)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     site = f"http://127.0.0.1:{server.server_port}"
     root = pathlib.Path(tempfile.mkdtemp(prefix="ingun-e2e-"))
@@ -487,7 +502,46 @@ def main():
         b.wait("fourth file", lambda d: any(x["path"].endswith("file (3).bin") and x["state"] == "done" for x in d["downloads"]))
         b.wait("one tab stays", lambda d: len(d["dump"]["tabs"]) == 1)
         b.send("open", url="ingun:downloads")
-        b.wait_eval("download list", "document.querySelectorAll('.row').length", 5 if WINDOWS else 4, ui=True)
+        count = 5 if WINDOWS else 4
+        b.wait_eval("download list", "document.querySelectorAll('.group .file').length", count, ui=True)
+        for t in b.dump()["dump"]["tabs"][1:]:
+            b.send("close", id=t["id"])
+        # The ring, the menu under the button and its row follow a download.
+        b.open(site + "/two", "Two")
+        b.send("open", url=site + "/slow.bin")
+        server.steps.release(1)
+        b.wait("slow download", lambda d: d["dump"]["downloads"] == 1)
+        server.steps.release(3)
+        ring = "Math.round(getComputedStyle(document.querySelector('.ring')).getPropertyValue('--turn')*10)"
+        b.wait_eval("ring", ring, 4, ui=True)
+        b.eval("document.getElementById('downloads').click(),1", ui=True)
+        b.wait_eval("menu", "document.querySelectorAll('#shelf .file').length", 5, ui=True)
+        time.sleep(0.6)
+        screenshot(shots, "downloads-menu")
+        server.steps.release(3)
+        b.wait_eval("row", "document.querySelector('#shelf .meter').style.getPropertyValue('--p')", "0.7", ui=True)
+        server.steps.release(3)
+        b.wait("slow file", lambda d: d["dump"]["downloads"] == 0 and d["downloads"][-1]["state"] == "done")
+        assert (downloads / "slow.bin").stat().st_size == 10 * STEP
+        b.wait_eval("ring gone", "document.querySelector('.ring').hidden", True, ui=True)
+        # Stopping one in the middle leaves no file.
+        b.send("open", url=site + "/slow.bin")
+        server.steps.release(1)
+        b.wait("second slow download", lambda d: d["dump"]["downloads"] == 1)
+        server.steps.release(1)
+        b.eval("document.getElementById('downloads').click(),1", ui=True)
+        b.wait_eval("second row", "document.querySelector('#shelf .meter')?.style.getPropertyValue('--p')", "0.2", ui=True)
+        b.eval("document.querySelector('#shelf .act').click(),1", ui=True)
+        b.wait("stopped", lambda d: d["dump"]["downloads"] == 0 and d["downloads"][-1]["state"] == "stopped")
+        server.steps.release(20)
+        time.sleep(1)
+        assert b.dump()["downloads"][-1]["state"] == "stopped"
+        assert not (downloads / "slow (1).bin").exists()
+        b.eval("document.querySelector('#shelf > button').click(),1", ui=True)
+        b.wait_eval("whole list", "document.querySelectorAll('.group .file').length", count + 2, ui=True)
+        assert b.eval("document.getElementById('shelf').hidden", ui=True)
+        time.sleep(0.4)
+        screenshot(shots, "downloads")
         for t in b.dump()["dump"]["tabs"][1:]:
             b.send("close", id=t["id"])
         b.wait("one tab", lambda d: len(d["dump"]["tabs"]) == 1)

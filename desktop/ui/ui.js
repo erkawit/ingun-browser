@@ -25,6 +25,9 @@ const TEXT = {
   searchHistory: ['ค้นหาประวัติ', 'Search history'], noHistory: ['ไม่มีประวัติ', 'No history'], noBookmarks: ['ยังไม่มีบุ๊กมาร์ก กดรูปดาวในช่องที่อยู่เพื่อบันทึกหน้าเว็บ', 'No bookmarks yet. Click the star in the address bar to save a page'], noDownloads: ['ยังไม่มีไฟล์ที่ดาวน์โหลด', 'No downloads yet'],
   remove: ['ลบ', 'Remove'], rename: ['แก้ชื่อ', 'Rename'], show: ['เปิดโฟลเดอร์', 'Show in folder'], import: ['นำเข้า', 'Import'], export: ['ส่งออก', 'Export'],
   active: ['กำลังดาวน์โหลด', 'Downloading'], done: ['เสร็จแล้ว', 'Done'], failed: ['ไม่สำเร็จ', 'Failed'], missing: ['ไฟล์ถูกย้ายหรือลบแล้ว', 'File moved or deleted'],
+  stopped: ['ยกเลิกแล้ว', 'Canceled'], unlist: ['เอาออกจากรายการ', 'Remove from the list'], stopDownload: ['ยกเลิกการดาวน์โหลด', 'Cancel download'], allDownloads: ['ดูรายการดาวน์โหลดทั้งหมด', 'Show all downloads'], recentDownloads: ['ดาวน์โหลดล่าสุด', 'Recent downloads'],
+  findDownload: ['ค้นหาชื่อไฟล์หรือเว็บ', 'Search files or sites'], clearList: ['ล้างรายการ', 'Clear list'], clearListNote: ['ล้างเฉพาะรายการ ไฟล์ยังอยู่ในเครื่อง', 'Only clears the list. Files stay on your computer'], notFound: ['ไม่พบไฟล์ที่ค้นหา', 'No matching files'],
+  noDownloadsNote: ['ไฟล์ที่คุณดาวน์โหลดจะแสดงที่นี่', 'Files you download appear here'], ofAll: ['จาก', 'of'], left: ['เหลืออีก', 'left:'], seconds: ['วินาที', 'sec'], minutes: ['นาที', 'min'], hours: ['ชั่วโมง', 'hr'],
   clearHistory: ['ล้างประวัติ', 'Clear history'], today: ['วันนี้', 'Today'], yesterday: ['เมื่อวาน', 'Yesterday'],
   look: ['การแสดงผล', 'Appearance'], theme: ['ธีม', 'Theme'], system: ['ตามระบบ', 'Match system'], light: ['สว่าง', 'Light'], dark: ['มืด', 'Dark'],
   lang: ['ภาษา', 'Language'], bar: ['แสดงแถบบุ๊กมาร์ก', 'Show bookmarks bar'],
@@ -98,7 +101,7 @@ const label = tab => tab.title || pageName(tab.url).replace(/^https?:\/\/(www\.)
 // ---- Layout: the app places the web page under the toolbar ----
 let sent = '';
 function layout() {
-  const top = $('chrome').offsetHeight, shift = $('suggest').offsetHeight;
+  const top = $('chrome').offsetHeight, shift = $('suggest').offsetHeight + ($('shelf').className === 'flow' ? $('shelf').offsetHeight : 0);
   const now = top + ',' + shift;
   if (now !== sent) { sent = now; post('layout', { top, shift }); }
 }
@@ -212,7 +215,7 @@ function drawBar() {
   $('shield').title = $('shield').ariaLabel = t(state.blockHere ? 'shieldOn' : 'shieldOff');
   $('print').disabled = !web;
   $('capture').disabled = !web || state.pdf || state.print;
-  $('downloads').classList.toggle('busy', state.downloads > 0);
+  drawRing();
   $('private').hidden = !state.private;
   const marks = $('marks');
   marks.hidden = !state.bookmarks.length;
@@ -354,7 +357,6 @@ function openFind() {
 
 document.querySelectorAll('[data-c]').forEach(b => b.addEventListener('click', () => post(b.dataset.c)));
 $('reload').addEventListener('click', e => post(state.tabs.find(x => x.id === state.active).loading ? 'stop' : e.shiftKey ? 'hardReload' : 'reload'));
-$('downloads').addEventListener('click', () => post('open', { url: 'ingun:downloads' }));
 
 // ---- Built-in pages ----
 const section = (...children) => $('page').replaceChildren(el('section', {}, ...children));
@@ -442,16 +444,6 @@ function drawBookmarks(items) {
         act('x', t('remove'), () => post('bookmarkRemove', { url: b.url })));
       return row;
     }) : [el('p', { className: 'none' }, t('noBookmarks'))]));
-}
-
-function drawDownloads(items) {
-  section(el('div', { className: 'head' }, el('h1', {}, t('downloads'))),
-    ...(items.length ? items.map(d => el('div', { className: 'row' }, d.state === 'active' ? el('span', { className: 'spin' }) : icon('down'),
-      el('button', { className: 'open', title: d.url, disabled: d.state !== 'done' || !d.exists, onclick: () => post('downloadOpen', { id: d.id }) }, el('b', {}, d.name), el('i', {}, d.state === 'done' && !d.exists ? t('missing') : t(d.state))),
-      el('time', {}, clock(d.time)),
-      d.exists && act('folder', t('show'), () => post('downloadShow', { id: d.id })),
-      d.state !== 'active' && act('x', t('remove'), () => post('downloadRemove', { id: d.id }))))
-      : [el('p', { className: 'none' }, t('noDownloads'))]));
 }
 
 function confirmButton(text, run) {
@@ -652,7 +644,7 @@ function drawSettings({ values, engines, downloadDir, version, engine, system, a
   $('page').scrollTop = top;
 }
 
-const DRAW = { home: drawHome, history: drawHistory, bookmarks: drawBookmarks, downloads: drawDownloads, settings: drawSettings, account: drawAccount };
+const DRAW = { home: drawHome, history: drawHistory, bookmarks: drawBookmarks, downloads: items => drawDownloads(items), settings: drawSettings, account: drawAccount };
 
 // ---- Messages from the app ----
 function receive(message) {
@@ -664,12 +656,15 @@ function receive(message) {
       applyTheme();
       // A question about filling in belongs to the tab it was asked in.
       if (asking && asking.tab !== state.active && asking.kind !== 'save') drawAsk({});
+      if (shelf && shelf !== state.active) closeShelf();
       drawTabs(); drawBar(); drawPage(); layout();
       break;
     }
     case 'data':
       if (state && state.url === 'ingun:' + message.page) DRAW[message.page](message.items);
       break;
+    case 'shelf': drawShelf(message.items); break;
+    case 'progress': drawProgress(message.items); break;
     case 'ask': drawAsk(message); break;
     case 'accountError': accountError(message.error); break;
     case 'accountDone': if (message.slot === 'password') usedCode = ''; form = ''; mark = ''; load('account'); break;

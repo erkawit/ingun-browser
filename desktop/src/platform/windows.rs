@@ -1,5 +1,5 @@
 use super::windows_pdf::{catch_pdf, hook_pdf};
-use crate::{Msg, Proxy, Source, block, capture::{self, Piece, Sink}, keys, store::Settings, view::Host};
+use crate::{Msg, Proxy, Source, block, capture::{self, Piece, Sink}, keys, running::Transfer, store::Settings, view::Host};
 use muda::ContextMenu;
 use serde_json::json;
 use std::{
@@ -17,6 +17,7 @@ use windows::{
     },
     Win32::{
         Foundation::{E_ACCESSDENIED, HANDLE, HGLOBAL, HWND},
+        Graphics::Gdi::{CombineRgn, CreateRectRgn, CreateRoundRectRgn, DeleteObject, RGN_DIFF, SetWindowRgn},
         System::{
             DataExchange::{CloseClipboard, EmptyClipboard, GetClipboardData, OpenClipboard, RegisterClipboardFormatW, SetClipboardData},
             Memory::{GMEM_MOVEABLE, GMEM_ZEROINIT, GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock},
@@ -290,6 +291,46 @@ pub fn set_background(view: &WebView, background: bool) {
 pub fn freeze(view: &WebView) {
     if let Ok(v) = view.webview().cast::<ICoreWebView2_3>() {
         let _ = unsafe { v.TrySuspend(&TrySuspendCompletedHandler::create(Box::new(|_, _| Ok(())))) };
+    }
+}
+
+pub type Operation = ICoreWebView2DownloadOperation;
+
+impl Transfer for Operation {
+    fn url(&self) -> String {
+        string(|p| unsafe { self.Uri(p) })
+    }
+
+    fn bytes(&self) -> (u64, u64) {
+        let (mut got, mut all) = (0, 0);
+        let _ = unsafe { self.BytesReceived(&mut got).and_then(|()| self.TotalBytesToReceive(&mut all)) };
+        (got.max(0) as u64, all.max(0) as u64)
+    }
+
+    fn stop(&self) {
+        let _ = unsafe { self.Cancel() };
+    }
+}
+
+/// The interface lies under the page, and a hole in the page shows a menu of the interface.
+pub const OVERLAY: bool = true;
+
+/// `hole` is the left, top, width and height in the page, before scaling.
+pub fn uncover(_ui: &WebView, tab: Option<&WebView>, hole: Option<[f64; 4]>, scale: f64) {
+    let Some(tab) = tab else { return };
+    unsafe {
+        let region = hole.map(|hole| {
+            let [x, y, w, h] = hole.map(|v| (v * scale).round() as i32);
+            let round = (24.0 * scale) as i32;
+            // Larger than any window, so that it still fits after a change of size.
+            let page = CreateRectRgn(0, 0, 32_000, 32_000);
+            let menu = CreateRoundRectRgn(x, y, x + w + 1, y + h + 1, round, round);
+            CombineRgn(Some(page), Some(page), Some(menu), RGN_DIFF);
+            let _ = DeleteObject(menu.into());
+            page
+        });
+        // The window owns the region from here on.
+        SetWindowRgn(tab.hwnd(), region, true);
     }
 }
 

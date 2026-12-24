@@ -180,6 +180,7 @@ pub fn hook_pdf(webview: &ICoreWebView2) -> Result<()> {
         let Some(args) = args else { return Ok(()) };
         unsafe {
             let download = args.DownloadOperation()?;
+            crate::running::note(download.clone());
             let kind = text(|p| download.MimeType(p));
             let disposition = text(|p| download.ContentDisposition(p));
             let saved_on_purpose = is_attachment(&disposition) && !disposition.contains(MARK);

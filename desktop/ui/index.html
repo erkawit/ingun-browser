@@ -65,7 +65,7 @@
     <button id="shield" data-c="blockHere"><svg><use href="#i-shield"/></svg></button>
     <button id="print" data-c="print" data-i="print"><svg><use href="#i-print"/></svg></button>
     <button id="capture" data-c="captureMenu" data-i="capture"><svg><use href="#i-camera"/></svg></button>
-    <button id="downloads" data-i="downloads"><svg><use href="#i-down"/></svg></button>
+    <button id="downloads" data-i="downloads" aria-expanded="false"><span class="ring" hidden></span><svg><use href="#i-down"/></svg></button>
     <button id="menu" data-c="menu" data-i="menu"><svg><use href="#i-menu"/></svg></button>
   </div>
   <div id="marks" hidden></div>
@@ -79,8 +79,10 @@
   <form id="ask" hidden></form>
 </header>
 <div id="suggest" role="listbox" hidden></div>
+<div id="shelf" hidden></div>
 <main id="page"></main>
 <script src="ui.js"></script>
+<script src="downloads.js"></script>
 <script src="pdf.js"></script>
 <script src="print.js"></script>
 </body>

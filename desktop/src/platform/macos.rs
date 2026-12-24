@@ -1,20 +1,20 @@
-use crate::{Msg, Proxy, Source, block, capture::{self, Piece, Sink, Slice}, store::Settings, view::Host};
+use crate::{Msg, Proxy, Source, block, capture::{self, Piece, Sink, Slice}, running::{self, Transfer}, store::Settings, view::Host};
 use block2::{Block, RcBlock};
 use muda::ContextMenu;
 use objc2::{
-    MainThreadMarker, MainThreadOnly,
-    ffi::class_addMethod,
+    MainThreadMarker, MainThreadOnly, Message,
+    ffi::{class_addMethod, class_replaceMethod},
     rc::Retained,
-    runtime::{AnyObject, Bool, Imp, Sel},
+    runtime::{AnyClass, AnyObject, Bool, Imp, Sel},
     sel,
 };
-use objc2_app_kit::{NSAlert, NSAlertFirstButtonReturn, NSBitmapImageFileType, NSBitmapImageRep, NSImage, NSPasteboard, NSPasteboardTypeString, NSTextField};
+use objc2_app_kit::{NSAlert, NSAlertFirstButtonReturn, NSBitmapImageFileType, NSBitmapImageRep, NSImage, NSPasteboard, NSPasteboardTypeString, NSTextField, NSWindowOrderingMode};
 use objc2_core_foundation::CFData;
 use objc2_core_graphics::{
     CGBitmapContextCreate, CGColorSpace, CGContext, CGDataProvider, CGImageAlphaInfo, CGPDFBox, CGPDFDocument, CGPDFPage,
 };
-use objc2_foundation::{NSBundle, NSData, NSDictionary, NSError, NSPoint, NSRect, NSSize, NSString};
-use objc2_web_kit::{WKContentRuleList, WKContentRuleListStore, WKPDFConfiguration, WKWebView};
+use objc2_foundation::{NSBundle, NSData, NSDictionary, NSError, NSObjectNSKeyValueCoding, NSNumber, NSPoint, NSProgressReporting, NSRect, NSSize, NSString, NSURL, NSURLResponse};
+use objc2_web_kit::{WKContentRuleList, WKContentRuleListStore, WKDownload, WKPDFConfiguration, WKWebView};
 use std::{
     cell::{Cell, RefCell},
     ffi::c_char,
@@ -28,10 +28,14 @@ use wry::{NewWindowOpener, NewWindowResponse, WebView, WebViewBuilder, WebViewBu
 
 thread_local! {
     static RULES: RefCell<Option<Retained<WKContentRuleList>>> = const { RefCell::new(None) };
+    static CHOOSE: Cell<Option<Choose>> = const { Cell::new(None) };
     static DIALOGS_ADDED: Cell<bool> = const { Cell::new(false) };
     /// Lets the delegate methods below report which web view asked to close.
     static CLOSING: RefCell<Vec<(usize, u32, Proxy)>> = const { RefCell::new(Vec::new()) };
 }
+
+/// The delegate method that picks the file for a download.
+type Choose = unsafe extern "C-unwind" fn(&AnyObject, Sel, &WKDownload, &NSURLResponse, &NSString, &Block<dyn Fn(*const NSURL)>);
 
 pub fn configure<'a>(builder: WebViewBuilder<'a>, _host: &Host, _ui: bool) -> WebViewBuilder<'a> {
     builder.with_accept_first_mouse(true)
@@ -168,7 +172,65 @@ pub fn forget(id: u32) {
     CLOSING.with_borrow_mut(|c| c.retain(|(_, i, _)| *i != id));
 }
 
+/// wry keeps running downloads to itself, so its delegate also reports them here.
+fn watch_downloads() {
+    if CHOOSE.get().is_some() {
+        return;
+    }
+    let name = sel!(download:decideDestinationUsingResponse:suggestedFilename:completionHandler:);
+    let Some(class) = AnyClass::classes().iter().copied().find(|c| c.name().to_bytes().ends_with(b"WryDownloadDelegate")) else { return };
+    unsafe {
+        let new = std::mem::transmute::<*const (), Imp>(choose as *const ());
+        if let Some(old) = class_replaceMethod(class as *const AnyClass as *mut AnyClass, name, new, c"v@:@@@@?".as_ptr()) {
+            CHOOSE.set(Some(std::mem::transmute::<Imp, Choose>(old)));
+        }
+    }
+}
+
+unsafe extern "C-unwind" fn choose(this: &AnyObject, name: Sel, download: &WKDownload, answer: &NSURLResponse, file: &NSString, done: &Block<dyn Fn(*const NSURL)>) {
+    running::note(download.retain());
+    if let Some(old) = CHOOSE.get() {
+        unsafe { old(this, name, download, answer, file, done) };
+    }
+}
+
+pub type Operation = Retained<WKDownload>;
+
+impl Transfer for Operation {
+    fn url(&self) -> String {
+        let address = unsafe { self.originalRequest() }.and_then(|r| r.URL()).and_then(|u| u.absoluteString());
+        address.map(|a| a.to_string()).unwrap_or_default()
+    }
+
+    fn bytes(&self) -> (u64, u64) {
+        let progress = self.progress();
+        (progress.completedUnitCount().max(0) as u64, progress.totalUnitCount().max(0) as u64)
+    }
+
+    fn stop(&self) {
+        unsafe { self.cancel(None) };
+    }
+}
+
+/// While a menu is open, the interface lies over the page and is clear next to the menu.
+pub const OVERLAY: bool = true;
+
+pub fn uncover(ui: &WebView, tab: Option<&WebView>, hole: Option<[f64; 4]>, _scale: f64) {
+    let ui = ui.webview();
+    let Some(parent) = (unsafe { ui.superview() }) else { return };
+    let over = hole.is_some() && tab.is_some();
+    unsafe {
+        ui.setValue_forKey(Some(&NSNumber::new_bool(!over)), &NSString::from_str("drawsBackground"));
+    }
+    let place = if over { NSWindowOrderingMode::Above } else { NSWindowOrderingMode::Below };
+    parent.addSubview_positioned_relativeTo(&ui, place, None);
+    if over && let Some(window) = ui.window() {
+        window.makeFirstResponder(Some(&ui));
+    }
+}
+
 pub fn tune_tab(view: &WebView, _host: &Host) {
+    watch_downloads();
     unsafe {
         let webview = view.webview();
         webview.configuration().preferences().setJavaScriptCanOpenWindowsAutomatically(false);

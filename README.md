@@ -14,7 +14,8 @@
 - แท็บ เปิดแท็บที่ปิดไปแล้วกลับมา คืนแท็บเดิมเมื่อเปิดโปรแกรม และหน้าต่างส่วนตัว
 - พักแท็บที่ไม่ได้ใช้โดยอัตโนมัติเพื่อคืนหน่วยความจำ เลือกได้สามระดับ: ประหยัดสุด สมดุล หรือปิด
 - บล็อกตัวติดตามและโฆษณา ปิดเป็นรายเว็บไซต์ได้
-- บุ๊กมาร์ก ประวัติ ดาวน์โหลด ค้นหาในหน้า ซูม พิมพ์ และเต็มจอ
+- บุ๊กมาร์ก ประวัติ ค้นหาในหน้า ซูม พิมพ์ และเต็มจอ
+- ดาวน์โหลดพร้อมวงแหวนความคืบหน้าบนปุ่ม เมนู 5 ไฟล์ล่าสุด และหน้ารวมที่ค้นหาได้ (Windows และ macOS)
 - บัญชีในเครื่องสำหรับรหัสผ่านและกุญแจต่างๆ แบบเข้ารหัส พร้อมรหัสกู้คืนและไฟล์สำรองที่ใช้ข้ามเครื่องได้
 - นำเข้าบุ๊กมาร์กและประวัติจาก Chrome, Edge, Brave, Vivaldi, Opera และ Firefox และรหัสผ่านจากไฟล์ CSV
 - แท็บที่ปักหมุดโหลดไว้ล่วงหน้าและกลับมาทันที ปิดได้ในการตั้งค่า
@@ -76,7 +77,7 @@ cd android
 ```
 
 GitHub Actions builds and tests all three platforms for each pull request. The installers are the `windows`, `macos` and
-`android` artifacts of the run. Pushing a tag such as `v0.3.0` publishes them as a release.
+`android` artifacts of the run. Pushing a tag such as `v0.3.1` publishes them as a release.
 
 ### The installers
 

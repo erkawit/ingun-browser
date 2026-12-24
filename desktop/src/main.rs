@@ -15,6 +15,7 @@ mod keys;
 mod menu;
 mod pdf;
 mod platform;
+mod running;
 mod single;
 mod store;
 mod vault;
@@ -130,7 +131,7 @@ fn main() {
     event_loop.run(move |event, target, flow| {
         match event {
             Event::NewEvents(StartCause::Init) => app.start(target, urls.clone(), private),
-            Event::NewEvents(StartCause::ResumeTimeReached { .. }) => app.tick(),
+            Event::NewEvents(StartCause::ResumeTimeReached { .. }) => app.wake_up(),
             Event::UserEvent(msg) => app.handle(target, msg),
             Event::Opened { urls } => app.handle(target, Msg::Open(urls.into_iter().map(String::from).collect())),
             Event::WindowEvent { window_id, event, .. } => match event {

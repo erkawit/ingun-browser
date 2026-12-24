@@ -2,13 +2,14 @@
 
 pub mod account;
 mod document;
+mod downloads;
 mod picture;
 pub mod print;
 
 use account::Account;
 use crate::{
     Msg, Proxy, Source, TabId, WinId, address, import, menu, pdf, platform,
-    store::{Bookmark, Download, File, SavedTab, SavedWindow, Store, now},
+    store::{Bookmark, File, SavedTab, SavedWindow, Store, now},
     view::{self, Host},
 };
 use serde_json::{Value, json};
@@ -166,6 +167,10 @@ struct Win {
     shift: f64,
     /// The page itself is full screen, as with a video.
     page_fullscreen: bool,
+    /// The menu under the download button is open.
+    shelf: bool,
+    /// How the last download ended, until the user looks: "done", "failed" or empty.
+    news: &'static str,
     closed: Vec<(usize, SavedTab)>,
     query: String,
     last_state: String,
@@ -214,6 +219,11 @@ pub struct App {
     parked: Vec<(TabId, WebView)>,
     /// Running downloads and the tab each one came from.
     active_downloads: HashMap<u64, TabId>,
+    /// Bytes so far and in all of each running download, as last sent to the interface.
+    progress: HashMap<u64, (u64, u64)>,
+    last_step: Instant,
+    /// Addresses of downloads the user stopped, whose end the engine may still report.
+    stopped: Vec<(String, Instant)>,
     store: Store,
     account: Account,
     context: Rc<RefCell<WebContext>>,
@@ -241,6 +251,9 @@ impl App {
             wins: Vec::new(),
             parked: Vec::new(),
             active_downloads: HashMap::new(),
+            progress: HashMap::new(),
+            last_step: Instant::now(),
+            stopped: Vec::new(),
             context: Rc::new(RefCell::new(WebContext::new(Some(dir.join("engine"))))),
             account: Account::load(dir.join("account.ingun")),
             store: Store::open(dir),
@@ -349,6 +362,8 @@ impl App {
             top: 84.0,
             shift: 0.0,
             page_fullscreen: false,
+            shelf: false,
+            news: "",
             closed: Vec::new(),
             query: String::new(),
             last_state: String::new(),
@@ -485,6 +500,9 @@ impl App {
             return;
         }
         let previous = w.active;
+        if previous != id && std::mem::take(&mut w.shelf) {
+            platform::uncover(&w.ui, w.tab(previous).and_then(|t| t.view.as_ref()), None, 1.0);
+        }
         w.active = id;
         w.layout();
         if let Some(tab) = w.tab_mut(id) {
@@ -720,16 +738,12 @@ impl App {
 
     // ---- Saving memory ----
 
-    pub fn next_tick(&self) -> Instant {
-        self.last_tick + Self::tick_length()
-    }
-
     /// Only macOS needs a frequent tick, because WebKit does not report in-page address changes there.
     fn tick_length() -> Duration {
         Duration::from_secs(if cfg!(target_os = "macos") { 1 } else { 10 })
     }
 
-    pub fn tick(&mut self) {
+    fn tick(&mut self) {
         self.last_tick = Instant::now();
         #[cfg(target_os = "macos")]
         self.poll();
@@ -969,40 +983,7 @@ impl App {
                     self.sleep(id, state["x"].as_f64().zip(state["y"].as_f64()));
                 }
             }
-            Msg::DownloadStart { tab, id, url, path } => {
-                let filled = platform::take_filled(&url);
-                if let Some(path) = platform::take_pdf(&url) {
-                    if let Some(t) = self.tab_mut(tab) {
-                        t.loading = true;
-                    }
-                    self.pdfs.insert(path, (url, tab));
-                    self.changed = true;
-                    return;
-                }
-                // WebKitGTK reports downloads to the first view, so prefer the tab that is opening the file.
-                let opening = |t: &&Tab| t.url == url && t.title.is_empty() && t.view.is_some();
-                let tab = self.wins.iter().flat_map(|w| &w.tabs).find(opening).map_or(tab, |t| t.id);
-                let private = self.is_private(tab);
-                self.active_downloads.insert(id, tab);
-                self.store.add_download(Download { id, url, path, state: "active".into(), time: now(), private });
-                let mut empty = false;
-                if let Some(t) = self.tab_mut(tab) {
-                    t.loading = false;
-                    empty = filled || t.title.is_empty() && !t.can_go_back();
-                }
-                // A link that only started a download leaves an empty new tab behind.
-                if empty && let Some(win) = self.owner(tab) {
-                    if self.win(win).is_some_and(|w| w.tabs.len() == 1) {
-                        self.add_tab(win, HOME, None, true);
-                    }
-                    self.close_tab(win, tab);
-                    if let Some(w) = self.win_mut(win) {
-                        w.closed.pop();
-                    }
-                }
-                self.changed = true;
-                self.refresh("downloads");
-            }
+            Msg::DownloadStart { tab, id, url, path } => self.download_started(tab, id, url, path),
             Msg::DownloadEnd { url, path, ok } => self.download_ended(&url, path, ok),
             Msg::FilterReady => {
                 for view in self.wins.iter().flat_map(|w| &w.tabs).filter_map(|t| t.view.as_ref()) {
@@ -1137,31 +1118,6 @@ impl App {
         }
     }
 
-    fn download_ended(&mut self, url: &str, path: Option<PathBuf>, ok: bool) {
-        let shown = self.pdfs.iter().find(|(p, (u, _))| path.as_ref() == Some(p) || path.is_none() && u == url).map(|(p, _)| p.clone());
-        if let Some((file, (url, tab))) = shown.and_then(|p| self.pdfs.remove_entry(&p)) {
-            if let Some(tab) = self.tab_mut(tab) {
-                tab.loading = false;
-            }
-            if ok { self.pdf_arrived(tab, &url, file) } else { self.fail(tab, "error") }
-            return;
-        }
-        let running = |d: &&mut Download| d.state == "active" && (path.as_ref() == Some(&d.path) || d.url == url);
-        if let Some(download) = self.store.downloads.iter_mut().find(running) {
-            download.state = if ok { "done" } else { "failed" }.into();
-            if let Some(path) = path.clone() {
-                download.path = path;
-            }
-            let id = download.id;
-            self.active_downloads.remove(&id);
-            self.store.touch(File::Downloads);
-            let active = &self.active_downloads;
-            self.parked.retain(|(tab, _)| active.values().any(|t| t == tab));
-        }
-        self.changed = true;
-        self.refresh("downloads");
-    }
-
     // ---- Interface ----
 
     /// Sends each interface what it draws, once per batch of events.
@@ -1169,7 +1125,7 @@ impl App {
         if !std::mem::take(&mut self.changed) {
             return;
         }
-        let downloads = self.active_downloads.len();
+        let downloads: Vec<_> = self.wins.iter().map(|w| self.running_downloads(w)).collect();
         let settings = json!({
             "theme": self.store.settings.theme,
             "thai": self.thai(),
@@ -1177,7 +1133,7 @@ impl App {
             "block": self.store.settings.block,
             "thumbs": self.store.settings.pdf_thumbs,
         });
-        for win in &mut self.wins {
+        for (win, downloads) in self.wins.iter_mut().zip(downloads) {
             let Some(tab) = win.tab(win.active) else { continue };
             let host = address::host(&tab.url).unwrap_or_default();
             let state = json!({
@@ -1202,6 +1158,8 @@ impl App {
                 "blockHere": !self.store.settings.block_off.contains(&host),
                 "bookmarks": if self.store.settings.bookmark_bar { &self.store.bookmarks[..self.store.bookmarks.len().min(40)] } else { &[] },
                 "downloads": downloads,
+                "news": win.news,
+                "overlay": platform::OVERLAY,
                 "settings": settings,
             });
             let title = if tab.title.is_empty() { "IngUn Browser".into() } else { format!("{} - IngUn Browser", tab.title) };
@@ -1216,6 +1174,9 @@ impl App {
 
     /// Updates an open built-in page after its data changed.
     fn refresh(&self, page: &str) {
+        if page == "downloads" {
+            self.refresh_shelf();
+        }
         for win in &self.wins {
             if win.tab(win.active).is_some_and(|t| t.url == format!("ingun:{page}")) {
                 self.send_data(win, page);
@@ -1232,12 +1193,7 @@ impl App {
                 "sources": if s.history.len() < 5 && s.bookmarks.is_empty() { import::sources() } else { Vec::new() },
             }),
             "bookmarks" => json!(s.bookmarks),
-            "downloads" => json!(
-                s.downloads.iter().rev().filter(|d| !d.private || win.host.private).map(|d| {
-                    let name = d.path.file_name().map(|n| n.to_string_lossy()).unwrap_or_default();
-                    json!({"id": d.id, "name": name, "url": d.url, "state": d.state, "time": d.time, "exists": d.path.exists()})
-                }).collect::<Vec<_>>()
-            ),
+            "downloads" => self.download_items(win, usize::MAX),
             "history" => {
                 let words: Vec<String> = win.query.to_lowercase().split_whitespace().map(str::to_owned).collect();
                 json!(
@@ -1563,20 +1519,7 @@ impl App {
                 self.refresh("history");
             }
             "clear" => self.clear(command),
-            "downloadOpen" | "downloadShow" | "downloadRemove" => {
-                let Some(download) = self.store.downloads.iter().find(|d| Some(d.id) == command["id"].as_u64()) else { return };
-                match text("c") {
-                    "downloadOpen" if download.state == "done" => platform::open_external(&download.path.to_string_lossy()),
-                    "downloadShow" => platform::reveal(&download.path),
-                    "downloadRemove" => {
-                        let id = download.id;
-                        self.store.downloads.retain(|d| d.id != id);
-                        self.store.touch(File::Downloads);
-                        self.refresh("downloads");
-                    }
-                    _ => {}
-                }
-            }
+            "shelf" | "downloadOpen" | "downloadShow" | "downloadStop" | "downloadRemove" => self.download_command(win, command),
             "pickFolder" => {
                 let host = w.host.clone();
                 if let Some(folder) = platform::pick_folder(&host.window, &view::download_dir(&self.store.settings)) {

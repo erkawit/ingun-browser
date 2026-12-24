@@ -1,15 +1,18 @@
 //! Linux is used for development and automated tests.
 
-use crate::{Msg, Proxy, Source, block, capture::{Piece, Sink, Slice}, keys, store::Settings, view::Host};
+use crate::{Msg, Proxy, Source, block, capture::{Piece, Sink, Slice}, keys, running::{self, Transfer}, store::Settings, view::Host};
 use gtk::{gdk, gio, glib, glib::translate::ToGlibPtr, prelude::*};
 use muda::ContextMenu;
-use std::{cell::Cell, ffi::CString, path::{Path, PathBuf}, process::Command, ptr, rc::Rc};
+use std::{cell::{Cell, RefCell}, ffi::CString, path::{Path, PathBuf}, process::Command, ptr, rc::Rc};
 use tao::{platform::unix::WindowExtUnix, window::Window};
-use webkit2gtk::{SettingsExt, WebViewExt};
+use webkit2gtk::{DownloadExt, SettingsExt, URIRequestExt, URIResponseExt, WebContextExt, WebViewExt};
 use webkit2gtk_sys as ffi;
 use wry::{NewWindowOpener, NewWindowResponse, WebView, WebViewBuilder, WebViewBuilderExtUnix, WebViewExtUnix};
 
-thread_local!(static FILTER: Cell<*mut ffi::WebKitUserContentFilter> = const { Cell::new(ptr::null_mut()) });
+thread_local! {
+    static FILTER: Cell<*mut ffi::WebKitUserContentFilter> = const { Cell::new(ptr::null_mut()) };
+    static WATCHED: RefCell<Vec<webkit2gtk::WebContext>> = const { RefCell::new(Vec::new()) };
+}
 
 pub fn configure<'a>(builder: WebViewBuilder<'a>, _host: &Host, _ui: bool) -> WebViewBuilder<'a> {
     builder
@@ -36,6 +39,12 @@ pub fn hook(view: &WebView, source: Source, proxy: &Proxy) {
     let Source::Tab(id) = source else { return };
     let webview = view.webview();
     webview.set_widget_name("tab");
+    if let Some(context) = webview.context()
+        && !WATCHED.with_borrow(|w| w.contains(&context))
+    {
+        context.connect_download_started(|_, download| running::note(download.clone()));
+        WATCHED.with_borrow_mut(|w| w.push(context));
+    }
     let send = |msg: Msg, proxy: &Proxy| {
         let _ = proxy.send_event(msg);
     };
@@ -112,6 +121,27 @@ pub fn apply_filter(view: &WebView) {
 pub fn set_background(_view: &WebView, _background: bool) {}
 
 pub fn freeze(_view: &WebView) {}
+
+pub type Operation = webkit2gtk::Download;
+
+impl Transfer for Operation {
+    fn url(&self) -> String {
+        self.request().and_then(|r| r.uri()).map(String::from).unwrap_or_default()
+    }
+
+    fn bytes(&self) -> (u64, u64) {
+        (self.received_data_length(), self.response().map_or(0, |r| r.content_length()))
+    }
+
+    fn stop(&self) {
+        self.cancel();
+    }
+}
+
+/// Menus of the interface push the page down.
+pub const OVERLAY: bool = false;
+
+pub fn uncover(_ui: &WebView, _tab: Option<&WebView>, _hole: Option<[f64; 4]>, _scale: f64) {}
 
 pub fn set_theme(_view: &WebView, dark: bool) {
     if let Some(settings) = gtk::Settings::default() {

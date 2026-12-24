@@ -128,6 +128,7 @@ pub fn build_ui(host: &Rc<Host>) -> wry::Result<WebView> {
             }
             let (kind, body): (_, &'static [u8]) = match path {
                 "/ui.css" => ("text/css", include_bytes!("../ui/ui.css")),
+                "/downloads.js" => ("text/javascript", include_bytes!("../ui/downloads.js")),
                 "/print.js" => ("text/javascript", include_bytes!("../ui/print.js")),
                 "/pdf.js" => ("text/javascript", include_bytes!("../ui/pdf.js")),
                 "/ui.js" => ("text/javascript", include_bytes!("../ui/ui.js")),
