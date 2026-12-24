@@ -1,6 +1,6 @@
 //! Creates the web views for the interface and for tabs.
 
-use crate::{Msg, Proxy, Source, TabId, WinId, address, pdf, platform, store};
+use crate::{Msg, Proxy, Source, TabId, WinId, address, pdf, platform, running, store};
 use std::{
     cell::{Cell, RefCell},
     path::PathBuf,
@@ -225,7 +225,9 @@ fn finish_tab(host: &Rc<Host>, id: TabId, builder: WebViewBuilder) -> wry::Resul
         })
         .with_download_started_handler(move |url, path| {
             let Some(host) = downloads.upgrade() else { return false };
-            *path = free_path(&host.download_dir.borrow(), &download_name(path, &url));
+            let name = download_name(path, &url);
+            // Without its final place yet when the user is asked for it.
+            *path = if running::asking() { host.download_dir.borrow().join(name) } else { free_path(&host.download_dir.borrow(), &name) };
             let download = new_download_id();
             let _ = start.send_event(Msg::DownloadStart { tab: id, id: download, url, path: path.clone() });
             true

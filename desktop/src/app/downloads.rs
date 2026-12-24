@@ -1,9 +1,9 @@
 //! The list of downloads and how far the running ones are.
 
 use super::{App, HOME, Tab, Win, now, platform};
-use crate::{TabId, WinId, running, store::{Download, File}};
+use crate::{TabId, WinId, running, store::{Download, File}, view};
 use serde_json::{Value, json};
-use std::{path::PathBuf, time::{Duration, Instant}};
+use std::{path::{Path, PathBuf}, time::{Duration, Instant}};
 
 /// How often the interface hears about running downloads. Nothing runs while there are none.
 const STEP: Duration = Duration::from_millis(300);
@@ -23,15 +23,30 @@ impl App {
             self.changed = true;
             return;
         }
+        let mut path = path;
+        let mut wanted = true;
+        if let Some(answer) = running::waiting(&url) {
+            let place = self.ask_place(tab, &path);
+            if place.is_none() {
+                self.stopped.push((url.clone(), Instant::now()));
+            }
+            answer(place.as_deref());
+            wanted = place.is_some();
+            path = place.unwrap_or(path);
+        }
         // WebKitGTK reports downloads to the first view, so prefer the tab that is opening the file.
         let opening = |t: &&Tab| t.url == url && t.title.is_empty() && t.view.is_some();
         let tab = self.wins.iter().flat_map(|w| &w.tabs).find(opening).map_or(tab, |t| t.id);
         let private = self.is_private(tab);
-        self.active_downloads.insert(id, tab);
-        self.progress.insert(id, (0, 0));
-        self.store.add_download(Download { id, url, path, state: "active".into(), time: now(), private });
+        if wanted {
+            self.active_downloads.insert(id, tab);
+            self.progress.insert(id, (0, 0));
+            self.store.add_download(Download { id, url, path, state: "active".into(), time: now(), private });
+        } else {
+            running::forget(id);
+        }
         // Without this, a link that another app opened seems to close its tab for no reason.
-        if let Some(w) = self.owner(tab).or(Some(self.focused)).and_then(|w| self.win_mut(w)) {
+        if let (true, Some(w)) = (wanted, self.owner(tab).or(Some(self.focused)).and_then(|w| self.win_mut(w))) {
             w.started = true;
         }
         let mut empty = false;
@@ -51,6 +66,30 @@ impl App {
         }
         self.changed = true;
         self.refresh("downloads");
+    }
+
+    /// Lets the user choose the place of a file, starting in the folder of the last one. The download folder stays.
+    fn ask_place(&mut self, tab: TabId, path: &Path) -> Option<PathBuf> {
+        let last = PathBuf::from(&self.store.settings.last_dir);
+        let folder = if last.is_dir() { last } else { view::download_dir(&self.store.settings) };
+        let free = view::free_path(&folder, &path.file_name()?.to_string_lossy());
+        let name = free.file_name()?.to_string_lossy();
+        let host = self.owner(tab).or(Some(self.focused)).and_then(|w| self.win(w))?.host.clone();
+        #[cfg(feature = "testing")]
+        let place = if self.picks.is_empty() { Some(folder.join(&*name)) } else { self.picks.remove(0) };
+        #[cfg(not(feature = "testing"))]
+        let place = platform::pick_place(&host.window, &folder, &name);
+        drop(host);
+        let place = place?;
+        // The user agreed to replace it, and WebKit does not write over a file.
+        if place.is_file() && let Err(e) = std::fs::remove_file(&place) {
+            eprintln!("could not replace the file: {e}");
+        }
+        if let Some(folder) = place.parent().map(|p| p.to_string_lossy().into_owned()).filter(|f| *f != self.store.settings.last_dir) {
+            self.store.settings.last_dir = folder;
+            self.store.touch(File::Settings);
+        }
+        Some(place)
     }
 
     pub(super) fn download_ended(&mut self, url: &str, path: Option<PathBuf>, ok: bool) {

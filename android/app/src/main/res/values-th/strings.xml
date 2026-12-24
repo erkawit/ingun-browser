@@ -79,6 +79,7 @@
     <string name="memory_balanced">สมดุล (เปิดค้าง 3 แท็บ)</string>
     <string name="memory_off">ไม่พักแท็บ</string>
     <string name="engine">เครื่องมือค้นหา</string>
+    <string name="ask_where">ถามที่เก็บไฟล์ก่อนดาวน์โหลด</string>
     <string name="block">บล็อกโฆษณาและตัวติดตาม</string>
     <string name="clear_data">ล้างข้อมูลการท่องเว็บ</string>
     <string name="clear_data_note">ลบประวัติ คุกกี้ และแคช คุณจะออกจากระบบทุกเว็บ</string>

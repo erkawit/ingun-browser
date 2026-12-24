@@ -185,6 +185,18 @@ pub fn hook_pdf(webview: &ICoreWebView2) -> Result<()> {
             let disposition = text(|p| download.ContentDisposition(p));
             let saved_on_purpose = is_attachment(&disposition) && !disposition.contains(MARK);
             if !crate::pdf::AVAILABLE || saved_on_purpose || !kind.eq_ignore_ascii_case("application/pdf") {
+                if crate::running::asking() {
+                    let (args, deferral) = (args.clone(), args.GetDeferral()?);
+                    crate::running::wait(text(|p| download.Uri(p)), Box::new(move |path| {
+                        let told = match path {
+                            Some(path) => args.SetResultFilePath(&HSTRING::from(path.as_os_str())),
+                            None => args.SetCancel(true),
+                        };
+                        if let Err(e) = told.and_then(|()| deferral.Complete()) {
+                            eprintln!("could not answer the download: {e}");
+                        }
+                    }));
+                }
                 return Ok(());
             }
             let name = PathBuf::from(text(|p| args.ResultFilePath(p)));

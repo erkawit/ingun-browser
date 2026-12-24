@@ -546,6 +546,36 @@ def main():
             b.send("close", id=t["id"])
         b.wait("one tab", lambda d: len(d["dump"]["tabs"]) == 1)
 
+    def ask_where():
+        if not (WINDOWS or MAC):
+            return
+        other = downloads / "other"
+        other.mkdir()
+        b.send("set", key="ask_where", value=True)
+
+        def fetch(path):
+            b.send("open", url=site + "/file.bin")
+            b.wait(str(path), lambda d: any(x["path"] == str(path) and x["state"] == "done" for x in d["downloads"]))
+            assert path.stat().st_size == 5000
+            b.wait("empty tab closed", lambda d: len(d["dump"]["tabs"]) == 1)
+
+        (other / "mine.bin").write_text("old")
+        b.send("nextPick", path=str(other / "mine.bin"))
+        fetch(other / "mine.bin")
+        # The next one starts in the same folder.
+        fetch(other / "file.bin")
+        # A file that is not wanted after all.
+        count = len(b.dump()["downloads"])
+        b.send("nextPick", path=None)
+        b.send("open", url=site + "/file.bin")
+        time.sleep(2)
+        d = b.wait("nothing left", lambda d: len(d["dump"]["tabs"]) == 1 and d["dump"]["downloads"] == 0)
+        assert len(d["downloads"]) == count, d["downloads"]
+        assert not (other / "file (1).bin").exists()
+        # The download folder is still the old one.
+        b.send("set", key="ask_where", value=False)
+        fetch(next(p for p in (downloads / f"file ({n}).bin" for n in range(1, 99)) if not p.exists()))
+
     def blocking():
         b.open(site + "/ads", "Ads")
         b.wait_eval("blocked script", "window.result", "failed")
@@ -834,7 +864,7 @@ def main():
     for name, run in [
         ("start page", start_page), ("navigate", navigate), ("in-page address", in_page_address), ("tabs", tabs),
         ("sleeping tabs", sleeping), ("popup blocking", popups), ("bookmarks", bookmarks), ("address bar", address_bar),
-        ("shortcuts", shortcuts), ("edit menu", edit_menu), ("printing", printing), ("find in page", find), ("zoom", zoom), ("downloads", download), ("ad blocking", blocking), ("capture", capture), ("pdf", pdf), ("account", account), ("theme", theme),
+        ("shortcuts", shortcuts), ("edit menu", edit_menu), ("printing", printing), ("find in page", find), ("zoom", zoom), ("downloads", download), ("ask where to save", ask_where), ("ad blocking", blocking), ("capture", capture), ("pdf", pdf), ("account", account), ("theme", theme),
         ("private window", private), ("history", history), ("dead link", dead_link), ("second launch", second_launch),
     ]:
         step(name, run)

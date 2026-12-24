@@ -192,9 +192,23 @@ fn watch_downloads() {
 
 unsafe extern "C-unwind" fn choose(this: &AnyObject, name: Sel, download: &WKDownload, answer: &NSURLResponse, file: &NSString, done: &Block<dyn Fn(*const NSURL)>) {
     running::note(download.retain());
-    if let Some(old) = CHOOSE.get() {
-        unsafe { old(this, name, download, answer, file, done) };
+    let Some(old) = CHOOSE.get() else { return };
+    if !running::asking() {
+        return unsafe { old(this, name, download, answer, file, done) };
     }
+    // wry answers at once. Its answer is held back until the user has chosen a place.
+    let (url, engine) = (download.retain().url(), done.copy());
+    let hold = RcBlock::new(move |place: *const NSURL| {
+        if place.is_null() {
+            return engine.call((place,));
+        }
+        let engine = engine.clone();
+        running::wait(url.clone(), Box::new(move |path| {
+            let place = path.map(|p| NSURL::fileURLWithPath_isDirectory(&NSString::from_str(&p.to_string_lossy()), false));
+            engine.call((place.as_ref().map_or(std::ptr::null(), Retained::as_ptr),));
+        }));
+    });
+    unsafe { old(this, name, download, answer, file, &hold) };
 }
 
 pub type Operation = Retained<WKDownload>;
@@ -463,6 +477,11 @@ pub fn print(_name: &str, _order: &crate::app::print::Order, _pages: &[(crate::p
 }
 
 pub fn print_dialog(_window: &Window, _name: &str, _pages: Vec<(crate::pdf::Asker, u32, [f64; 2])>) {}
+
+#[cfg_attr(feature = "testing", allow(dead_code))]
+pub fn pick_place(window: &Window, folder: &Path, name: &str) -> Option<PathBuf> {
+    rfd::FileDialog::new().set_parent(window).set_directory(folder).set_file_name(name).save_file()
+}
 
 #[cfg_attr(feature = "testing", allow(dead_code))]
 pub fn pick_target(window: &Window, folder: &Path, name: &str) -> Option<PathBuf> {

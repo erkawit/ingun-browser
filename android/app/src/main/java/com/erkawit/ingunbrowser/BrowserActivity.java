@@ -422,7 +422,7 @@ public class BrowserActivity extends Activity {
         view.setWebViewClient(new WebHooks.Client(this, tab));
         view.setWebChromeClient(new WebHooks.Chrome(this, tab));
         view.setDownloadListener((url, agent, disposition, type, length) -> {
-            Runnable save = () -> withStorage(() -> Downloads.start(this, view, cookies(tab), url, agent, disposition, type));
+            Runnable save = () -> Downloads.start(this, view, cookies(tab), url, agent, disposition, type);
             boolean attachment = disposition != null && disposition.toLowerCase(java.util.Locale.ROOT).startsWith("attachment");
             if ("application/pdf".equals(type) && !attachment && Address.isWeb(url)) Downloads.openPdf(this, view, cookies(tab), url, agent, tab.isPrivate, save);
             else save.run();
@@ -858,6 +858,7 @@ public class BrowserActivity extends Activity {
             titles[i] = Address.ENGINES[i][1];
         }
         choice(content, R.string.engine, "engine", "google", ids, titles, () -> {});
+        toggle(content, R.string.ask_where, "ask_where", false, () -> {});
         toggle(content, R.string.block, "block", true, session::applySettings);
         setting(content, getString(R.string.clear_data), getString(R.string.clear_data_note), v -> confirm(R.string.clear_data, this::clearData));
         setting(content, getString(R.string.default_browser), null, v -> requestDefault());
@@ -1140,7 +1141,7 @@ public class BrowserActivity extends Activity {
         }
         if (image != null) {
             names.add(getString(R.string.save_image));
-            runs.add(() -> withStorage(() -> Downloads.start(this, tab.view, cookies(tab), image, agent(tab.desktop), null, null)));
+            runs.add(() -> Downloads.start(this, tab.view, cookies(tab), image, agent(tab.desktop), null, null));
         }
         if (names.isEmpty()) return;
         new AlertDialog.Builder(this)
@@ -1195,7 +1196,7 @@ public class BrowserActivity extends Activity {
     }
 
     /** Before Android 10 an app needs permission to write to the Download folder. */
-    private void withStorage(Runnable run) {
+    void withStorage(Runnable run) {
         if (Build.VERSION.SDK_INT >= 29 || checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED) {
             run.run();
         } else if (permission == null) {

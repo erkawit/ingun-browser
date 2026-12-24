@@ -9,7 +9,7 @@ pub mod update;
 
 use account::Account;
 use crate::{
-    Msg, Proxy, Source, TabId, WinId, address, import, menu, pdf, platform,
+    Msg, Proxy, Source, TabId, WinId, address, import, menu, pdf, platform, running,
     store::{Bookmark, File, SavedTab, SavedWindow, Store, now},
     view::{self, Host},
 };
@@ -257,6 +257,9 @@ pub struct App {
     updates: update::Updates,
     /// The update that waits to be installed was shown since the start.
     asked: bool,
+    /// What the tests answer when the app asks where files go.
+    #[cfg(feature = "testing")]
+    picks: Vec<Option<PathBuf>>,
     #[cfg(target_os = "macos")]
     menu_bar: Option<muda::Menu>,
 }
@@ -287,6 +290,8 @@ impl App {
             last_tick: Instant::now(),
             last_sweep: Instant::now(),
             done: false,
+            #[cfg(feature = "testing")]
+            picks: Vec::new(),
             #[cfg(target_os = "macos")]
             menu_bar: None,
         }
@@ -300,6 +305,7 @@ impl App {
 
     pub fn start(&mut self, target: &Target, urls: Vec<String>, private: bool) {
         platform::prepare_filter(&self.store.settings, &self.proxy);
+        running::ask(self.store.settings.ask_where);
         self.rebuild_menu_bar();
         let session = std::mem::take(&mut self.store.session);
         if private {
@@ -1563,6 +1569,8 @@ impl App {
                     self.set("download_dir", &json!(folder));
                 }
             }
+            #[cfg(feature = "testing")]
+            "nextPick" => self.picks.push(command["path"].as_str().map(PathBuf::from)),
             "set" => self.set(text("key"), &command["value"]),
             "account" => self.account_command(win, command),
             "login" => self.offer_command(win, command),
@@ -1600,6 +1608,7 @@ impl App {
     }
 
     fn settings_changed(&mut self) {
+        running::ask(self.store.settings.ask_where);
         self.store.touch(File::Settings);
         self.backup_soon();
         self.changed = true;

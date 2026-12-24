@@ -1,7 +1,7 @@
 //! The engine's own objects for downloads that are under way, to ask how far they are and to stop them.
 
 use crate::platform::Operation;
-use std::cell::RefCell;
+use std::{cell::{Cell, RefCell}, path::Path};
 
 pub trait Transfer {
     fn url(&self) -> String;
@@ -13,6 +13,33 @@ pub trait Transfer {
 thread_local! {
     /// The number is 0 until the app has heard of the download.
     static RUNNING: RefCell<Vec<(u64, Operation)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Tells the engine where a download goes, or without a path that it is not wanted.
+pub type Answer = Box<dyn FnOnce(Option<&Path>)>;
+
+thread_local! {
+    static ASK: Cell<bool> = const { Cell::new(false) };
+    /// Downloads that wait for the user to choose a place, by address.
+    static WAITING: RefCell<Vec<(String, Answer)>> = const { RefCell::new(Vec::new()) };
+}
+
+pub fn ask(on: bool) {
+    ASK.set(on);
+}
+
+/// The development build for Linux always saves to the download folder.
+pub fn asking() -> bool {
+    ASK.get() && !cfg!(target_os = "linux")
+}
+
+#[cfg_attr(target_os = "linux", allow(dead_code))]
+pub fn wait(url: String, answer: Answer) {
+    WAITING.with_borrow_mut(|w| w.push((url, answer)));
+}
+
+pub fn waiting(url: &str) -> Option<Answer> {
+    WAITING.with_borrow_mut(|w| w.iter().position(|(u, _)| u == url).map(|i| w.remove(i).1))
 }
 
 /// The engine is about to start a download.

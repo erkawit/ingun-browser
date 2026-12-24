@@ -61,6 +61,7 @@ final class Session {
             }
         }
         restore();
+        new Thread(() -> Arrivals.settle(context)).start();
     }
 
     private Session(Session browser) {

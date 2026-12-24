@@ -14,7 +14,8 @@
       {
         "title": "การดาวน์โหลด",
         "items": [
-          "เมนูดาวน์โหลดเปิดขึ้นเองเมื่อเริ่มดาวน์โหลด รวมถึงลิงก์ไฟล์ที่กดจากโปรแกรมอื่น"
+          "เมนูดาวน์โหลดเปิดขึ้นเองเมื่อเริ่มดาวน์โหลด รวมถึงลิงก์ไฟล์ที่กดจากโปรแกรมอื่น",
+          "เลือกให้ถามที่เก็บไฟล์ก่อนดาวน์โหลดได้ในการตั้งค่า โดยเริ่มที่โฟลเดอร์ล่าสุด"
         ]
       },
       {
@@ -36,7 +37,8 @@
       {
         "title": "Downloads",
         "items": [
-          "The download menu opens by itself when a download starts, also for file links from other apps"
+          "The download menu opens by itself when a download starts, also for file links from other apps",
+          "A setting asks where to save each file, starting in the folder you chose last"
         ]
       },
       {

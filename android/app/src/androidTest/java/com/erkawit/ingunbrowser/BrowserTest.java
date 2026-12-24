@@ -574,6 +574,25 @@ public class BrowserTest {
     }
 
     @Test
+    public void asksWhereFilesGo() throws IOException {
+        app.onActivity(a -> a.session.store.settings.edit().putBoolean("ask_where", true).commit());
+        open("one");
+        eval("const a=document.createElement('a');a.href='/icon.png';a.download='chosen.png';a.click()");
+        SystemClock.sleep(3000);
+        screen("app-where");
+        press("Save");
+        waitFor("a place", a -> !a.session.store.text("last_place", "").isEmpty());
+        Uri place = Uri.parse(get(a -> a.session.store.text("last_place", "")));
+        waitFor("the file", a -> {
+            try (InputStream in = a.getContentResolver().openInputStream(place)) {
+                return BitmapFactory.decodeStream(in) != null;
+            } catch (IOException | SecurityException e) {
+                return false;
+            }
+        });
+    }
+
+    @Test
     public void importsFiles() {
         int before = get(a -> a.session.store.bookmarks("").size());
         app.onActivity(a -> a.importFile("<!DOCTYPE NETSCAPE-Bookmark-file-1><DL><DT><A HREF=\"https://import.example/?a=1&amp;b=2\" ADD_DATE=\"1\">A &amp; B</A></DL>"));
