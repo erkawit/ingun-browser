@@ -848,7 +848,9 @@ def main():
         b.wait_eval("backup", "!!account.backup&&!account.backupError", True, ui=True)
         screenshot(shots, "account")
         backup = next(root.glob("*.ingun")).read_text("utf-8")
-        assert "s3c" not in backup and "import.example" not in backup and "127.0.0.1" not in backup, "the backup must be encrypted"
+        # Each of these has a character that Base64 lacks. Something short such as "s3c" turns up in it by chance.
+        for text in ("key-1", "import.example", "127.0.0.1"):
+            assert text not in backup, f"the backup must be encrypted, but shows {text}"
         ask("delete")
         state("none")
         assert not (profile / "account.ingun").exists()
