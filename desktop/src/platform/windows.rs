@@ -3,7 +3,7 @@ use crate::{Msg, Proxy, Source, block, capture::{self, Piece, Sink}, keys, store
 use muda::ContextMenu;
 use serde_json::json;
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     collections::VecDeque,
     path::Path,
     rc::Rc,
@@ -60,6 +60,8 @@ struct Blocking {
 thread_local! {
     /// Whether the user caused each window.open that wry has yet to report, oldest first.
     static POPUPS: RefCell<VecDeque<bool>> = const { RefCell::new(VecDeque::new()) };
+    /// Whether the next view is for a tab that a page opened.
+    static OPENED: Cell<bool> = const { Cell::new(false) };
     static BLOCKING: RefCell<Blocking> = const { RefCell::new(Blocking { enabled: false, allowed: Vec::new() }) };
 }
 
@@ -81,6 +83,7 @@ fn theme(dark: bool) -> Theme {
 }
 
 pub fn configure_popup<'a>(builder: WebViewBuilder<'a>, opener: &NewWindowOpener) -> WebViewBuilder<'a> {
+    OPENED.set(true);
     builder.with_environment(opener.environment.clone())
 }
 
@@ -206,7 +209,7 @@ fn hook_tab(view: &WebView, id: u32, proxy: &Proxy) -> Result<()> {
             &mut 0,
         )?;
         hook_pdf(&webview)?;
-        catch_pdf(&webview)?;
+        catch_pdf(&webview, OPENED.take())?;
         let crashed = send(Msg::Crashed);
         webview.add_ProcessFailed(
             &ProcessFailedEventHandler::create(Box::new(move |_, args| {

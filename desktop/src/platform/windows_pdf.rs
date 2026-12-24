@@ -2,6 +2,7 @@
 
 use super::windows::devtools;
 use crate::pdf::Asker;
+use base64::{Engine, prelude::BASE64_STANDARD};
 use serde_json::{Value, json};
 use std::{
     cell::{Cell, RefCell},
@@ -62,26 +63,37 @@ const MARK: &str = "x-ingun=1";
 
 /// Lets the engine treat PDF files that would fill a tab as downloads, which the app then shows
 /// itself. The engine's viewer needs several times the memory. PDF files inside a page stay with it.
-pub fn catch_pdf(webview: &ICoreWebView2) -> Result<()> {
+/// `opened` is for a tab that a page opened.
+pub fn catch_pdf(webview: &ICoreWebView2, opened: bool) -> Result<()> {
     if !crate::pdf::AVAILABLE {
         return Ok(());
     }
     let main = Rc::new(RefCell::new(String::new()));
-    let frame = main.clone();
+    let empty = Rc::new(Cell::new(opened));
+    let (frame, unused) = (main.clone(), empty.clone());
     let paused = DevToolsProtocolEventReceivedEventHandler::create(Box::new(move |webview, args| {
         let (Some(webview), Some(args)) = (webview, args) else { return Ok(()) };
         let event: Value = serde_json::from_str(&text(|p| unsafe { args.ParameterObjectAsJson(p) })).unwrap_or_default();
         let id = &event["requestId"];
-        let (method, parameters) = match as_download(&event).filter(|_| frame.borrow().is_empty() || event["frameId"] == json!(*frame.borrow())) {
-            Some(headers) => (w!("Fetch.continueResponse"), json!({"requestId": id, "responseCode": event["responseStatusCode"], "responseHeaders": headers})),
-            None => (w!("Fetch.continueRequest"), json!({"requestId": id})),
+        let fills_tab = frame.borrow().is_empty() || event["frameId"] == json!(*frame.borrow());
+        let first = fills_tab && unused.replace(false);
+        let (method, parameters) = match as_download(&event).filter(|_| fills_tab) {
+            // The engine closes a tab that starts with a download. A page that loads the file again
+            // makes it the second thing in the tab. What a form sent is not sent twice.
+            Some(_) if first && event["request"]["method"] == json!("GET") => {
+                let headers = json!([{"name": "Content-Type", "value": "text/html"}]);
+                let page = BASE64_STANDARD.encode("<script>location.reload()</script>");
+                (w!("Fetch.fulfillRequest"), json!({"requestId": id, "responseCode": 200, "responseHeaders": headers, "body": page}))
+            }
+            Some(headers) if !first => (w!("Fetch.continueResponse"), json!({"requestId": id, "responseCode": event["responseStatusCode"], "responseHeaders": headers})),
+            _ => (w!("Fetch.continueRequest"), json!({"requestId": id})),
         };
         devtools(&webview, method, &parameters, |_| {});
         Ok(())
     }));
     unsafe { webview.GetDevToolsProtocolEventReceiver(w!("Fetch.requestPaused"))?.add_DevToolsProtocolEventReceived(&paused, &mut 0)? };
     watch(webview, &main, || {});
-    watch_opened(webview, main)
+    if opened { watch_opened(webview, main, empty) } else { Ok(()) }
 }
 
 /// Asks for a look at every answer that fills a frame, and notes which frame is the tab itself.
@@ -101,7 +113,7 @@ fn watch(webview: &ICoreWebView2, main: &Rc<RefCell<String>>, done: impl FnOnce(
 
 /// A tab that a page opened gets new contents from the engine, which know nothing of what was asked
 /// before. So this asks again when the first page starts, and loads a PDF that was faster again.
-fn watch_opened(webview: &ICoreWebView2, main: Rc<RefCell<String>>) -> Result<()> {
+fn watch_opened(webview: &ICoreWebView2, main: Rc<RefCell<String>>, empty: Rc<Cell<bool>>) -> Result<()> {
     let (starts, again) = (Cell::new(true), main.clone());
     let starting = NavigationStartingEventHandler::create(Box::new(move |webview, _| {
         if let Some(webview) = webview.filter(|_| starts.replace(false)) {
@@ -109,12 +121,12 @@ fn watch_opened(webview: &ICoreWebView2, main: Rc<RefCell<String>>) -> Result<()
         }
         Ok(())
     }));
-    let first = Cell::new(true);
     let completed = NavigationCompletedEventHandler::create(Box::new(move |webview, _| {
-        let Some(webview) = webview.filter(|_| first.replace(false)) else { return Ok(()) };
-        let (view, main) = (webview.clone(), main.clone());
+        let Some(webview) = webview.filter(|_| empty.get()) else { return Ok(()) };
+        let (view, main, empty) = (webview.clone(), main.clone(), empty.clone());
         let answer = ExecuteScriptCompletedHandler::create(Box::new(move |_, is_pdf| {
             if is_pdf == "true" {
+                empty.set(false);
                 let shown = view.clone();
                 watch(&view, &main, move || drop(unsafe { shown.Reload() }));
             }
