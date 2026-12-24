@@ -109,3 +109,7 @@ function updateChecked(result) {
 $('renew').addEventListener('click', () => update ? closeUpdate() : post('update', { do: 'show' }));
 document.addEventListener('keydown', e => { if (update && e.key === 'Escape') closeUpdate(); });
 addEventListener('resize', () => { if (update) placeUpdate(); });
+
+// The last script: only now can the interface take messages.
+applyTheme();
+post('ready', { lang: navigator.language });

@@ -168,6 +168,3 @@ function startPrint() {
   job.go.textContent = t('sending');
   askPrint('start', { order: { printer: f.printer.value, copies: Math.min(Math.max(Math.round(+f.copies.value) || 1, 1), 999), color: !!f.color.value, duplex: +f.sides.value, paper: +f.paper.value, turn: job.web ? 'auto' : f.turn.value, fit: !job.web && f.scale.value === 'fit', pages: chosen } });
 }
-
-applyTheme();
-post('ready', { lang: navigator.language });
