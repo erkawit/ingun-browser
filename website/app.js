@@ -8,14 +8,16 @@ const EN = {
   soi1:"Chicken khao soi in rich coconut broth", soi2:"20 min prep, 40 min simmer, serves 4",
   a1:"Tabs you are not looking at should rest", a2:"Most of a browser’s RAM goes to pages left open. IngUn Browser puts unused tabs to sleep, then reloads the page when you come back.", a3:"Choose from three levels. Tabs that play sound or hold text you typed keep running. The times shown are for Windows and Mac.", a4:"Rest unused tabs",
   v1:"Never", v2:"Balanced (5 min)", v3:"Save most (1 min)", n6:"RAM results",
-  r1:"The start page uses 62 MB of RAM", r2:"We compared it with Chrome, Edge and Firefox on the same Windows setup. With every tab kept awake, IngUn Browser uses slightly less than Chrome and Edge. The large drop comes from resting tabs.",
-  r3:"Measured on 23 December 2026 on GitHub Actions Windows machines, with new profiles, median of 3 runs. The start page was measured 20 seconds after opening and the five sites after 45 seconds, except the row with resting tabs, measured after 2 minutes. The sites were Wikipedia, GitHub, BBC News, MDN and Hacker News. Results on your device may differ.", r4:"See the measuring script",
+  r1:"The start page uses 62 MB of RAM", r2:"We compared it with Chrome, Edge and Firefox on the same Windows setup. The start page and a PDF use the least of the four. With five sites open, the saving comes from resting tabs. With no resting tabs it uses about as much as Chrome and slightly more than Edge.",
+  r3:"Measured on 24 December 2026 on GitHub Actions Windows machines, with new profiles, median of 3 runs. The start page and the PDF were measured 20 seconds after opening and the five sites after 45 seconds, except the row with resting tabs, measured after about 2 minutes. The sites were Wikipedia, GitHub, BBC News, MDN and Hacker News. Results on your device may differ.", r4:"See the measuring script",
   e1:"It uses the web engine your device already has", e2:"Most browsers carry a large engine of their own. IngUn Browser uses the one the system provides, so the app is smaller and the engine gets its security updates along with the system.",
   e3:"Built on Chromium like Microsoft Edge, and updates itself automatically", e4:"The same engine as Safari, updated with macOS", e5:"Built on Chromium and updated through Google Play",
   e6:"The trade-off: Firefox add-ons will not work, and pages may look slightly different between Mac and Windows.",
-  f1:"The tools you need, familiar from Firefox", f2:"What the first version has on Windows, Mac and Android",
+  f1:"The tools you need, familiar from Firefox", f2:"What the first version has on Windows, Mac and Android. Some things work differently on each system.",
   g1:"Tabs", g1a:"Reopen your tabs when the app starts", g1b:"Reopen a tab you just closed", g1c:"Rest unused tabs", g2:"Search and save", g2a:"One box for addresses and searches", g2b:"Bookmarks and history", g2c:"Download manager",
   g3:"Privacy", g3a:"Private window that keeps no history once closed", g3b:"Block ads and trackers, with an off switch per site", g3c:"Clear browsing data", g4:"Reading", g4a:"Find words in a page", g4b:"Zoom pages in and out", g4c:"Light and dark themes",
+  g5:"An account on your device", g5a:"Passwords stored encrypted on your device", g5b:"Recovery code and backup file for moving devices", g5c:"Import bookmarks and passwords from other browsers",
+  g6:"PDF and saving pages", g6a:"Built-in PDF viewer, can be the default on Windows", g6b:"Print web pages and PDF files", g6c:"Capture a whole page as PNG or PDF",
   k0:"Firefox-style shortcuts on your computer", l1:"Light by day, dark by night", l2:"Choose a theme, or follow your device’s setting. Press a picture to try it on this page.",
   d1:"The first version is in development", d2:"The app passes its automated tests on Windows, Mac and Android, but it is not open for download yet.", d3:"Follow progress on GitHub",
   dn:"One coffee buys this project a little more time...", db:"Donate with Buy Me a Coffee", top:"Back to top"
@@ -62,11 +64,11 @@ function drawNaps() {
 }
 $("lv").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { level = b.dataset.l; drawNaps(); } });
 
-// Memory bars. Both groups share one scale, so lengths compare across them.
+// Memory bars. All groups share one scale, so lengths compare across them.
 function drawBars() {
-  const max = Math.max(...[...RAM.start, ...RAM.five].map(r => r[1]));
+  const max = Math.max(...Object.values(RAM).flat().map(r => r[1]));
   const sub = { rest:T("โหมดประหยัดสุด พักแท็บแล้ว", "save-most mode, tabs resting"), awake:T("ไม่พักแท็บ", "every tab awake") };
-  $("bars").innerHTML = [[T("หน้าเริ่มต้น", "Start page"), RAM.start], [T("เปิด 5 เว็บ", "Five sites open"), RAM.five]].map(([h, rows]) => `<div><h3>${h}</h3><ul>${rows.map(([n, v, s]) => `<li${n === "IngUn" ? ' class="us"' : ""}><span>${n}${s ? `<small>${sub[s]}</small>` : ""}</span><div><i style="width:${v / max * 100}%"></i><b>${v.toLocaleString("en")} MB</b></div></li>`).join("")}</ul></div>`).join("");
+  $("bars").innerHTML = [[T("หน้าเริ่มต้น", "Start page"), RAM.start], [T("เปิด PDF 100 หน้า", "A 100-page PDF"), RAM.pdf], [T("เปิด 5 เว็บ", "Five sites open"), RAM.five]].map(([h, rows]) => `<div><h3>${h}</h3><ul>${rows.map(([n, v, s]) => `<li${n === "IngUn" ? ' class="us"' : ""}><span>${n}${s ? `<small>${sub[s]}</small>` : ""}</span><div><i style="width:${v / max * 100}%"></i><b>${v.toLocaleString("en")} MB</b></div></li>`).join("")}</ul></div>`).join("");
 }
 
 // Shortcuts: the same keys Firefox uses
@@ -104,7 +106,7 @@ function draw() {
   drawWin(); drawNaps(); drawBars(); drawKeys(); drawModes(); drawGet(); drawTheme();
 }
 for (const a of all("[data-repo]")) a.href = R.repo;
-$("method").href = R.repo + "/blob/cde0047015f888e8403aeb3d7073257a2b894827/desktop/tests/memory.py";
+$("method").href = R.repo + "/blob/78482f74ef9315c0980fa93d8183b2da43589f38/desktop/tests/memory.py";
 $("lang").addEventListener("click", () => { lang = lang === "en" ? "th" : "en"; save("lang", lang); draw(); });
 draw();
 }
