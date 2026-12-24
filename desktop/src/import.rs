@@ -11,6 +11,7 @@ use std::{
     fs,
     path::{Path, PathBuf},
     ptr,
+    sync::atomic::{AtomicU32, Ordering},
 };
 
 const HISTORY: usize = 5000;
@@ -156,7 +157,8 @@ unsafe extern "C" {
 /// Runs a query with two text and two number columns. The other browser may be running and hold
 /// its file, so this reads a copy and removes it again.
 fn query(file: &Path, sql: &str) -> Vec<(String, String, i64, i64)> {
-    let copy = std::env::temp_dir().join(format!("ingun-import-{}", std::process::id()));
+    static COPIES: AtomicU32 = AtomicU32::new(0);
+    let copy = std::env::temp_dir().join(format!("ingun-import-{}-{}", std::process::id(), COPIES.fetch_add(1, Ordering::Relaxed)));
     let _ = fs::remove_dir_all(&copy);
     let made = fs::create_dir_all(&copy).and_then(|()| fs::copy(file, copy.join("db")));
     let _ = fs::copy(format!("{}-wal", file.display()), copy.join("db-wal"));
