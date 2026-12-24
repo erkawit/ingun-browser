@@ -174,12 +174,16 @@ def screenshot(folder, name):
             "[System.Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location,[System.Drawing.Point]::Empty,$b.Size);"
             f"$i.Save('{path}')"
         )
-        command = ["powershell", "-NoProfile", "-Command", script]
+        return powershell(script)
     elif MAC:
         command = ["screencapture", "-x", path]
     else:
         command = ["import", "-window", "root", path]
     subprocess.run(command, timeout=60, check=False)
+
+
+def powershell(script):
+    subprocess.run(["powershell", "-NoProfile", "-Command", script], timeout=60, check=False)
 
 
 def press(*keys):
@@ -362,22 +366,38 @@ def main():
             b.send("print")
             print_dialog("print")
 
-    def print_dialog(name):
-        """The system dialog must open and take the keyboard, so that Enter prints."""
+    def print_dialog(name, target=None):
+        """The system dialog must open and take the keyboard. Enter then prints, which is tried with a target."""
         import ctypes
 
         def dialog():
-            kind = ctypes.create_unicode_buffer(99)
-            ctypes.windll.user32.GetClassNameW(ctypes.windll.user32.GetForegroundWindow(), kind, 99)
-            return kind.value
+            window, kind, title = ctypes.windll.user32.GetForegroundWindow(), ctypes.create_unicode_buffer(99), ctypes.create_unicode_buffer(99)
+            ctypes.windll.user32.GetClassNameW(window, kind, 99)
+            ctypes.windll.user32.GetWindowTextW(window, title, 99)
+            return window if kind.value == "#32770" else 0, title.value
 
-        end = time.time() + 15
-        while dialog() != "#32770" and time.time() < end:
-            time.sleep(0.3)
-        screenshot(shots, name)
-        assert dialog() == "#32770", f"no print dialog: {dialog()}"
-        press("escape")
-        time.sleep(1)
+        def wait_for(what, old=0):
+            end = time.time() + 15
+            while dialog()[0] in (0, old) and time.time() < end:
+                time.sleep(0.3)
+            assert dialog()[0] not in (0, old), f"no {what}: {dialog()}"
+            return dialog()[0]
+
+        try:
+            first = wait_for("print dialog")
+        finally:
+            screenshot(shots, name)
+        if not target:
+            press("escape")
+            time.sleep(1)
+            return
+        press("enter")
+        try:
+            wait_for("question for a file name", first)
+            time.sleep(1)
+        finally:
+            screenshot(shots, name + "-file")
+        powershell(f"Add-Type -AssemblyName System.Windows.Forms;[System.Windows.Forms.SendKeys]::SendWait('{str(target).replace('~', '{~}')}{{ENTER}}')")
 
     def find():
         b.open(site + "/two", "Two")
@@ -468,6 +488,24 @@ def main():
         if WINDOWS:
             b.send("print")
             print_dialog("print-pdf")
+            # Enter alone has to print, here into a new PDF file.
+            short, printed = root / "short.pdf", root / "printed.pdf"
+            short.write_bytes(make_pdf(["Sheet 1", "Sheet 2"]))
+            b.send("open", url=short.as_uri())
+            b.wait_eval("two pages", "pdf&&pdf.sizes.length", 2, ui=True)
+            powershell("(Get-CimInstance Win32_Printer -Filter \"Name='Microsoft Print to PDF'\")|Invoke-CimMethod -MethodName SetDefaultPrinter|Out-Null")
+            b.send("print")
+            print_dialog("print-enter", printed)
+            end = time.time() + 40
+            while not (printed.exists() and printed.stat().st_size > 1000) and time.time() < end:
+                time.sleep(0.5)
+            assert printed.exists(), "Enter printed nothing"
+            time.sleep(2)
+            b.send("open", url=printed.as_uri())
+            b.wait_eval("printed pages", "pdf&&pdf.sizes.length", 2, ui=True)
+            screenshot(shots, "printed")
+            b.send("close")
+            b.send("close")
         b.send("close")
         b.send("open", url=site + "/links")
         b.wait("links", lambda d: tab(d)["title"] == "Links")

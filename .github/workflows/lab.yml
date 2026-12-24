@@ -38,6 +38,19 @@ jobs:
               image.thumbnail((900, 900))
               image.save("small.jpg", quality=45)
               print("SHOT", path.replace("\\", "/"), base64.b64encode(open("small.jpg", "rb").read()).decode())
+  windows-test:
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with: { name: lab-exe, path: exe }
+      - run: python desktop/tests/e2e.py exe/ingun-browser.exe shots
+        timeout-minutes: 8
+        env: { PYTHONIOENCODING: utf-8 }
+      - if: always()
+        shell: python
+        run: *show
   sites-mac:
     runs-on: macos-15-intel
     steps:
