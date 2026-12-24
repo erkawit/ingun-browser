@@ -16,4 +16,4 @@ pub use macos::*;
 #[cfg(windows)]
 pub use windows::*;
 #[cfg(windows)]
-pub use windows_pdf::{Job, drop_rights, print_pdf, take_pdf};
+pub use windows_pdf::{Job, drop_rights, print_pdf, take_filled, take_pdf};

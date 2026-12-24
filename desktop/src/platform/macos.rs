@@ -218,6 +218,9 @@ pub fn apply_filter(view: &WebView) {
 /// WebKit lowers the priority of hidden views by itself.
 pub fn set_background(_view: &WebView, _background: bool) {}
 
+/// WebKit slows pages down by itself while they are not visible.
+pub fn freeze(_view: &WebView) {}
+
 /// Pages follow the window's appearance.
 pub fn set_theme(_view: &WebView, _dark: bool) {}
 
@@ -369,6 +372,10 @@ pub fn missing_engine(error: &str) {
 /// Only Windows needs this: WebKit has a light viewer of its own.
 pub fn take_pdf(_url: &str) -> Option<PathBuf> {
     None
+}
+
+pub fn take_filled(_url: &str) -> bool {
+    false
 }
 
 pub fn print_pdf(_window: &Window, _name: &str, _sizes: Vec<[f64; 2]>, _pages: crate::pdf::Asker) {}

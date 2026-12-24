@@ -32,7 +32,7 @@ PAGES = {
         addEventListener('keydown', e => { seen.push(e.key); if (e.key.toLowerCase() === 'k' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); document.title = 'Palette'; } })</script>""",
     "/login": """<title>Login</title><form action=/welcome><input name=login autocomplete=username><input type=password name=p><button id=go>Sign in</button></form>""",
     "/welcome": "<title>Welcome</title><p>signed in</p>",
-    "/links": "<title>Links</title><a id=pdf href=/doc.pdf>pdf</a><a id=saved href=/saved.pdf>saved</a><a id=blank target=_blank href=/paper>new tab</a>",
+    "/links": "<title>Links</title><a id=pdf href=/doc.pdf>pdf</a><a id=saved href=/saved.pdf>saved</a><a id=blank target=_blank href=/paper>new tab</a><a id=file target=_blank href=/moved>file</a>",
     "/dialog": "<title>Dialog</title>",
     "/auto": "<title>Auto</title><script>window.w=open('/child')</script>",
     # Builds with the testing feature treat localhost as a tracker.
@@ -78,6 +78,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
         elif path == "/ad.js":
             kind, body = "text/javascript", "1"
             self.server.ads += 1
+        elif path == "/moved":
+            self.send_response(302)
+            self.send_header("Location", "/file.bin")
+            self.send_header("Content-Length", "0")
+            return self.end_headers()
         elif path == "/file.bin":
             kind, body, extra = "application/octet-stream", "x" * 5000, {"Content-Disposition": 'attachment; filename="file.bin"'}
         elif path in ("/doc.pdf", "/saved.pdf", "/paper"):
@@ -422,8 +427,20 @@ def main():
             b.wait(name, lambda d: any(x["path"].endswith(name) and x["state"] == "done" for x in d["downloads"]))
             assert (downloads / name).stat().st_size == 5000
             b.wait("empty tab closed", lambda d: len(d["dump"]["tabs"]) == 1)
+        # As on GitHub: a link that opens a new tab, which is sent on to a file.
+        b.open(site + "/links", "Links")
+        b.eval("document.getElementById('file').click(),1")
+        b.wait("file from a new tab", lambda d: any(x["path"].endswith("file (2).bin") and x["state"] == "done" for x in d["downloads"]))
+        assert (downloads / "file (2).bin").stat().st_size == 5000
+        b.wait("back at the link", lambda d: len(d["dump"]["tabs"]) == 1 and tab(d)["title"] == "Links")
+        # The only tab of a window: the window stays.
+        b.send("new")
+        b.send("closeOthers", id=b.wait("two tabs", lambda d: len(d["dump"]["tabs"]) == 2)["dump"]["active"])
+        b.send("go", text=site + "/file.bin")
+        b.wait("fourth file", lambda d: any(x["path"].endswith("file (3).bin") and x["state"] == "done" for x in d["downloads"]))
+        b.wait("one tab stays", lambda d: len(d["dump"]["tabs"]) == 1)
         b.send("open", url="ingun:downloads")
-        b.wait_eval("download list", "document.querySelectorAll('.row').length", 2, ui=True)
+        b.wait_eval("download list", "document.querySelectorAll('.row').length", 4, ui=True)
         for t in b.dump()["dump"]["tabs"][1:]:
             b.send("close", id=t["id"])
         b.wait("one tab", lambda d: len(d["dump"]["tabs"]) == 1)
@@ -670,10 +687,36 @@ def main():
     def restored():
         d = b.wait("restored session", lambda d: tab(d)["title"] == "Tall" and not tab(d)["loading"])
         assert "Two" in titles(d) and d["awake"] == 1, f"other tabs start asleep: {d['awake']}"
+        visits = len(b.dump()["history"])
+        two = next(t["id"] for t in d["dump"]["tabs"] if t["title"] == "Two")
+        b.eval(f"nodes.get({two}).dispatchEvent(new PointerEvent('pointerenter')),1", ui=True)
+        b.wait("a tab under the pointer loads", lambda d: d["awake"] == 2 and not d["dump"]["tabs"][0]["loading"])
+        assert len(b.dump()["history"]) == visits
+        b.send("pin", id=two)
+        b.wait("pinned", lambda d: any(t["pinned"] for t in d["dump"]["tabs"]))
+
+    def ready_pins():
+        d = b.wait("a pinned tab loads by itself", lambda d: d["awake"] == 2 and not any(t["loading"] for t in d["dump"]["tabs"]))
+        pinned = d["dump"]["tabs"][0]
+        assert pinned["pinned"] and not pinned["asleep"] and d["dump"]["active"] != pinned["id"], d["dump"]["tabs"]
+        b.write({"freeze": True})
+        b.wait("frozen", lambda d: d["frozen"] == 1 and d["awake"] == 2)
+        time.sleep(2)
+        begin = time.time()
+        b.send("select", id=pinned["id"])
+        b.wait_eval("page of the frozen tab", "document.readyState", "complete")
+        print(f"  frozen tab answered after {time.time() - begin:.2f} s")
+        assert not tab(b.dump())["loading"], "it must not load again"
+        b.send("sleep", id=pinned["id"])
+        d = b.wait("put to sleep", lambda d: d["awake"] == 1)
+        time.sleep(1)
+        assert b.dump()["awake"] == 1, "a tab the user put to sleep stays asleep"
         b.send("clear", history=True, downloads=True, site=True)
         b.wait("cleared", lambda d: not d["history"] and not d["downloads"])
-
     step("restore session", restored)
+    step("quit with a pinned tab", b.quit)
+    b = Browser(binary, profile)
+    step("pinned tabs ready", ready_pins)
     step("quit again", b.quit)
     if b.process.poll() is None:
         b.process.kill()

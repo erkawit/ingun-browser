@@ -286,6 +286,13 @@ pub fn set_background(view: &WebView, background: bool) {
     let _ = view.set_memory_usage_level(if background { MemoryUsageLevel::Low } else { MemoryUsageLevel::Normal });
 }
 
+/// Stops a hidden page. Showing it again starts it again.
+pub fn freeze(view: &WebView) {
+    if let Ok(v) = view.webview().cast::<ICoreWebView2_3>() {
+        let _ = unsafe { v.TrySuspend(&TrySuspendCompletedHandler::create(Box::new(|_, _| Ok(())))) };
+    }
+}
+
 pub fn set_theme(view: &WebView, dark: bool) {
     let _ = view.set_theme(theme(dark));
 }

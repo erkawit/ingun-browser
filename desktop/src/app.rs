@@ -30,6 +30,8 @@ const ZOOM_STEPS: &[f64] = &[0.3, 0.5, 0.67, 0.8, 0.9, 1.0, 1.1, 1.2, 1.33, 1.5,
 const TRAIL_LIMIT: usize = 30;
 /// Some pages, such as news sites with live updates, never finish loading.
 const STUCK: Duration = Duration::from_secs(45);
+/// How long a pinned tab keeps working out of sight.
+const FREEZE: Duration = Duration::from_secs(60);
 
 type Target = EventLoopWindowTarget<Msg>;
 
@@ -42,6 +44,12 @@ struct Tab {
     view: Option<WebView>,
     loading: bool,
     pinned: bool,
+    /// The user put the tab to sleep, so it is not loaded ahead of time.
+    rested: bool,
+    /// The tab loads ahead of time: neither a visit nor a reason to show an error.
+    quiet: bool,
+    /// The page is paused but still in memory.
+    frozen: bool,
     muted: bool,
     playing: bool,
     /// "crash" or "error" when the interface shows a message in place of the page.
@@ -73,6 +81,9 @@ impl Tab {
             view: None,
             loading: false,
             pinned: false,
+            rested: false,
+            quiet: false,
+            frozen: false,
             muted: false,
             playing: false,
             problem: "",
@@ -103,6 +114,7 @@ impl Tab {
     fn drop_view(&mut self) -> Option<WebView> {
         self.loading = false;
         self.playing = false;
+        self.frozen = false;
         self.trail.pop();
         self.earlier.append(&mut self.trail);
         let excess = self.earlier.len().saturating_sub(TRAIL_LIMIT);
@@ -468,6 +480,9 @@ impl App {
         let previous = w.active;
         w.active = id;
         w.layout();
+        if let Some(tab) = w.tab_mut(id) {
+            (tab.rested, tab.quiet, tab.frozen) = (false, false, false);
+        }
         if previous != id
             && let Some(old) = w.tab_mut(previous)
         {
@@ -709,6 +724,7 @@ impl App {
         if self.last_sweep.elapsed() >= Duration::from_secs(10) || Self::tick_length() >= Duration::from_secs(10) {
             self.last_sweep = Instant::now();
             self.sweep();
+            self.warm_pins();
             if self.session_changed {
                 self.save_session();
             }
@@ -739,21 +755,72 @@ impl App {
     }
 
     /// Asks tabs that have been unused for long enough whether they can sleep.
-    fn sweep(&self) {
+    fn sweep(&mut self) {
         let Some((minutes, limit)) = self.store.settings.sleep_policy() else { return };
+        let ready_pins = self.store.settings.ready_pins;
+        if ready_pins {
+            self.freeze_pins(FREEZE);
+        }
         let mut idle: Vec<&Tab> = self
             .wins
             .iter()
             .flat_map(|w| w.tabs.iter().filter(|t| t.id != w.active))
-            .filter(|t| t.view.is_some() && !(t.loading && t.used.elapsed() < STUCK) && !t.playing && !self.active_downloads.values().any(|d| *d == t.id))
+            .filter(|t| !(t.pinned && ready_pins) && t.view.is_some() && !(t.loading && t.used.elapsed() < STUCK) && !t.playing && !self.active_downloads.values().any(|d| *d == t.id))
             .collect();
         idle.sort_by_key(|t| t.used);
-        let awake = self.wins.iter().flat_map(|w| &w.tabs).filter(|t| t.view.is_some()).count();
+        let awake = self.wins.iter().flat_map(|w| &w.tabs).filter(|t| t.view.is_some() && !(t.pinned && ready_pins)).count();
         let over = awake.saturating_sub(limit);
         for (i, tab) in idle.into_iter().enumerate() {
             let unused = tab.used.elapsed();
             if unused >= Duration::from_secs(minutes * 60) || (i < over && unused >= Duration::from_secs(10)) {
                 self.probe(tab);
+            }
+        }
+    }
+
+    /// Loads the next pinned tab ahead of time. One at a time, and only when nothing else loads,
+    /// so that the page in front is not slowed down.
+    fn warm_pins(&mut self) {
+        if !self.store.settings.ready_pins || self.wins.iter().flat_map(|w| &w.tabs).any(|t| t.loading && t.used.elapsed() < STUCK) {
+            return;
+        }
+        let next = self.wins.iter().find_map(|w| {
+            let cold = |t: &&Tab| t.pinned && !t.rested && t.view.is_none() && t.problem.is_empty() && address::is_web(&t.url);
+            w.tabs.iter().find(cold).map(|t| (w.host.id, t.id))
+        });
+        if let Some((win, id)) = next {
+            self.warm(win, id);
+        }
+    }
+
+    /// Loads a sleeping tab without showing it.
+    fn warm(&mut self, win: WinId, id: TabId) {
+        let Some(tab) = self.win(win).and_then(|w| w.tab(id)) else { return };
+        if tab.view.is_some() || !address::is_web(&tab.url) {
+            return;
+        }
+        self.wake(win, id);
+        if let Some(tab) = self.win_mut(win).and_then(|w| w.tab_mut(id)) {
+            tab.quiet = true;
+            if let Some(view) = &tab.view {
+                platform::set_background(view, true);
+            }
+        }
+        self.changed = true;
+    }
+
+    /// Pinned tabs that are kept ready stop working in the background, but come back at once.
+    fn freeze_pins(&mut self, unused: Duration) {
+        let downloads = &self.active_downloads;
+        for win in &mut self.wins {
+            for tab in win.tabs.iter_mut().filter(|t| t.pinned && t.id != win.active && !t.frozen && !t.loading && !t.playing) {
+                if tab.used.elapsed() >= unused
+                    && !downloads.values().any(|d| *d == tab.id)
+                    && let Some(view) = &tab.view
+                {
+                    platform::freeze(view);
+                    tab.frozen = true;
+                }
             }
         }
     }
@@ -886,6 +953,7 @@ impl App {
                 }
             }
             Msg::DownloadStart { tab, id, url, path } => {
+                let filled = platform::take_filled(&url);
                 if let Some(path) = platform::take_pdf(&url) {
                     if let Some(t) = self.tab_mut(tab) {
                         t.loading = true;
@@ -903,13 +971,13 @@ impl App {
                 let mut empty = false;
                 if let Some(t) = self.tab_mut(tab) {
                     t.loading = false;
-                    empty = t.title.is_empty() && !t.can_go_back();
+                    empty = filled || t.title.is_empty() && !t.can_go_back();
                 }
                 // A link that only started a download leaves an empty new tab behind.
-                if empty
-                    && let Some(win) = self.owner(tab)
-                    && self.win(win).is_some_and(|w| w.tabs.len() > 1)
-                {
+                if empty && let Some(win) = self.owner(tab) {
+                    if self.win(win).is_some_and(|w| w.tabs.len() == 1) {
+                        self.add_tab(win, HOME, None, true);
+                    }
                     self.close_tab(win, tab);
                     if let Some(w) = self.win_mut(win) {
                         w.closed.pop();
@@ -984,6 +1052,7 @@ impl App {
         tab.problem = "";
         if started {
             tab.used = Instant::now();
+            tab.frozen = false;
             tab.has_login = false;
             tab.started = url.into();
             if !url.is_empty() && address::host(url) != address::host(&tab.url) {
@@ -1005,9 +1074,11 @@ impl App {
             }
             // An empty address means nothing was shown, for example because the link was a download.
             let title = tab.title.clone();
-            if !private && view::is_recordable(url) {
+            let quiet = std::mem::take(&mut tab.quiet);
+            if !private && !quiet && view::is_recordable(url) {
                 self.store.visit(url, &title);
             }
+            self.warm_pins();
         }
         self.changed = true;
         self.session_changed = true;
@@ -1016,7 +1087,12 @@ impl App {
     fn fail(&mut self, id: TabId, problem: &'static str) {
         let Some(tab) = self.tab_mut(id) else { return };
         tab.drop_view();
-        tab.problem = problem;
+        if std::mem::take(&mut tab.quiet) {
+            // It gets another chance when the user opens it.
+            tab.rested = true;
+        } else {
+            tab.problem = problem;
+        }
         self.changed = true;
     }
 
@@ -1181,6 +1257,7 @@ impl App {
                 if let Some(w) = self.win_mut(win) {
                     w.last_state.clear();
                 }
+                self.warm_pins();
             }
             "layout" => {
                 w.top = command["top"].as_f64().unwrap_or(84.0);
@@ -1284,7 +1361,12 @@ impl App {
                     self.changed = true;
                 }
             }
+            // The pointer rests on a sleeping tab: it is probably about to be clicked.
+            "warm" => self.warm(win, id),
             "sleep" => {
+                if let Some(tab) = w.tab_mut(id) {
+                    tab.rested = true;
+                }
                 if id != active {
                     self.sleep(id, None);
                 } else if let Some(other) = w.tabs.iter().filter(|t| t.id != id).max_by_key(|t| t.used).map(|t| t.id) {
@@ -1612,7 +1694,10 @@ impl App {
                 "awake": self.wins.iter().flat_map(|w| &w.tabs).filter(|t| t.view.is_some()).count(),
                 "history": self.store.history, "downloads": self.store.downloads, "top": win.top,
                 "ready": win.ready,
+                "frozen": self.wins.iter().flat_map(|w| &w.tabs).filter(|t| t.frozen).count(),
             }));
+        } else if command["freeze"].is_boolean() {
+            self.freeze_pins(Duration::ZERO);
         } else if command["sweep"].is_boolean() {
             for tab in self.wins.iter().flat_map(|w| w.tabs.iter().filter(|t| t.id != w.active)) {
                 self.probe(tab);

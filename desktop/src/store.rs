@@ -28,6 +28,8 @@ pub struct Settings {
     pub restore: bool,
     /// max, balanced or off
     pub memory: String,
+    /// Load pinned tabs at the start and keep them loaded.
+    pub ready_pins: bool,
     pub block: bool,
     /// Sites where blocking is turned off.
     pub block_off: Vec<String>,
@@ -50,6 +52,7 @@ impl Default for Settings {
             homepage: String::new(),
             restore: true,
             memory: "balanced".into(),
+            ready_pins: true,
             block: true,
             block_off: Vec::new(),
             bookmark_bar: true,

@@ -6,7 +6,7 @@ use base64::{Engine, prelude::BASE64_STANDARD};
 use serde_json::{Value, json};
 use std::{
     cell::{Cell, RefCell},
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs,
     mem::size_of,
     os::windows::io::AsRawHandle,
@@ -49,6 +49,8 @@ use windows::{
 };
 
 thread_local! {
+    /// Files that new tabs ask for a second time; see `catch_pdf`.
+    static FILLED: RefCell<HashSet<String>> = RefCell::new(HashSet::new());
     /// Downloads that are PDF files to look at, by address.
     static FOUND: RefCell<HashMap<String, PathBuf>> = RefCell::new(HashMap::new());
 }
@@ -77,15 +79,18 @@ pub fn catch_pdf(webview: &ICoreWebView2, opened: bool) -> Result<()> {
         let id = &event["requestId"];
         let fills_tab = frame.borrow().is_empty() || event["frameId"] == json!(*frame.borrow());
         let first = fills_tab && unused.replace(false);
-        let (method, parameters) = match as_download(&event).filter(|_| fills_tab) {
-            // The engine closes a tab that starts with a download. A page that loads the file again
-            // makes it the second thing in the tab. What a form sent is not sent twice.
-            Some(_) if first && event["request"]["method"] == json!("GET") => {
-                let headers = json!([{"name": "Content-Type", "value": "text/html"}]);
-                let page = BASE64_STANDARD.encode("<script>location.reload()</script>");
-                (w!("Fetch.fulfillRequest"), json!({"requestId": id, "responseCode": 200, "responseHeaders": headers, "body": page}))
-            }
-            Some(headers) if !first => (w!("Fetch.continueResponse"), json!({"requestId": id, "responseCode": event["responseStatusCode"], "responseHeaders": headers})),
+        // The engine closes a tab that starts with a download and never says how the download ended.
+        // A page that asks for the file again makes it the second thing in the tab. What a form sent
+        // is not sent twice.
+        if first && event["request"]["method"] == json!("GET") && is_file(&event) {
+            FILLED.with_borrow_mut(|f| f.insert(event["request"]["url"].as_str().unwrap_or_default().to_owned()));
+            let headers = json!([{"name": "Content-Type", "value": "text/html"}]);
+            let page = BASE64_STANDARD.encode("<script>location.reload()</script>");
+            devtools(&webview, w!("Fetch.fulfillRequest"), &json!({"requestId": id, "responseCode": 200, "responseHeaders": headers, "body": page}), |_| {});
+            return Ok(());
+        }
+        let (method, parameters) = match as_download(&event).filter(|_| fills_tab && !first) {
+            Some(headers) => (w!("Fetch.continueResponse"), json!({"requestId": id, "responseCode": event["responseStatusCode"], "responseHeaders": headers})),
             _ => (w!("Fetch.continueRequest"), json!({"requestId": id})),
         };
         devtools(&webview, method, &parameters, |_| {});
@@ -140,10 +145,27 @@ fn watch_opened(webview: &ICoreWebView2, main: Rc<RefCell<String>>, empty: Rc<Ce
     }
 }
 
+fn header<'a>(event: &'a Value, name: &str) -> Option<&'a str> {
+    let headers = event["responseHeaders"].as_array()?;
+    headers.iter().find(|h| h["name"].as_str().is_some_and(|n| n.eq_ignore_ascii_case(name))).and_then(|h| h["value"].as_str())
+}
+
+/// Whether an answer is a PDF or a file that the engine saves instead of showing.
+fn is_file(event: &Value) -> bool {
+    let kind = header(event, "content-type").unwrap_or_default().split(';').next().unwrap_or_default().trim().to_ascii_lowercase();
+    let shown = ["json", "xml", "javascript", "ecmascript"].iter().any(|k| kind.contains(k));
+    event["responseStatusCode"] == json!(200) && (is_attachment(header(event, "content-disposition").unwrap_or_default()) || kind.starts_with("application/") && !shown)
+}
+
+/// Whether a tab only had the page that asks for this file again.
+pub fn take_filled(url: &str) -> bool {
+    FILLED.with_borrow_mut(|f| f.remove(url))
+}
+
 /// The headers that make a PDF a download, unless the answer is something else or already is one.
 fn as_download(event: &Value) -> Option<Vec<Value>> {
     let headers = event["responseHeaders"].as_array()?;
-    let find = |name: &str| headers.iter().find(|h| h["name"].as_str().is_some_and(|n| n.eq_ignore_ascii_case(name))).and_then(|h| h["value"].as_str());
+    let find = |name: &str| header(event, name);
     let kind = find("content-type")?.split(';').next()?.trim();
     let old = find("content-disposition").unwrap_or_default();
     if event["responseStatusCode"] != json!(200) || !kind.eq_ignore_ascii_case("application/pdf") || is_attachment(old) {

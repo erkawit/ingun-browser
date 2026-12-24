@@ -30,6 +30,7 @@ const TEXT = {
   lang: ['ภาษา', 'Language'], bar: ['แสดงแถบบุ๊กมาร์ก', 'Show bookmarks bar'],
   speed: ['ความเร็วและ RAM', 'Speed and memory'], memory: ['พักแท็บที่ไม่ได้ใช้', 'Put unused tabs to sleep'],
   memoryNote: ['แท็บที่พักจะคืน RAM และโหลดใหม่เมื่อคลิก แท็บที่กำลังเล่นเสียงหรือมีข้อความที่พิมพ์ค้างไว้จะไม่ถูกพัก', 'A sleeping tab gives its memory back and reloads when you click it. Tabs that play sound or hold text you typed stay awake.'],
+  readyPins: ['เตรียมแท็บที่ปักหมุดไว้ให้พร้อม', 'Keep pinned tabs ready'], readyPinsNote: ['โหลดแท็บที่ปักหมุดตั้งแต่เปิดโปรแกรม แล้วหยุดไว้ใน RAM เมื่อไม่ได้ใช้ คลิกแล้วขึ้นทันที แต่ใช้ RAM เพิ่มตามจำนวนแท็บ', 'Loads pinned tabs at the start and pauses them in memory while unused. They open at once, but each one uses memory.'],
   max: ['ประหยัด RAM ที่สุด (1 นาที)', 'Save the most (1 minute)'], balanced: ['สมดุล (5 นาที)', 'Balanced (5 minutes)'], off: ['ไม่พักแท็บ', 'Never'],
   browsing: ['การใช้งาน', 'Browsing'], engine: ['เครื่องมือค้นหา', 'Search engine'], homepage: ['หน้าแรก', 'Home page'], homepageNote: ['เว้นว่างเพื่อใช้หน้าเริ่มต้นของ IngUn', 'Leave empty for the IngUn start page'],
   restore: ['เปิดแท็บเดิมเมื่อเริ่มโปรแกรม', 'Reopen my tabs on start'], downloadDir: ['โฟลเดอร์ดาวน์โหลด', 'Download folder'], choose: ['เลือก…', 'Choose…'],
@@ -104,7 +105,7 @@ function layout() {
 
 // ---- Tabs ----
 const nodes = new Map();
-let drag = null;
+let drag = null, hover = 0;
 
 function makeTab(id) {
   const parts = { fav: el('span', { className: 'fav' }), snd: el('button', { className: 'snd', tabIndex: -1 }, icon('sound')), name: el('span', { className: 'name' }), shut: el('button', { className: 'shut', tabIndex: -1 }, icon('x')) };
@@ -139,6 +140,9 @@ function makeTab(id) {
   };
   node.addEventListener('pointerup', drop);
   node.addEventListener('pointercancel', drop);
+  // A sleeping tab starts to load while the pointer rests on it, before the click.
+  node.addEventListener('pointerenter', () => { hover = setTimeout(() => { if (node.classList.contains('asleep')) post('warm', { id }); }, 120); });
+  node.addEventListener('pointerleave', () => clearTimeout(hover));
   node.addEventListener('auxclick', e => { if (e.button === 1) { e.preventDefault(); post('close', { id }); } });
   node.addEventListener('contextmenu', e => { e.preventDefault(); post('tabMenu', { id }); });
   node.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') post('select', { id }); });
@@ -615,6 +619,7 @@ function drawSettings({ values, engines, downloadDir, version, engine, system, a
     row(t('bar'), '', toggle('bookmark_bar')),
     el('h2', {}, t('speed')),
     row(t('memory'), t('memoryNote'), choice('memory', [['max', t('max')], ['balanced', t('balanced')], ['off', t('off')]])),
+    row(t('readyPins'), t('readyPinsNote'), toggle('ready_pins')),
     el('h2', {}, t('browsing')),
     row(t('engine'), '', choice('engine', engines)),
     row(t('homepage'), t('homepageNote'), field('homepage', 'example.com')),
