@@ -139,6 +139,7 @@ public class BrowserActivity extends Activity {
             if (session.active == null) session.active = session.tabs.isEmpty() ? addTab("", false, null) : session.tabs.get(0);
             show(session.active);
         }
+        if (!Consent.asked(session.store)) Consent.ask(this, () -> {});
     }
 
     @Override
@@ -381,6 +382,7 @@ public class BrowserActivity extends Activity {
             if (tab.view.getParent() instanceof FrameLayout parent) parent.removeView(tab.view);
             page.addView(tab.view, Ui.cover());
             tab.view.requestFocus();
+            if (tab.crime != null) showWarning(tab);
         }
         refresh();
         limitAwake();
@@ -393,6 +395,7 @@ public class BrowserActivity extends Activity {
         if (tab.isPrivate) WebViewCompat.setProfile(view, Session.PRIVATE_PROFILE);
         tab.view = view;
         configure(tab);
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) WebViewCompat.addDocumentStartJavaScript(view, session.gamblingScript(), Set.of("*"));
         if (session.account.exists()) watchLogins(tab);
         if (tab.state != null && view.restoreState(tab.state) != null) {
             tab.state = null;
@@ -489,7 +492,7 @@ public class BrowserActivity extends Activity {
             }
             case "user" -> tab.loginUser = user;
             case "login" -> {
-                if (tab.isPrivate || message.optString("secret").isEmpty()) return;
+                if (tab.isPrivate || !Consent.given(session.store) || message.optString("secret").isEmpty()) return;
                 JSONObject login = Vault.entry("login", origin, user.isEmpty() ? tab.loginUser : user, message.optString("secret"), "");
                 Vault.Open open = session.account.open();
                 if (open != null) {
@@ -628,6 +631,7 @@ public class BrowserActivity extends Activity {
         if (fullscreen != null) leaveFullscreen();
         else if (panel != null) closePanel();
         else if (findBar != null) closeFind();
+        else if (tab.crime != null) leaveCrime(tab);
         else if (tab.view != null && tab.view.canGoBack()) tab.view.goBack();
         else if (tab.opener != null) close(tab);
         else moveTaskToBack(true);
@@ -859,7 +863,18 @@ public class BrowserActivity extends Activity {
         }
         choice(content, R.string.engine, "engine", "google", ids, titles, () -> {});
         toggle(content, R.string.ask_where, "ask_where", false, () -> {});
-        toggle(content, R.string.block, "block", true, session::applySettings);
+        toggle(content, R.string.block, "block", true, () -> {
+            session.applySettings();
+            for (Tab tab : session.tabs) block(tab);
+        });
+        android.widget.Switch keep = new android.widget.Switch(this);
+        keep.setChecked(Consent.given(store));
+        keep.setClickable(false);
+        keep.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        setting(content, getString(R.string.consent_setting), getString(R.string.consent_setting_note), v -> {
+            if (Consent.given(store)) Consent.stop(this, this::showSettings);
+            else Consent.ask(this, this::showSettings);
+        }).addView(keep);
         setting(content, getString(R.string.clear_data), getString(R.string.clear_data_note), v -> confirm(R.string.clear_data, this::clearData));
         setting(content, getString(R.string.default_browser), null, v -> requestDefault());
         android.content.pm.PackageInfo engine = WebView.getCurrentWebViewPackage();
@@ -1008,6 +1023,86 @@ public class BrowserActivity extends Activity {
         }
         scroll.addView(content);
         return scroll;
+    }
+
+    /** Turns the script against gambling advertisements on or off. It knows the setting from when the view was made. */
+    void block(Tab tab) {
+        if (tab.view != null) tab.view.evaluateJavascript("window.__ingunAds&&__ingunAds(" + session.blocker.isOn(Address.host(tab.url)) + ")", null);
+    }
+
+    // ---- Sites known for crime ----
+
+    /** The way to such a site was stopped, or with null, the tab went somewhere else. */
+    void stopped(Tab tab, String url) {
+        if (tab.view == null || java.util.Objects.equals(tab.crime, url)) return;
+        tab.crime = url;
+        if (tab != session.active) return;
+        View old = page.findViewById(R.id.warning);
+        if (old != null) page.removeView(old);
+        if (url != null) showWarning(tab);
+        refresh();
+    }
+
+    private void showWarning(Tab tab) {
+        LinearLayout content = ui.column();
+        content.setGravity(Gravity.CENTER_HORIZONTAL);
+        content.setPadding(ui.dp(28), ui.dp(48), ui.dp(28), ui.dp(28));
+        ImageView sign = new ImageView(this);
+        sign.setImageResource(R.drawable.ic_warn);
+        sign.setImageTintList(ColorStateList.valueOf(ui.color(R.color.warn)));
+        content.addView(sign, new LinearLayout.LayoutParams(ui.dp(64), ui.dp(64)));
+        TextView title = ui.text(getString(R.string.crime_title), 21, R.color.ink);
+        title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        TextView site = ui.text(Address.host(tab.crime), 16, R.color.ink);
+        TextView note = ui.text(getString(R.string.crime_note), 15, R.color.dim);
+        note.setLineSpacing(ui.dp(3), 1);
+        TextView leave = ui.text(getString(R.string.crime_leave), 16, R.color.card);
+        leave.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        leave.setBackground(ui.ripple(ui.rounded(ui.color(R.color.accent), 14)));
+        leave.setPadding(0, ui.dp(13), 0, ui.dp(13));
+        leave.setOnClickListener(v -> leaveCrime(tab));
+        TextView pass = ui.text(getString(R.string.crime_pass), 14, R.color.dim);
+        pass.setPadding(0, ui.dp(16), 0, ui.dp(16));
+        pass.setBackground(ui.ripple(null));
+        pass.setOnClickListener(v -> {
+            String url = tab.crime;
+            session.crime.allow(Address.host(url));
+            stopped(tab, null);
+            if (tab.view != null) tab.view.loadUrl(url);
+        });
+        for (TextView line : new TextView[] {title, site, note, leave, pass}) {
+            line.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams params = Ui.wide(Ui.WRAP);
+            params.topMargin = ui.dp(line == leave ? 26 : 12);
+            content.addView(line, params);
+        }
+        ScrollView cover = new ScrollView(this);
+        cover.setId(R.id.warning);
+        cover.setBackgroundColor(ui.color(R.color.page));
+        cover.setClickable(true);
+        cover.addView(content);
+        page.addView(cover, Ui.cover());
+    }
+
+    /** Back to the page before the warning. */
+    private void leaveCrime(Tab tab) {
+        // The page is still the old one when the way to the site was stopped before it began.
+        boolean stayed = !session.crime.stops(Address.host(tab.view.getUrl()));
+        if (stayed && Address.isWeb(tab.view.getUrl())) {
+            stopped(tab, null);
+        } else if (!stayed && tab.view.canGoBack()) {
+            tab.view.goBack();
+        } else if (tab.opener != null) {
+            close(tab);
+        } else {
+            leaveSite(tab);
+        }
+    }
+
+    /** Shows what is there without a site. */
+    void leaveSite(Tab tab) {
+        show(addTab("", tab.isPrivate, null));
+        close(tab);
     }
 
     private void showCrash() {

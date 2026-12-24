@@ -86,6 +86,10 @@ impl Account {
         self.sealed.is_some()
     }
 
+    pub fn name(&self) -> Option<&str> {
+        self.sealed.as_ref().map(|s| s.name.as_str())
+    }
+
     fn lock(&mut self) {
         self.open = None;
         self.code = None;
@@ -133,6 +137,7 @@ impl App {
             "code": a.code.as_ref().map(|c| c.as_str()),
             "device": platform::has_device_key(),
             "deviceOn": a.sealed.as_ref().is_some_and(|s| s.has_secret(vault::DEVICE)),
+            "consent": self.store.settings.may_keep_secrets(),
             "backup": self.store.settings.backup_file,
             "backupError": a.backup_error,
         });
@@ -178,7 +183,7 @@ impl App {
         self.account.used = Instant::now();
         let id = command["entry"].as_u64().unwrap_or(0);
         match command["do"].as_str().unwrap_or_default() {
-            "create" if !self.account.exists() => {
+            "create" if self.may_start_account() => {
                 let (name, password) = (text("name"), text("password"));
                 if password.chars().count() < SHORTEST_PASSWORD {
                     return self.account_error(win, "short");
@@ -190,7 +195,7 @@ impl App {
                     Ok(Answer::Opened { sealed: Some(sealed), key, contents: contents.into(), code: Some(code), restored: false })
                 });
             }
-            "restore" if !self.account.exists() => {
+            "restore" if self.may_start_account() => {
                 let (file, secret, slot) = (text("file"), text("secret"), slot(command));
                 self.stretch(win, move || {
                     let sealed = Sealed::parse(file.as_bytes())?;
@@ -319,16 +324,34 @@ impl App {
             }
             "backupShow" => platform::reveal(std::path::Path::new(&self.store.settings.backup_file)),
             "delete" => {
-                // The file is useless without the password, but the user asked for it to go.
-                let _ = std::fs::remove_file(&self.account.path);
-                self.account = Account::load(self.account.path.clone());
-                self.store.settings.backup_file.clear();
+                self.delete_account();
                 self.password_setting_changed();
                 self.settings_changed();
                 self.account_changed();
             }
             _ => {}
         }
+    }
+
+    fn may_start_account(&self) -> bool {
+        !self.account.exists() && self.store.settings.may_keep_secrets()
+    }
+
+    /// The file is useless without the password, but the user asked for it to go. False if it is still there.
+    pub(super) fn delete_account(&mut self) -> bool {
+        if self.account.path.exists()
+            && let Err(e) = std::fs::remove_file(&self.account.path)
+        {
+            eprintln!("could not delete the account: {e}");
+            return false;
+        }
+        let had_device_key = self.device_unlocks();
+        self.account = Account::load(self.account.path.clone());
+        self.store.settings.backup_file.clear();
+        if had_device_key {
+            thread::spawn(platform::forget_device_key);
+        }
+        true
     }
 
     fn change_slot(&mut self, win: WinId, name: &'static str, secret: impl FnOnce(&Sealed) -> Result<(Zeroizing<String>, Option<Zeroizing<String>>), Error> + Send + 'static) {
@@ -368,6 +391,8 @@ impl App {
                     w.send(&json!({"type": "accountDone", "slot": name}));
                 }
             }
+            // The user stopped keeping passwords while the account was being made.
+            Answer::Opened { sealed: Some(_), .. } if !self.store.settings.may_keep_secrets() => self.account_changed(),
             Answer::Opened { sealed, key, mut contents, code, restored } => {
                 if restored {
                     self.take_from_backup(&mut contents);
@@ -400,6 +425,7 @@ impl App {
             settings.download_dir = std::mem::take(&mut self.store.settings.download_dir);
             settings.last_dir = std::mem::take(&mut self.store.settings.last_dir);
             settings.backup_file = std::mem::take(&mut self.store.settings.backup_file);
+            settings.consent = std::mem::take(&mut self.store.settings.consent);
             self.store.settings = settings;
             for win in &self.wins {
                 win.host.window.set_theme(self.theme());
@@ -407,6 +433,7 @@ impl App {
             self.apply_theme();
             self.rebuild_menu_bar();
             platform::prepare_filter(&self.store.settings, &self.proxy);
+            self.blocking_changed();
             self.settings_changed();
         }
     }
@@ -489,6 +516,7 @@ impl App {
     pub(super) fn password_setting_changed(&self) {
         for win in &self.wins {
             win.host.save_passwords.set(self.engine_saves_passwords());
+            win.host.keep_forms.set(self.store.settings.may_keep_secrets());
             for view in win.tabs.iter().filter_map(|t| t.view.as_ref()) {
                 platform::tune_tab(view, &win.host);
             }
@@ -496,13 +524,13 @@ impl App {
     }
 
     pub(super) fn engine_saves_passwords(&self) -> bool {
-        self.store.settings.save_passwords && !self.account.exists()
+        self.store.settings.may_keep_secrets() && !self.account.exists()
     }
 
     /// A message from the script in a page. Anything in a page can send these, so they can do no
     /// more than show the user a question about that same page.
     pub(super) fn page_message(&mut self, id: TabId, url: &str, body: &str) {
-        let save = !self.is_private(id) && self.store.settings.save_passwords;
+        let save = !self.is_private(id) && self.store.settings.may_keep_secrets();
         if !self.account.exists() || body.len() > 4096 {
             return;
         }

@@ -45,6 +45,18 @@ PAGES = {
         s.src = 'http://localhost:%PORT%/ad.js';
         s.onerror = () => window.result = 'failed'; s.onload = () => window.result = 'loaded';
         document.head.append(s);</script>""",
+    "/news": """<title>News</title><p id=text>ข่าววันนี้</p><a id=plain href=https://ufa168.example/>แหล่งข่าว</a>
+        <a id=other href=https://shop.example/><img src=/icon.svg width=90 height=30></a>
+        <div id=box><a href=https://ufa168.example/><img src=/icon.svg width=90 height=30></a><button>ปิด</button></div>
+        <div id=wrap><a id=counted href="https://count.example/go?to=https%3A%2F%2Fpgslot99.example%2F"><img src=/icon.svg width=90 height=30></a><div id=root></div></div>
+        <a id=short rel=nofollow href=https://short.example/x><img src=/icon.svg alt="สมัคร บาคาร่า" width=90 height=30></a>
+        <a id=talk href=https://ufa168.example/>เว็บตรง เครดิตฟรี</a>
+        <iframe id=frame src=https://casino.example/ width=90 height=30></iframe>
+        <iframe id=scam src=https://crime.ingun.example/frame width=90 height=30></iframe>
+        <script>addEventListener('load', () => setTimeout(() => {
+            document.body.insertAdjacentHTML('beforeend', '<div id=late><a href=https://www.lsm99.example/><img src=/icon.svg width=90 height=30></a></div>');
+        }, 500));
+        window.shown = () => ['text', 'plain', 'other', 'box', 'wrap', 'counted', 'short', 'talk', 'frame', 'late'].filter(i => { const e = document.getElementById(i); return e && e.getClientRects().length > 0; }).join();</script>""",
 }
 
 
@@ -265,6 +277,19 @@ def main():
             screenshot(shots, "fail-" + name.replace(" ", "-"))
 
     b = Browser(binary, profile)
+
+    def consent():
+        b.wait("the question", lambda d: d["dump"]["consent"]["asks"])
+        b.wait_eval("a window for it", "!$('consent').hidden&&$('chrome').inert&&$('page').inert", True, ui=True)
+        b.send("set", key="consent", value="yes")
+        b.send("account", do="create", name="x", password="correct horse")
+        time.sleep(1)
+        d = b.dump()["dump"]
+        assert d["consent"]["asks"] and not d["consent"]["account"], "nothing may be kept before the answer"
+        screenshot(shots, "consent")
+        b.eval("$('consentNo').click(),1", ui=True)
+        b.wait("answered", lambda d: d["dump"]["consent"]["value"] == "no")
+        b.wait_eval("closed", "$('consent').hidden&&!$('chrome').inert&&!$('page').inert", True, ui=True)
 
     def start_page():
         d = b.wait("start page", lambda d: d["dump"]["url"] == "ingun:home")
@@ -589,6 +614,35 @@ def main():
         b.wait("blocked again", lambda d: d["dump"]["blockHere"] and not tab(d)["loading"])
         b.wait_eval("blocked script again", "window.result", "failed")
 
+    def gambling():
+        b.open(site + "/news", "News")
+        b.wait_eval("only what belongs to the page", "shown()", "text,plain,other,wrap")
+        assert b.eval("window.open('https://ufa168.example/')===null") is True, "pages must not open gambling sites"
+        assert b.dump()["dump"]["problem"] == "", "a frame of the page is no reason to leave it"
+        screenshot(shots, "gambling")
+        for name, want in [("everything with blocking off", "text,plain,other,box,wrap,counted,short,talk,frame,late"), ("hidden again", "text,plain,other,wrap")]:
+            b.eval("window.old=1")
+            b.send("blockHere")
+            b.wait_eval(name + " after loading again", "window.old?'':shown()", want)
+        b.wait("loaded", lambda d: not tab(d)["loading"])
+
+    def crime():
+        b.open(site + "/two", "Two")
+        b.send("go", text="https://crime.ingun.example/login")
+        b.wait("warning", lambda d: d["dump"]["problem"] == "crime" and d["dump"]["url"].startswith("https://crime.ingun.example"))
+        b.wait_eval("its page", "!!$('leaveCrime')", True, ui=True)
+        screenshot(shots, "crime")
+        b.eval("$('leaveCrime').click(),1", ui=True)
+        b.wait("back", lambda d: tab(d)["title"] == "Two" and not d["dump"]["problem"] and not tab(d)["loading"])
+        b.eval("location.href='http://www.crime.ingun.example/',1")
+        b.wait("warning after a link", lambda d: d["dump"]["problem"] == "crime")
+        b.wait_eval("way past it", "!!$('passCrime')", True, ui=True)
+        b.eval("$('passCrime').click(),1", ui=True)
+        b.wait("let through", lambda d: d["dump"]["problem"] != "crime" and "crime" in d["dump"]["url"])
+        time.sleep(1)
+        assert b.dump()["dump"]["problem"] != "crime"
+        b.open(site + "/two", "Two")
+
     def capture():
         b.open(site + "/tall", "Tall")
         width, height, ratio = b.eval("innerWidth"), b.eval("document.documentElement.scrollHeight"), b.eval("devicePixelRatio")
@@ -734,6 +788,11 @@ def main():
         state = lambda want: b.wait_eval(f"account {want}", "account&&!account.busy&&account.state", want, ui=True)
         b.send("open", url="ingun:account")
         state("none")
+        b.wait_eval("allow it first", "!$('page').querySelector('form')&&!!$('page').querySelector('.go')", True, ui=True)
+        ui("$('page').querySelector('.go').click()")
+        b.wait_eval("the question again", "!!$('consentYes')&&!$('consent').hidden", True, ui=True)
+        ui("$('consentYes').click()")
+        b.wait_eval("a form for a new account", "!!$('page').querySelector('form')&&$('consent').hidden", True, ui=True)
         screenshot(shots, "account-new")
         ui("$('page').querySelector('form').inputs.name.value='แมว'")
         ui("['password','again'].forEach(k=>$('page').querySelector('form').inputs[k].value='correct horse')")
@@ -799,8 +858,32 @@ def main():
         ask("restore", file=backup, secret=code.lower(), **{"with": "code"})
         state("open")
         b.wait_eval("restored entries", "account.entries.length", 3, ui=True)
-        ask("delete")
-        state("none")
+        ask("backupTo", folder=str(root))
+        b.wait_eval("second backup", "!!account.backup&&!account.backupError", True, ui=True)
+        b.send("close")
+
+    def stop_keeping():
+        def ui(script):
+            b.eval(script + ",1", ui=True)
+
+        b.send("open", url="ingun:settings")
+        b.wait_eval("setting", "!!$('consentSetting')&&$('consentSetting').checked", True, ui=True)
+        b.send("consent", do="no")
+        ui("$('consentSetting').click()")
+        b.wait_eval("warning", "!$('consent').hidden&&$('consentDelete').disabled", True, ui=True)
+        assert (profile / "account.ingun").exists(), "nothing is deleted without the user's word"
+        assert "แมว" in b.eval("$('consent').textContent", ui=True)
+        screenshot(shots, "stop-keeping")
+        ui("$('consentKeep').click()")
+        b.wait_eval("nothing changed", "$('consent').hidden&&$('consentSetting').checked", True, ui=True)
+        ui("$('consentSetting').click()")
+        ui("$('consentAgree').click()")
+        b.wait_eval("agreed", "$('consentDelete').disabled", False, ui=True)
+        ui("$('consentDelete').click()")
+        d = b.wait("off", lambda d: d["dump"]["consent"]["value"] == "no")
+        assert not d["dump"]["consent"]["account"] and not (profile / "account.ingun").exists()
+        assert len(list(root.glob("*.ingun"))) == 2, "backups are the user's own files"
+        b.wait_eval("setting is off", "$('consent').hidden&&!$('consentSetting').checked", True, ui=True)
         b.send("close")
 
     def theme():
@@ -864,9 +947,9 @@ def main():
         screenshot(shots, "link-from-app")
 
     for name, run in [
-        ("start page", start_page), ("navigate", navigate), ("in-page address", in_page_address), ("tabs", tabs),
+        ("ask before keeping passwords", consent), ("start page", start_page), ("navigate", navigate), ("in-page address", in_page_address), ("tabs", tabs),
         ("sleeping tabs", sleeping), ("popup blocking", popups), ("bookmarks", bookmarks), ("address bar", address_bar),
-        ("shortcuts", shortcuts), ("edit menu", edit_menu), ("printing", printing), ("find in page", find), ("zoom", zoom), ("downloads", download), ("ask where to save", ask_where), ("ad blocking", blocking), ("capture", capture), ("pdf", pdf), ("account", account), ("theme", theme),
+        ("shortcuts", shortcuts), ("edit menu", edit_menu), ("printing", printing), ("find in page", find), ("zoom", zoom), ("downloads", download), ("ask where to save", ask_where), ("ad blocking", blocking), ("gambling advertisements", gambling), ("fraud sites", crime), ("capture", capture), ("pdf", pdf), ("account", account), ("stop keeping passwords", stop_keeping), ("theme", theme),
         ("private window", private), ("history", history), ("dead link", dead_link), ("second launch", second_launch),
     ]:
         step(name, run)

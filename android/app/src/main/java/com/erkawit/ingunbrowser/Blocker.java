@@ -35,8 +35,13 @@ final class Blocker {
         if (!line.isEmpty() && !line.startsWith("#")) domains.add(line);
     }
 
+    /** Whether advertisements are blocked on a site. */
+    boolean isOn(String pageHost) {
+        return enabled && match(allowed, pageHost) == null;
+    }
+
     boolean blocks(String requestHost, String pageHost) {
-        if (!enabled || match(allowed, pageHost) != null) return false;
+        if (!isOn(pageHost)) return false;
         String domain = match(domains, requestHost);
         return domain != null && !within(pageHost, domain);
     }

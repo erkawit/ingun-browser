@@ -17,6 +17,8 @@ final class Tab {
     long used = SystemClock.elapsedRealtime();
     /** The tab that opened this one, to return to when it closes. */
     Tab opener;
+    /** The address of a site known for crime that was stopped. A warning covers the page. */
+    String crime;
     /** The page has a password field. */
     boolean hasLogin;
     /** The view reports logins. */
@@ -44,5 +46,6 @@ final class Tab {
         view = null;
         watched = false;
         hasLogin = false;
+        crime = null;
     }
 }

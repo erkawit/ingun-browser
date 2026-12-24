@@ -71,8 +71,8 @@ def run(label, command, seconds, env=None):
 
 def profile(settings=None):
     folder = tempfile.mkdtemp(prefix="memory-")
-    if settings:
-        pathlib.Path(folder, "settings.json").write_text(json.dumps(settings))
+    # The question about keeping passwords would cover the pages.
+    pathlib.Path(folder, "settings.json").write_text(json.dumps({"consent": "no", **(settings or {})}))
     return folder
 
 

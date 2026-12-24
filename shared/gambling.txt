@@ -1,0 +1,24 @@
+// Parts of addresses that gambling sites use. A host that has one is taken for a gambling site when it
+// is advertised on another site. Opening such a site from the address bar is not affected.
+//
+// ^ is the start of a word: the start of the host, or after a dot, a hyphen or a digit.
+// $ is the end of a word: the end of the host, or before a dot, a hyphen or a digit. # is a digit.
+
+// Casinos and card games
+casino kasino baccarat bacarat baccara ^poker poker$ ^roulette blackjack
+
+// Slots
+^slot# ^slots# ^slotx slot-gacor slot-pg slot-online ^slotpg ^slotgacor ^slotonline ^slotgame ^slotauto ^slotwallet ^slotdemo ^slotvip ^slotth
+pgslot jokerslot megaslot superslot xoslot autoslot walletslot playslot bestslot vipslot thaislot #slot$
+slotgacor slotonline pgsoft ^pggame jackpot
+
+// Betting
+##bet$ ^bet## ^bet- -bet$ sbobet ufabet sportsbet sportbet onlinebet stakebet 1xbet melbet mostbet parimatch
+dafabet roxbet funbet bwinbet betting bookmaker betflix betflik betfair ^betwin betwinner wetten ^sbo#
+^ufa## ^ufax ^ufa- ^gclub ^w88 ^m88 fun88 ^bk8$ 12bet ^lucabet ^lsm99 ^sagame ^sexygame ^joker123 ^joker#
+
+// Lotteries that are not the state's
+^lotto## ^huay# huayonline ^huay$ lottovip ^huaydee ^togel togel$ ^judi$ judionline situsjudi
+
+// Vietnam
+nhacai cacuoc taixiu ^xoso ^cuoc$ keonhacai

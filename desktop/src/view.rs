@@ -1,6 +1,6 @@
 //! Creates the web views for the interface and for tabs.
 
-use crate::{Msg, Proxy, Source, TabId, WinId, address, pdf, platform, running, store};
+use crate::{Msg, Proxy, Source, TabId, WinId, address, block, crime, pdf, platform, running, store};
 use std::{
     cell::{Cell, RefCell},
     path::PathBuf,
@@ -20,7 +20,7 @@ use wry::{
 /// It also notes what the app asks about later: whether the page used the last shortcut itself, and
 /// which fields the user changed. Comparing with `defaultValue` does not work, because frameworks such as
 /// React hide changes from it and other pages set fields by script.
-const PAGE_SCRIPT: &str = r"(()=>{let k=null;const f=new Set;
+const PAGE_SCRIPT: &str = r"(()=>{let k=null;const f=new Set,open=window.open;
 addEventListener('keydown',e=>{if(/^(Control|Shift|Alt|Meta)$/.test(e.key))return;
 const r=k={t:Date.now(),p:2};setTimeout(()=>r.p=e.defaultPrevented?1:0)},true);
 addEventListener('input',e=>{const t=e.composedPath()[0];if(e.isTrusted&&t.type!=='search')f.add(t)},true);
@@ -32,7 +32,7 @@ const h=e=>{
 if(!e.isTrusted||e.defaultPrevented||!(e.button===1||(e.button===0&&(e.ctrlKey||e.metaKey))))return;
 const a=e.composedPath().find(n=>n.tagName==='A'&&n.href);
 if(!a||!/^https?:/.test(a.href))return;
-e.preventDefault();open(a.href,'_blank','noopener'+(e.shiftKey?'':',width=101,height=103'))};
+e.preventDefault();open.call(window,a.href,'_blank','noopener'+(e.shiftKey?'':',width=101,height=103'))};
 addEventListener('click',h);addEventListener('auxclick',h)})()";
 /// Notices logins, so that the app can offer to save them. It reports a password field, the name typed
 /// in the first step of a two-step login, and the login itself when the user sends it.
@@ -41,6 +41,17 @@ const LOGIN_SCRIPT: &str = concat!("(", include_str!("../../shared/login.js"), "
 pub const LOGIN_LEFT_SCRIPT: &str = "[...document.querySelectorAll('input[type=password]')].some(e=>e.offsetWidth>0)";
 /// Fills a login in the way that a person's typing does, so that frameworks such as React notice.
 pub const FILL_SCRIPT: &str = include_str!("../../shared/fill.js");
+/// Hides gambling advertisements. The property is how the app turns that on and off for the page.
+fn ads_script(blocking: &str) -> String {
+    let (words, script) = (block::gambling_words(), include_str!("../../shared/gambling.js"));
+    format!(
+        "(()=>{{const s={blocking},h=location.hostname;Object.defineProperty(window,'__ingunAds',{{value:({script})('{words}',\
+         s.on&&!s.off.some(d=>h===d||h.endsWith('.'+d)))}})}})()"
+    )
+}
+pub fn ads(on: bool) -> String {
+    format!("window.__ingunAds&&__ingunAds({on})")
+}
 /// Lets the tests see what fails in a page.
 #[cfg(feature = "testing")]
 const ERROR_SCRIPT: &str = r"window.__errors=[];addEventListener('error',e=>__errors.push(String(e.message||'failed: '+(e.target.src||e.target.href)).slice(0,200)),true);
@@ -77,6 +88,11 @@ pub struct Host {
     pub proxy: Proxy,
     pub context: Rc<RefCell<WebContext>>,
     pub save_passwords: Cell<bool>,
+    /// The engine may remember what was typed in forms.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub keep_forms: Cell<bool>,
+    /// Whether advertisements are blocked and the sites where they are not, as JSON for the pages.
+    pub blocking: RefCell<String>,
     pub dark: Cell<bool>,
     pub download_dir: RefCell<PathBuf>,
     /// Where tabs go, in logical pixels.
@@ -131,6 +147,7 @@ pub fn build_ui(host: &Rc<Host>) -> wry::Result<WebView> {
                 "/downloads.js" => ("text/javascript", include_bytes!("../ui/downloads.js")),
                 "/print.js" => ("text/javascript", include_bytes!("../ui/print.js")),
                 "/update.js" => ("text/javascript", include_bytes!("../ui/update.js")),
+                "/consent.js" => ("text/javascript", include_bytes!("../ui/consent.js")),
                 "/pdf.js" => ("text/javascript", include_bytes!("../ui/pdf.js")),
                 "/ui.js" => ("text/javascript", include_bytes!("../ui/ui.js")),
                 "/logo.png" => ("image/png", include_bytes!("../ui/logo.png")),
@@ -198,6 +215,7 @@ fn finish_tab(host: &Rc<Host>, id: TabId, builder: WebViewBuilder) -> wry::Resul
     let builder = builder
         .with_initialization_script_for_main_only(PAGE_SCRIPT, true)
         .with_initialization_script_for_main_only(LOGIN_SCRIPT, true)
+        .with_initialization_script_for_main_only(ads_script(&host.blocking.borrow()), true)
         .with_ipc_handler(move |request| {
             let url = request.uri().to_string();
             let _ = page.send_event(Msg::Page(id, url, request.into_body()));
@@ -214,6 +232,10 @@ fn finish_tab(host: &Rc<Host>, id: TabId, builder: WebViewBuilder) -> wry::Resul
         // Without a handler macOS would grant camera and microphone silently.
         .with_permission_handler(|_| PermissionResponse::Default)
         .with_navigation_handler(move |url| {
+            if crime::stops(&url) {
+                let _ = heading.send_event(Msg::Crime { id, url, popup: false });
+                return false;
+            }
             let _ = heading.send_event(Msg::Heading(id, url.clone()));
             let scheme = url.split(':').next().unwrap_or_default().to_ascii_lowercase();
             // WebView2 asks the user before it opens another app; the WebKit ports do not open them at all.
@@ -238,6 +260,10 @@ fn finish_tab(host: &Rc<Host>, id: TabId, builder: WebViewBuilder) -> wry::Resul
         .with_new_window_req_handler(move |url, features| {
             let Some(host) = opener.upgrade() else { return NewWindowResponse::Deny };
             if !platform::popup_allowed() {
+                return NewWindowResponse::Deny;
+            }
+            if crime::stops(&url) {
+                let _ = host.proxy.send_event(Msg::Crime { id, url, popup: true });
                 return NewWindowResponse::Deny;
             }
             let background = features.size.is_some_and(|s| (s.width, s.height) == BACKGROUND_SIZE);

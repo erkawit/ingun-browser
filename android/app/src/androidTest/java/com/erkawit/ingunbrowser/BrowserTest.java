@@ -68,9 +68,11 @@ public class BrowserTest {
                 }
             }
         }).start();
+        // The question at the first start would cover the pages.
+        TEST.getTargetContext().getSharedPreferences("settings", 0).edit().putString("consent", "no").commit();
         app = ActivityScenario.launch(BrowserActivity.class);
         app.onActivity(a -> {
-            a.session.store.settings.edit().clear().commit();
+            a.session.store.settings.edit().clear().putString("consent", "no").commit();
             a.session.applySettings();
             a.session.store.clearHistory();
             while (a.session.tabs.size() > 1) a.close(a.session.tabs.get(0));
@@ -102,6 +104,10 @@ public class BrowserTest {
                     + "/ad.js' onload=\"result='loaded'\" onerror=\"result='failed'\"></script>";
             } else if (path.equals("/popup")) {
                 body += "<script>open('/child')</script>";
+            } else if (path.equals("/news")) {
+                body += "<p id=text>news</p><a id=plain href=https://ufa168.example/>source</a><div id=box><a href=https://ufa168.example/><img src=/icon.png width=90 height=30></a><button>x</button></div>"
+                    + "<iframe id=frame src=https://casino.example/ width=90 height=30></iframe><a id=scam href=https://crime.ingun.example/a>scam</a>"
+                    + "<script>window.shown=()=>['text','plain','box','frame'].filter(i=>document.getElementById(i).getClientRects().length>0).join()</script>";
             } else if (path.equals("/login")) {
                 body += "<form action=/welcome><input name=user><input type=password name=secret><button>go</button></form>";
             } else if (path.equals("/tall")) {
@@ -341,9 +347,65 @@ public class BrowserTest {
     }
 
     @Test
+    public void gamblingAdvertisementsAreHidden() {
+        open("news");
+        waitForEval("shown()", "\"text,plain\"");
+        waitForEval("window.open('https://ufa168.example/')===null", "true");
+        app.onActivity(a -> {
+            a.session.store.settings.edit().putBoolean("block", false).commit();
+            a.session.applySettings();
+            a.block(a.session.active);
+        });
+        waitForEval("shown()", "\"text,plain,box,frame\"");
+    }
+
+    @Test
+    public void stopsAtFraudSites() throws IOException {
+        open("news");
+        app.onActivity(a -> a.go("https://crime.ingun.example/login"));
+        waitFor("warning", a -> a.session.active.crime != null && a.findViewById(R.id.warning) != null);
+        screen("crime");
+        press(R.string.crime_leave);
+        waitForPage("news");
+        waitFor("no warning", a -> a.session.active.crime == null && a.findViewById(R.id.warning) == null);
+        eval("document.getElementById('scam').click()");
+        waitFor("warning after a link", a -> a.session.active.crime != null && a.findViewById(R.id.warning) != null);
+        press(R.string.crime_pass);
+        waitFor("let through", a -> a.session.active.crime == null && a.session.active.url.contains("crime.ingun.example"));
+        assertTrue(get(a -> a.session.store.history("crime.ingun").size()) <= 1);
+    }
+
+    @Test
+    public void asksBeforeItKeepsPasswords() throws IOException {
+        app.onActivity(a -> a.session.store.settings.edit().remove("consent").commit());
+        app.recreate();
+        screen("consent");
+        press(R.string.consent_no);
+        waitFor("answer", a -> Consent.asked(a.session.store));
+        assertFalse(get(a -> Consent.given(a.session.store)));
+
+        app.onActivity(a -> a.session.store.settings.edit().putString("consent", "yes").commit());
+        app.onActivity(a -> a.session.account.create("แมว", "a long password", error -> assertEquals(0, (int) error)));
+        waitFor("account", a -> a.session.account.open() != null);
+        app.onActivity(a -> Consent.stop(a, a::showSettings));
+        screen("stop-keeping");
+        press(R.string.stop_cancel);
+        assertTrue(get(a -> a.session.account.exists() && Consent.given(a.session.store)));
+        app.onActivity(a -> Consent.stop(a, a::showSettings));
+        press(R.string.stop_agree);
+        press(R.string.stop_yes);
+        waitFor("deleted", a -> !a.session.account.exists() && !Consent.given(a.session.store));
+        assertFalse(get(a -> new java.io.File(a.getFilesDir(), "account.ingun").exists()));
+        app.onActivity(BrowserActivity::closePanel);
+    }
+
+    @Test
     public void accountSavesAndFillsLogins() {
-        app.onActivity(a -> a.session.account.delete());
-        app.onActivity(a -> a.showAccount());
+        app.onActivity(a -> {
+            a.session.account.delete();
+            a.session.store.settings.edit().putString("consent", "yes").commit();
+            a.showAccount();
+        });
         TEST.waitForIdleSync();
         app.onActivity(a -> shot(a, "account-start"));
         app.onActivity(a -> a.session.account.create("แมว", "a long password", error -> assertEquals(0, (int) error)));

@@ -9,6 +9,12 @@ pub fn domains() -> impl Iterator<Item = &'static str> {
     list.chain(cfg!(feature = "testing").then_some("localhost"))
 }
 
+/// The parts of addresses that gambling sites use, for the script that hides their advertisements.
+pub fn gambling_words() -> String {
+    let lines = include_str!("../../shared/gambling.txt").lines().filter(|l| !l.starts_with("//"));
+    lines.flat_map(str::split_whitespace).collect::<Vec<_>>().join(" ")
+}
+
 /// WebKit content rules. The engine applies them itself, so they cost no work in the app.
 #[cfg(not(windows))]
 pub fn webkit_rules(allowed_sites: &[String]) -> String {
@@ -58,6 +64,13 @@ mod tests {
         assert!(!should_block("notdoubleclick.net", "news.example", &[]));
         assert!(!should_block("www.taboola.com", "taboola.com", &[]));
         assert!(!should_block("doubleclick.net", "www.news.example", &["news.example".into()]));
+    }
+
+    #[test]
+    fn gambling_words_are_clean() {
+        let words = gambling_words();
+        assert!(words.split(' ').count() > 80);
+        assert!(words.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b" -^$#".contains(&b)));
     }
 
     #[test]
