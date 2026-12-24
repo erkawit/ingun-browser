@@ -129,7 +129,7 @@ pub fn build_ui(host: &Rc<Host>) -> wry::Result<WebView> {
                 .header("Content-Type", kind)
                 .header(
                     "Content-Security-Policy",
-                    "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: http: data:",
+                    "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: http: data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
                 )
                 .body(body);
             if let Ok(answer) = answer {

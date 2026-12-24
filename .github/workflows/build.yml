@@ -115,6 +115,15 @@ jobs:
           name: macos
           path: dist
 
+  # Fails when a library in use has a known security problem.
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: cargo install cargo-audit --locked && cargo audit
+        working-directory: desktop
+
   android:
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -138,6 +147,7 @@ jobs:
           ./gradlew --console=plain testDebugUnitTest assembleRelease assembleDebugAndroidTest
           mkdir -p ../dist
           cp app/build/outputs/apk/release/app-release.apk ../dist/IngUn-Browser-Android.apk
+          rm -f "$RUNNER_TEMP/release.jks"
           ls -l ../dist
       - name: Allow hardware acceleration
         run: |
@@ -172,7 +182,7 @@ jobs:
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [windows, macos, android]
+    needs: [windows, macos, android, audit]
     runs-on: ubuntu-latest
     permissions:
       contents: write
