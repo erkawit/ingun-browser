@@ -414,7 +414,7 @@ def main():
         assert b.eval("job.chosen.join()", ui=True) == "1,2,3,8"
         screenshot(shots, "print-pdf")
         if not WINDOWS:
-            b.eval("startPrint(),1", ui=True)
+            press("enter")
             b.wait("printed", lambda d: not d["dump"]["print"] and d["dump"]["pdf"])
             b.wait_eval("message", "asking&&asking.kind", "note", ui=True)
             b.eval("drawAsk({}),1", ui=True)
@@ -484,7 +484,7 @@ def main():
         b.wait("fourth file", lambda d: any(x["path"].endswith("file (3).bin") and x["state"] == "done" for x in d["downloads"]))
         b.wait("one tab stays", lambda d: len(d["dump"]["tabs"]) == 1)
         b.send("open", url="ingun:downloads")
-        b.wait_eval("download list", "document.querySelectorAll('.row').length", 4, ui=True)
+        b.wait_eval("download list", "document.querySelectorAll('.row').length", 5 if WINDOWS else 4, ui=True)
         for t in b.dump()["dump"]["tabs"][1:]:
             b.send("close", id=t["id"])
         b.wait("one tab", lambda d: len(d["dump"]["tabs"]) == 1)

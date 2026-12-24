@@ -4,9 +4,9 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self'">
 <title>IngUn Browser</title>
 <style>
-:root { color-scheme: light; --left: #fff; --ink: #21123d; --dim: #6a5d84; --line: #dcd3ea; --soft: #f1ebfa; --accent: #7a1fd1; --on: #fff; --card: #f6f3fb; --page: #fff;
+:root { color-scheme: light; --left: #fff; --ink: #21123d; --dim: #6a5d84; --line: #dcd3ea; --soft: #f1ebfa; --accent: #7a1fd1; --on: #fff; --card: #f6f3fb; --page: #fff; --bad: #c02a2a;
   --panel: radial-gradient(120% 90% at 100% 0, #ff7a00, #ff7a0000 55%), radial-gradient(110% 100% at 0 100%, #7a14ff, #7a14ff00 70%), #e0127c; }
-@media (prefers-color-scheme: dark) { :root { color-scheme: dark; --left: #1b1429; --ink: #f1ecfb; --dim: #ab9ec6; --line: #3a2d55; --soft: #2d2145; --accent: #c08bff; --on: #1b1429; --card: #171023; --page: #231a35;
+@media (prefers-color-scheme: dark) { :root { color-scheme: dark; --left: #1b1429; --ink: #f1ecfb; --dim: #ab9ec6; --line: #3a2d55; --soft: #2d2145; --accent: #c08bff; --on: #1b1429; --card: #171023; --page: #231a35; --bad: #ff9b9b;
   --panel: radial-gradient(120% 90% at 100% 0, #8a3f08, #8a3f0800 55%), radial-gradient(110% 100% at 0 100%, #3c0b85, #3c0b8500 70%), #6d0d45; } }
 * { box-sizing: border-box; margin: 0; }
 [hidden] { display: none !important; }
@@ -43,7 +43,7 @@ footer { margin-top: auto; min-height: 42px; }
 #bar { height: 8px; border-radius: 4px; background: var(--soft); margin-top: 10px; overflow: hidden; }
 #fill { height: 100%; width: 0; border-radius: 4px; background: linear-gradient(100deg, #ff7a00, #f5147a 50%, #7a14ff); transition: width .25s; }
 #percent { margin-left: auto; color: var(--dim); }
-#problem { color: #c02a2a; margin-bottom: 10px; font-size: 13px; }
+#problem { color: var(--bad); margin-bottom: 10px; font-size: 13px; }
 #right { flex: 1; background: var(--panel); position: relative; display: grid; place-items: center; color: #fff; }
 #tools { position: absolute; top: 10px; right: 10px; display: flex; gap: 4px; }
 #tools button { width: 36px; height: 32px; display: grid; place-items: center; border-radius: 8px; color: #fff; }
@@ -93,13 +93,13 @@ const info = JSON.parse(decodeURIComponent(location.hash.slice(1)) || '{}');
 const thai = (info.lang || navigator.language).startsWith('th');
 const T = thai ? {
   lead: 'เว็บทั้งโลกในเบราว์เซอร์ที่เบา ลื่น และเก็บข้อมูลของคุณไว้ในเครื่องของคุณเอง',
-  f: [['เบาและลื่น', 'แท็บที่ไม่ได้ใช้จะพักเอง แล้วคืน RAM ให้เครื่อง'], ['กันโฆษณาและตัวติดตาม', 'เปิดให้ตั้งแต่แรก ไม่ต้องลงส่วนเสริม'], ['รหัสผ่านอยู่ในเครื่อง', 'เข้ารหัสไว้ พร้อมรหัสกู้คืนและไฟล์สำรอง'], ['PDF และจับภาพหน้าเว็บ', 'เปิด พิมพ์ และจับภาพยาวได้ในตัว']],
+  f: [['เบาและลื่น', 'แท็บที่ไม่ได้ใช้จะพักเอง แล้วคืน RAM ให้เครื่อง'], ['กันโฆษณาและตัวติดตาม', 'เปิดให้ตั้งแต่แรก ไม่ต้องลงส่วนเสริม'], ['รหัสผ่านอยู่ในเครื่อง', 'เข้ารหัสไว้ พร้อมรหัสกู้คืนและไฟล์สำรอง'], info.os === 'mac' ? ['PDF และจับภาพหน้าเว็บ', 'เปิด พิมพ์ และจับภาพยาวได้ในตัว'] : ['จัดการ PDF ได้ในตัว', 'รวม แยก ลบหน้า พิมพ์ และจับภาพหน้าเว็บ']],
   install: 'ติดตั้ง', update: 'อัปเดต', options: 'ตัวเลือก', back: 'กลับ', where: 'ติดตั้งไว้ที่', change: 'เปลี่ยน', desktop: 'วางทางลัดไว้บนเดสก์ท็อป', everyone: 'ติดตั้งให้ทุกคนที่ใช้เครื่องนี้',
   doing: 'กำลังติดตั้ง...', done: 'ติดตั้ง IngUn Browser เรียบร้อย เริ่มท่องเว็บได้เลย', ready: 'พร้อมใช้งานแล้ว', open: 'เปิด IngUn Browser', close: 'ปิด', min: 'ย่อ', again: 'ลองอีกครั้ง',
   failed: 'ติดตั้งไม่สำเร็จ ปิด IngUn Browser ที่เปิดอยู่ แล้วลองอีกครั้ง', news: 'ข่าววันนี้', trip: 'แผนเที่ยวทะเล', rest: 'พักอยู่', blocked: 'บล็อกแล้ว', ad: 'โฆษณา', tracker: 'ตัวติดตาม', third: 'คุกกี้ของตัวติดตาม', mail: 'อีเมล', bank: 'ธนาคาร', shop: 'ร้านค้าออนไลน์', locked: 'เข้ารหัสไว้ในเครื่องนี้', guide: 'คู่มือ.pdf', print: 'พิมพ์', capture: 'จับภาพทั้งหน้า',
 } : {
   lead: 'The whole web in a light, smooth browser that keeps your data on your own device.',
-  f: [['Light and smooth', 'Tabs you are not using rest and give RAM back.'], ['Blocks ads and trackers', 'On from the start, with nothing to add.'], ['Passwords stay here', 'Encrypted, with a recovery code and backup.'], ['PDF and page capture', 'Open, print and capture whole pages.']],
+  f: [['Light and smooth', 'Unused tabs rest and give RAM back.'], ['Blocks ads and trackers', 'On from the start, with nothing to add.'], ['Passwords stay here', 'Encrypted, with a recovery code and backup.'], info.os === 'mac' ? ['PDF and page capture', 'Open, print and capture whole pages.'] : ['PDF tools built in', 'Merge, split, print and capture pages.']],
   install: 'Install', update: 'Update', options: 'Options', back: 'Back', where: 'Install to', change: 'Change', desktop: 'Put a shortcut on the desktop', everyone: 'Install for everyone on this computer',
   doing: 'Installing...', done: 'IngUn Browser is installed. The web is yours.', ready: 'Ready to go', open: 'Open IngUn Browser', close: 'Close', min: 'Minimize', again: 'Try again',
   failed: 'The installation did not finish. Close IngUn Browser if it is open, then try again.', news: "Today's news", trip: 'Beach trip', rest: 'Resting', blocked: 'Blocked', ad: 'Ad', tracker: 'Tracker', third: 'Tracking cookie', mail: 'Email', bank: 'Bank', shop: 'Online shop', locked: 'Encrypted on this device', guide: 'Guide.pdf', print: 'Print', capture: 'Capture page',
@@ -144,8 +144,8 @@ function folder(path) { $('folder').innerHTML = ''; const b = document.createEle
 function failed() { $('problem').textContent = T.failed; $('problem').hidden = false; show('welcome'); }
 $('version').textContent = info.version; $('features').innerHTML = T.f.map(([a, b], i) => `<button class="feature">${icon(['fast', 'shield', 'key', 'pdf'][i])}<span><b>${a}</b>${b}</span></button>`).join('');
 document.querySelectorAll('.feature').forEach((f, i) => f.onclick = () => { touched = true; scene = i; drawScene(); });
-$('whereName').textContent = T.where; $('change').textContent = T.change; $('desktopRow').querySelector('span').textContent = T.desktop; $('everyone').parentNode.querySelector('span').textContent = T.everyone;
-$('desktopRow').hidden = info.os === 'mac'; $('change').hidden = info.os === 'mac'; $('everyone').checked = !!info.everyone; folder(info.folder || '');
+$('doing').textContent = T.doing; $('whereName').textContent = T.where; $('change').textContent = T.change; $('desktopRow').querySelector('span').textContent = T.desktop; $('everyone').parentNode.querySelector('span').textContent = T.everyone;
+$('desktopRow').hidden = info.os === 'mac'; $('change').hidden = info.os === 'mac' || info.installed; $('everyone').parentNode.hidden = info.installed; $('everyone').checked = !!info.everyone; folder(info.folder || '');
 $('ready').querySelector('p').textContent = T.ready; $('min').title = T.min; $('shut').title = T.close; $('min').setAttribute('aria-label', T.min); $('shut').setAttribute('aria-label', T.close);
 $('go').onclick = () => page === 'done' ? post('open') : start();
 $('other').onclick = () => page === 'done' ? post('close') : show(page === 'options' ? 'welcome' : 'options');

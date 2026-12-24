@@ -59,7 +59,6 @@ function drawPrint() {
   if (!$('findbar').hidden) { $('findbar').hidden = true; layout(); }
   waitSheets();
   askPrint('printers');
-  go.focus();
 }
 addEventListener('keydown', e => { if (job && e.key === 'Escape') askPrint('close'); });
 
@@ -140,6 +139,8 @@ function planSheets() {
   job.chosen = chosen ?? [];
   if (!job.busy) job.problem.textContent = !sheets.length ? t('noSheets') : !chosen && f.range.value ? t('badPages') : job.problem.textContent === t('printFailed') ? job.problem.textContent : '';
   job.go.disabled = job.busy || job.waiting || !job.chosen.length;
+  // A button that is not ready cannot hold the focus, which Enter needs.
+  if (!job.go.disabled && document.activeElement === document.body) job.go.focus();
   job.total.textContent = sheets.length ? `${job.chosen.length} ${t('sheets')}` : '';
   const [pw, ph] = paperNow(), own = job.file && !job.web, edge = Math.max(...facts.edges), room = Math.min(list.clientWidth - 48, 620);
   job.watcher.disconnect();

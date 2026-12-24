@@ -17,7 +17,10 @@
 - บุ๊กมาร์ก ประวัติ ดาวน์โหลด ค้นหาในหน้า ซูม พิมพ์ และเต็มจอ
 - บัญชีในเครื่องสำหรับรหัสผ่านและกุญแจต่างๆ แบบเข้ารหัส พร้อมรหัสกู้คืนและไฟล์สำรองที่ใช้ข้ามเครื่องได้
 - นำเข้าบุ๊กมาร์กและประวัติจาก Chrome, Edge, Brave, Vivaldi, Opera และ Firefox และรหัสผ่านจากไฟล์ CSV
+- แท็บที่ปักหมุดโหลดไว้ล่วงหน้าและกลับมาทันที ปิดได้ในการตั้งค่า
 - เปิดและพิมพ์ PDF ในตัว ตั้งเป็นโปรแกรมหลักสำหรับ PDF ได้
+- หน้าพิมพ์ในตัวพร้อมตัวอย่างก่อนพิมพ์ และบันทึกเป็น PDF (Windows)
+- รวม แยก ลบ และสลับหน้า PDF จากแถบภาพย่อ แล้วบันทึกเป็นไฟล์ใหม่ (Windows)
 - Capture หน้าเว็บเฉพาะส่วนที่เห็นหรือยาวจนสุดหน้า เป็น PNG หรือ PDF
 - ธีมสว่างและมืด ภาษาไทยและอังกฤษ
 - คีย์ลัดแบบ Firefox บนเดสก์ท็อป
@@ -34,6 +37,9 @@
 | Edge | 365 MB | 371 MB | 204 MB |
 | Firefox | 350 MB | 1,284 MB | 420 MB |
 
+แท็บที่ปักหมุดไว้ใช้ RAM เพิ่มราว 14 MB ต่อแท็บเมื่อพักแล้ว: ปักหมุด 5 เว็บเดียวกันใช้ 134 MB และขึ้นใน 0.1–0.2 วินาทีหลังคลิก
+ถ้าปิดตัวเลือกนี้ใช้ 62 MB และขึ้นใน 1.4–3.6 วินาที (วัดครั้งเดียว)
+
 เว็บที่เปิดคือ Wikipedia, GitHub, BBC News, MDN และ Hacker News หน่วยความจำส่วนใหญ่ขึ้นกับเว็บที่เปิด
 โหมดประหยัดสุดใช้น้อยเพราะพักแท็บที่ไม่ได้ดูอยู่
 
@@ -41,7 +47,9 @@
 
 - ติดตั้งส่วนเสริมของ Firefox หรือ Chrome ไม่ได้
 - ตัวติดตั้งยังไม่ได้ลงลายเซ็นดิจิทัล Windows และ macOS จึงเตือนเมื่อเปิดครั้งแรก
-- แท็บที่ถูกพักจะโหลดหน้าใหม่เมื่อกลับมาเปิด
+- แท็บที่ถูกพักจะโหลดหน้าใหม่เมื่อกลับมาเปิด ยกเว้นแท็บที่ปักหมุด ซึ่งหยุดทำงานชั่วคราวและไม่แจ้งเตือนจนกว่าจะคลิก
+- เครื่องมือแก้ไข PDF และหน้าพิมพ์ในตัวมีเฉพาะบน Windows บน macOS และ Android ใช้หน้าพิมพ์ของระบบ
+- เมื่อเว็บสั่งพิมพ์เองด้วยปุ่มในหน้าเว็บ จะยังเปิดหน้าต่างพิมพ์ของ Windows
 - Passkey ของเว็บไซต์ใช้ได้บน Windows ผ่าน Windows Hello แต่ยังใช้ไม่ได้บน macOS และ Android
 - ค้นหาข้อความใน PDF ได้เฉพาะบน Windows
 - บน macOS ปิดเสียงแท็บไม่ได้ และแท็บส่วนตัวแต่ละแท็บไม่ใช้คุกกี้ร่วมกัน
@@ -68,7 +76,13 @@ cd android
 ```
 
 GitHub Actions builds and tests all three platforms for each pull request. The installers are the `windows`, `macos` and
-`android` artifacts of the run. Pushing a tag such as `v0.2.0` publishes them as a release.
+`android` artifacts of the run. Pushing a tag such as `v0.3.0` publishes them as a release.
+
+### The installers
+
+`desktop/installer/` is the window people see. On Windows it carries the Inno Setup program made from `package/windows.iss`
+and runs it without its own pages, so options such as `/VERYSILENT` still work. On macOS it copies the app out of its own
+bundle. `cargo run --features installer --bin ingun-setup` shows the window on Linux without installing anything.
 
 ### PDF files
 

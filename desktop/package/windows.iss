@@ -8,11 +8,16 @@ AppPublisherURL=https://github.com/erkawit/ingun-browser
 DefaultDirName={autopf}\IngUn Browser
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
+PrivilegesRequiredOverridesAllowed=commandline
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.17763
-OutputDir=..\..\dist
-OutputBaseFilename=IngUn-Browser-Setup-x64
+; The window in ..\installer carries this program and runs it without its own pages. They only
+; appear where that window cannot, which is without WebView2.
+OutputDir=..\..\stage
+OutputBaseFilename=setup
+WizardImageFile=..\..\assets\wizard.bmp
+WizardSmallImageFile=..\..\assets\wizard-small.bmp
 SetupIconFile=..\..\assets\icon.ico
 UninstallDisplayIcon={app}\IngUnBrowser.exe
 Compression=lzma2/max
@@ -54,6 +59,17 @@ Root: HKA; Subkey: "Software\Classes\IngUnBrowserPDF\DefaultIcon"; ValueType: st
 Root: HKA; Subkey: "Software\Classes\IngUnBrowserPDF\shell\open\command"; ValueType: string; ValueData: """{app}\IngUnBrowser.exe"" ""%1"""
 ; Offers the app under "Open with" for PDF files.
 Root: HKA; Subkey: "Software\Classes\.pdf\OpenWithProgids"; ValueType: string; ValueName: "IngUnBrowserPDF"; ValueData: ""; Flags: uninsdeletevalue
+
+[Code]
+{ Tells the window how far the installation is. }
+procedure CurInstallProgressChanged(CurProgress, MaxProgress: Integer);
+var
+  Path: String;
+begin
+  Path := ExpandConstant('{param:PROGRESS|}');
+  if (Path <> '') and (MaxProgress > 0) then
+    SaveStringToFile(Path, IntToStr(Round(100.0 * CurProgress / MaxProgress)), False);
+end;
 
 [Run]
 Filename: "{app}\IngUnBrowser.exe"; Description: "{cm:LaunchProgram,IngUn Browser}"; Flags: nowait postinstall skipifsilent

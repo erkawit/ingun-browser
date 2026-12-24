@@ -20,12 +20,19 @@ fn main() {
         panic!("run python package/pdfium.py first; a release needs the PDF viewer");
     }
 
+    // The setup program that the installer's window runs.
+    println!("cargo:rerun-if-env-changed=INGUN_PAYLOAD");
+    if env::var_os("CARGO_FEATURE_INSTALLER").is_some() && os == "windows" {
+        let payload = env::var("INGUN_PAYLOAD").map(|path| fs::read(path).expect("INGUN_PAYLOAD")).unwrap_or_default();
+        fs::write(Path::new(&env::var("OUT_DIR").unwrap()).join("payload.exe"), payload).expect("copying the setup program");
+    }
+
     let windows_target = env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows");
     if windows_target && cfg!(windows) {
         let mut res = winresource::WindowsResource::new();
         res.set_icon("../assets/icon.ico");
         res.set("ProductName", "IngUn Browser");
-        res.set("FileDescription", "IngUn Browser");
+        res.set("FileDescription", if env::var_os("CARGO_FEATURE_INSTALLER").is_some() { "IngUn Browser Setup" } else { "IngUn Browser" });
         res.set_manifest_file("app.manifest");
         res.compile().expect("embedding Windows resources");
     }
