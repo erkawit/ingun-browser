@@ -42,17 +42,6 @@ jobs:
         timeout-minutes: 6
         env:
           PYTHONIOENCODING: utf-8
-      - if: always()
-        shell: python
-        run: |
-          import base64, glob, subprocess, sys
-          subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--break-system-packages", "pillow"])
-          from PIL import Image
-          for path in sorted(glob.glob("shots/*update*.png")):
-              image = Image.open(path).convert("RGB")
-              image.thumbnail((1300, 1300))
-              image.save("small.jpg", quality=45)
-              print("SHOT", path.replace("\\", "/"), base64.b64encode(open("small.jpg", "rb").read()).decode())
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -102,17 +91,6 @@ jobs:
         timeout-minutes: 6
         env:
           PYTHONIOENCODING: utf-8
-      - if: always()
-        shell: python
-        run: |
-          import base64, glob, subprocess, sys
-          subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--break-system-packages", "pillow"])
-          from PIL import Image
-          for path in sorted(glob.glob("shots-setup/*update*.png")):
-              image = Image.open(path).convert("RGB")
-              image.thumbnail((1300, 1300))
-              image.save("small.jpg", quality=45)
-              print("SHOT", path.replace("\\", "/"), base64.b64encode(open("small.jpg", "rb").read()).decode())
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -161,17 +139,6 @@ jobs:
         run: python3 tests/update.py "target/e2e/IngUn Browser.app/Contents/MacOS/ingun-browser" ../shots
         working-directory: desktop
         timeout-minutes: 6
-      - if: always()
-        shell: python3 {0}
-        run: |
-          import base64, glob, subprocess, sys
-          subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--break-system-packages", "pillow"])
-          from PIL import Image
-          for path in sorted(glob.glob("shots/*update*.png")):
-              image = Image.open(path).convert("RGB")
-              image.thumbnail((1300, 1300))
-              image.save("small.jpg", quality=45)
-              print("SHOT", path.replace("\\", "/"), base64.b64encode(open("small.jpg", "rb").read()).decode())
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -211,17 +178,6 @@ jobs:
       - name: Update the installed app
         run: python3 desktop/tests/update.py "desktop/target/e2e/IngUn Browser.app/Contents/MacOS/ingun-browser" shots-setup dist/IngUn-Browser-macOS-universal.dmg
         timeout-minutes: 6
-      - if: always()
-        shell: python3 {0}
-        run: |
-          import base64, glob, subprocess, sys
-          subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--break-system-packages", "pillow"])
-          from PIL import Image
-          for path in sorted(glob.glob("shots-setup/*update*.png")):
-              image = Image.open(path).convert("RGB")
-              image.thumbnail((1300, 1300))
-              image.save("small.jpg", quality=45)
-              print("SHOT", path.replace("\\", "/"), base64.b64encode(open("small.jpg", "rb").read()).decode())
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -285,19 +241,7 @@ jobs:
             adb shell settings put global hide_error_dialogs 1
             ./smoke.sh ../shots ../dist/IngUn-Browser-Android.apk
             adb uninstall com.erkawit.ingunbrowser
-            ./gradlew --console=plain connectedDebugAndroidTest || { adb pull /sdcard/Download ../shots; grep -h -A12 "<failure" app/build/outputs/androidTest-results/connected/debug/*.xml; exit 1; }
-            adb pull /sdcard/Download ../shots
-      - if: always()
-        shell: python3 {0}
-        run: |
-          import base64, glob, subprocess, sys
-          subprocess.run("sudo apt-get install -qq -y python3-pil >/dev/null", shell=True)
-          from PIL import Image
-          for path in sorted(glob.glob("shots/Download/test-app*.png")):
-              image = Image.open(path).convert("RGB")
-              image.thumbnail((1300, 1300))
-              image.save("small.jpg", quality=45)
-              print("SHOT", path.replace("\\", "/"), base64.b64encode(open("small.jpg", "rb").read()).decode())
+            ./gradlew --console=plain connectedDebugAndroidTest || { grep -h -A12 "<failure" app/build/outputs/androidTest-results/connected/debug/*.xml; exit 1; }
       - uses: actions/upload-artifact@v7
         if: always()
         with:
