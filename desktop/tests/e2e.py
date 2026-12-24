@@ -402,7 +402,7 @@ def main():
             b.send("print")
             b.wait_eval("print page again", "!!job&&job.go.disabled===false", True, ui=True)
             b.send("printing", do="system")
-            print_dialog("print")
+            print_dialog("print-system")
         book = root / "book.pdf"
         book.write_bytes(make_pdf([f"Sheet {n}" for n in range(1, 13)]))
         b.send("open", url=book.as_uri())
@@ -448,7 +448,8 @@ def main():
         if not target:
             press("escape")
             return time.sleep(1)
-        powershell(f"Add-Type -AssemblyName System.Windows.Forms;[System.Windows.Forms.SendKeys]::SendWait('{str(target).replace('~', '{~}')}{{ENTER}}')")
+        # Typed keys can get lost, a pasted name cannot.
+        powershell(f"Add-Type -AssemblyName System.Windows.Forms;[System.Windows.Forms.Clipboard]::SetText('{target}');[System.Windows.Forms.SendKeys]::SendWait('^a^v{{ENTER}}')")
 
     def find():
         b.open(site + "/two", "Two")
