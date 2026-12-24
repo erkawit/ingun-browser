@@ -1,7 +1,8 @@
 //! PDF files on Windows: taking them from the engine, the process that reads them, and printing.
 
+use super::windows::devtools;
 use crate::pdf::Asker;
-use serde_json::json;
+use serde_json::{Value, json};
 use std::{
     cell::RefCell,
     collections::HashMap,
@@ -10,6 +11,7 @@ use std::{
     os::windows::io::AsRawHandle,
     path::{Path, PathBuf},
     process::Child,
+    rc::Rc,
     sync::atomic::{AtomicU32, Ordering},
 };
 use tao::{platform::windows::WindowExtWindows, window::Window};
@@ -73,6 +75,61 @@ fn text(read: impl FnOnce(*mut PWSTR) -> Result<()>) -> String {
     if read(&mut text).is_ok() { take_pwstr(text) } else { String::new() }
 }
 
+/// Added to the header of a PDF that this app, and not the site, turns into a download.
+const MARK: &str = "x-ingun=1";
+
+/// Lets the engine treat PDF files that would fill a tab as downloads, which the app then shows
+/// itself. The engine's viewer needs several times the memory. PDF files inside a page stay with it.
+pub fn catch_pdf(webview: &ICoreWebView2) -> Result<()> {
+    if !crate::pdf::AVAILABLE {
+        return Ok(());
+    }
+    let main = Rc::new(RefCell::new(String::new()));
+    let frame = main.clone();
+    let paused = DevToolsProtocolEventReceivedEventHandler::create(Box::new(move |webview, args| {
+        let (Some(webview), Some(args)) = (webview, args) else { return Ok(()) };
+        let event: Value = serde_json::from_str(&text(|p| unsafe { args.ParameterObjectAsJson(p) })).unwrap_or_default();
+        let id = &event["requestId"];
+        let (method, parameters) = match as_download(&event).filter(|_| event["frameId"] == json!(*frame.borrow())) {
+            Some(headers) => (w!("Fetch.continueResponse"), json!({"requestId": id, "responseCode": event["responseStatusCode"], "responseHeaders": headers})),
+            None => (w!("Fetch.continueRequest"), json!({"requestId": id})),
+        };
+        devtools(&webview, method, &parameters, |_| {});
+        Ok(())
+    }));
+    unsafe { webview.GetDevToolsProtocolEventReceiver(w!("Fetch.requestPaused"))?.add_DevToolsProtocolEventReceived(&paused, &mut 0)? };
+    let again = webview.clone();
+    devtools(webview, w!("Page.getFrameTree"), &json!({}), move |tree| {
+        *main.borrow_mut() = tree.unwrap_or_default()["frameTree"]["frame"]["id"].as_str().unwrap_or_default().into();
+        let wanted = json!({"patterns": [{"resourceType": "Document", "requestStage": "Response"}]});
+        devtools(&again, w!("Fetch.enable"), &wanted, |answer| {
+            if let Err(e) = answer {
+                eprintln!("PDF files open in the engine's viewer: {e}");
+            }
+        });
+    });
+    Ok(())
+}
+
+/// The headers that make a PDF a download, unless the answer is something else or already is one.
+fn as_download(event: &Value) -> Option<Vec<Value>> {
+    let headers = event["responseHeaders"].as_array()?;
+    let find = |name: &str| headers.iter().find(|h| h["name"].as_str().is_some_and(|n| n.eq_ignore_ascii_case(name))).and_then(|h| h["value"].as_str());
+    let kind = find("content-type")?.split(';').next()?.trim();
+    let old = find("content-disposition").unwrap_or_default();
+    if event["responseStatusCode"] != json!(200) || !kind.eq_ignore_ascii_case("application/pdf") || is_attachment(old) {
+        return None;
+    }
+    let name = old.split_once(';').map(|(_, rest)| format!("{rest};")).unwrap_or_default();
+    let mut headers: Vec<Value> = headers.iter().filter(|h| !h["name"].as_str().is_some_and(|n| n.eq_ignore_ascii_case("content-disposition"))).cloned().collect();
+    headers.push(json!({"name": "Content-Disposition", "value": format!("attachment;{name} {MARK}")}));
+    Some(headers)
+}
+
+fn is_attachment(disposition: &str) -> bool {
+    disposition.trim_start().to_ascii_lowercase().starts_with("attachment")
+}
+
 /// Notes which downloads are PDF files that the user wants to see. wry reports the same download,
 /// and the app asks for these notes when it handles that report.
 pub fn hook_pdf(webview: &ICoreWebView2) -> Result<()> {
@@ -82,7 +139,8 @@ pub fn hook_pdf(webview: &ICoreWebView2) -> Result<()> {
         unsafe {
             let download = args.DownloadOperation()?;
             let kind = text(|p| download.MimeType(p));
-            let saved_on_purpose = text(|p| download.ContentDisposition(p)).trim_start().to_ascii_lowercase().starts_with("attachment");
+            let disposition = text(|p| download.ContentDisposition(p));
+            let saved_on_purpose = is_attachment(&disposition) && !disposition.contains(MARK);
             if !crate::pdf::AVAILABLE || saved_on_purpose || !kind.eq_ignore_ascii_case("application/pdf") {
                 return Ok(());
             }
@@ -178,8 +236,11 @@ pub fn print_pdf(window: &Window, name: &str, sizes: Vec<[f64; 2]>, pages: Asker
             let _ = unsafe { GlobalFree(Some(block)) };
         }
     }
-    if asked.is_err() || dialog.hDC.is_invalid() {
-        return eprintln!("no print dialog: {asked:?}");
+    if let Err(e) = asked {
+        return eprintln!("no print dialog: {e}");
+    }
+    if dialog.hDC.is_invalid() {
+        return;
     }
     let printer = dialog.hDC.0 as usize;
     if dialog.dwResultAction != PD_RESULT_PRINT {

@@ -1,4 +1,4 @@
-use super::windows_pdf::hook_pdf;
+use super::windows_pdf::{catch_pdf, hook_pdf};
 use crate::{Msg, Proxy, Source, block, capture::{self, Piece, Sink}, keys, store::Settings, view::Host};
 use muda::ContextMenu;
 use serde_json::json;
@@ -206,6 +206,9 @@ fn hook_tab(view: &WebView, id: u32, proxy: &Proxy) -> Result<()> {
             &mut 0,
         )?;
         hook_pdf(&webview)?;
+        if std::env::var("INGUN_NO_CATCH").is_err() {
+            catch_pdf(&webview)?;
+        }
         let crashed = send(Msg::Crashed);
         webview.add_ProcessFailed(
             &ProcessFailedEventHandler::create(Box::new(move |_, args| {
@@ -359,7 +362,7 @@ pub fn write_clipboard(text: &str) {
 }
 
 /// Calls a method of the browser's debugging interface, which stays inside this process.
-fn devtools(webview: &ICoreWebView2, method: PCWSTR, parameters: &serde_json::Value, done: impl FnOnce(std::result::Result<serde_json::Value, String>) + 'static) {
+pub fn devtools(webview: &ICoreWebView2, method: PCWSTR, parameters: &serde_json::Value, done: impl FnOnce(std::result::Result<serde_json::Value, String>) + 'static) {
     let handler = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |result, text| {
         done(result.map_err(|e| e.to_string()).and_then(|()| serde_json::from_str(&text).map_err(|e| e.to_string())));
         Ok(())
