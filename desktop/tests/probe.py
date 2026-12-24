@@ -7,11 +7,13 @@ os.makedirs(shots, exist_ok=True)
 root = pathlib.Path(tempfile.mkdtemp())
 REAL = "https://github.com/cli/cli/releases/download/v2.60.0/gh_2.60.0_windows_amd64.zip"
 
+USER = "https://github.com/erkawit/ingun-browser/actions/runs/51511669632/artifacts/17738089821"
+
 class Site(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path.startswith("/artifacts"):
             self.send_response(302)
-            self.send_header("Location", f"http://localhost:{port}/blob/{'a' * 900}?sig={'b' * 900}&rscd=attachment%3B+filename%3D%22windows.zip%22")
+            self.send_header("Location", f"http://127.0.0.1:{port}/blob/{'a' * 900}?sig={'b' * 900}&rscd=attachment%3B+filename%3D%22windows.zip%22")
             self.send_header("Content-Length", "0")
             return self.end_headers()
         self.send_response(200)
@@ -24,7 +26,7 @@ class Site(http.server.BaseHTTPRequestHandler):
                 self.wfile.write(b"x" * (1 << 20))
                 time.sleep(0.15)
             return
-        page = b"<title>Run</title><a id=same href=/artifacts/1>same</a> <a id=blank target=_blank href=/artifacts/1>blank</a>"
+        page = b'''<title>Run</title><a id=same href=/artifacts/1>same</a> <a id=blank target=_blank href=/artifacts/1>blank</a> <a id=opener target=_blank rel=opener href=/artifacts/1>o</a> <a id=real target=_blank href="REAL">r</a> <a id=realsame href="REAL">r</a> <a id=user target=_blank href="USER">u</a>'''.replace(b'REAL', REAL.encode()).replace(b'USER', USER.encode())
         self.send_header("Content-Type", "text/html")
         self.send_header("Content-Length", str(len(page)))
         self.end_headers()
@@ -77,10 +79,15 @@ def attempt(label, url, act=None, *args):
         print(label, "| ERROR", type(e).__name__, str(e)[:600], "| process", b.process.poll(), flush=True)
         b.process.kill()
 
+ways.update({f"link {n}": (lambda n: lambda b, u: click(b, n))(n) for n in ("opener", "real", "realsame", "user")})
+def twice(b, u):
+    click(b, "blank"); time.sleep(4); click(b, "blank"); time.sleep(1); click(b, "same")
+ways["several"] = twice
+def private(b, u):
+    b.send("newPrivateWindow"); time.sleep(3); b.send("go", text=u)
+ways["private"] = private
 for label, act in ways.items():
     attempt(label, site + "/artifacts/1", act)
 attempt("command line", None, None, site + "/artifacts/1")
-attempt("real, address bar", REAL, ways["address bar, only tab"])
-attempt("real, new tab", REAL, ways["new tab"])
-attempt("real, command line", None, None, REAL)
-attempt("the user's address", "https://github.com/erkawit/ingun-browser/actions/runs/51511669632/artifacts/17738089821", ways["address bar, only tab"])
+import subprocess
+print(subprocess.run(["powershell", "-Command", "Get-WinEvent -FilterHashtable @{LogName='Application';ProviderName='Application Error'} -MaxEvents 8 -ErrorAction SilentlyContinue | % { $_.Message.Substring(0,[Math]::Min(500,$_.Message.Length)) }; dir (Join-Path $env:TEMP 'tmp*\\files')"], capture_output=True, text=True).stdout)
