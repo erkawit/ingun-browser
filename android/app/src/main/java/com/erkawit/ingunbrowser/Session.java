@@ -6,9 +6,11 @@ import android.webkit.CookieManager;
 import androidx.webkit.Profile;
 import androidx.webkit.ProfileStore;
 import androidx.webkit.WebViewFeature;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
@@ -24,6 +26,10 @@ final class Session {
 
     final Store store;
     final Blocker blocker;
+    final Account account;
+    /** Scripts shared with the desktop app. */
+    final String loginScript;
+    final String fillScript;
     final List<Tab> tabs = new ArrayList<>();
     Tab active;
     private final File file;
@@ -36,6 +42,12 @@ final class Session {
     private Session(Context context) {
         store = new Store(context);
         blocker = new Blocker(context);
+        account = new Account(context, store);
+        loginScript = read(context, "login.js");
+        fillScript = read(context, "fill.js");
+        // PDF files that were left when the app ended. Newer ones may still be open.
+        File[] old = PdfActivity.folder(context).listFiles((folder, name) -> new File(folder, name).lastModified() < System.currentTimeMillis() - 86_400_000);
+        for (File pdf : old == null ? new File[0] : old) pdf.delete();
         file = new File(context.getFilesDir(), "tabs.json");
         applySettings();
         if (hasPrivate()) {
@@ -48,6 +60,16 @@ final class Session {
             }
         }
         restore();
+    }
+
+    private static String read(Context context, String asset) {
+        try (InputStream in = context.getAssets().open(asset)) {
+            ByteArrayOutputStream text = new ByteArrayOutputStream();
+            PdfActivity.copy(in, text);
+            return text.toString("UTF-8");
+        } catch (IOException e) {
+            throw new AssertionError(e);
+        }
     }
 
     void applySettings() {

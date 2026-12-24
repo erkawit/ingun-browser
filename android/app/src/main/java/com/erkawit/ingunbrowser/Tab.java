@@ -17,6 +17,12 @@ final class Tab {
     long used = SystemClock.elapsedRealtime();
     /** The tab that opened this one, to return to when it closes. */
     Tab opener;
+    /** The page has a password field. */
+    boolean hasLogin;
+    /** The view reports logins. */
+    boolean watched;
+    /** The name typed in the first step of a two-step login. */
+    String loginUser = "";
 
     Tab(String url, boolean isPrivate) {
         this.url = url;
@@ -36,5 +42,7 @@ final class Tab {
         view.stopLoading();
         view.destroy();
         view = null;
+        watched = false;
+        hasLogin = false;
     }
 }

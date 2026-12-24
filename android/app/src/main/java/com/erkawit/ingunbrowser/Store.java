@@ -11,6 +11,9 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
 
 /** Settings, history and bookmarks. */
 final class Store extends SQLiteOpenHelper {
@@ -95,6 +98,54 @@ final class Store extends SQLiteOpenHelper {
 
     List<Item> bookmarks(String query) {
         return list("SELECT url, title, 1 FROM bookmarks WHERE " + LIKE + " ORDER BY added DESC", query, null);
+    }
+
+    /** Adds bookmarks that are not there yet. Returns how many. */
+    int addBookmarks(JSONArray list) {
+        SQLiteDatabase db = getWritableDatabase();
+        long now = System.currentTimeMillis();
+        int added = 0;
+        db.beginTransaction();
+        try {
+            for (int i = 0; i < list.length(); i++) {
+                JSONObject item = list.optJSONObject(i);
+                if (item == null || !Address.isWeb(item.optString("url"))) continue;
+                ContentValues values = new ContentValues();
+                values.put("url", item.optString("url"));
+                values.put("title", item.optString("title"));
+                // The newest is shown first, so this keeps their order.
+                values.put("added", now - i);
+                if (db.insertWithOnConflict("bookmarks", null, values, SQLiteDatabase.CONFLICT_IGNORE) >= 0) added++;
+            }
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
+        return added;
+    }
+
+    JSONArray bookmarksForBackup() throws JSONException {
+        JSONArray list = new JSONArray();
+        for (Item item : bookmarks("")) list.put(new JSONObject().put("url", item.url).put("title", item.title));
+        return list;
+    }
+
+    /** The names are the ones that the desktop app uses. */
+    JSONObject settingsForBackup() throws JSONException {
+        return new JSONObject().put("theme", text("theme", "system")).put("engine", engine()).put("memory", text("memory", "balanced"))
+            .put("block", on("block", true)).put("block_off", new JSONArray(allowedSites()));
+    }
+
+    void takeSettings(JSONObject from) {
+        SharedPreferences.Editor edit = settings.edit();
+        for (String name : new String[] {"theme", "engine", "memory"}) {
+            if (!from.optString(name).isEmpty()) edit.putString(name, from.optString(name));
+        }
+        edit.putBoolean("block", from.optBoolean("block", true));
+        JSONArray sites = from.optJSONArray("block_off");
+        Set<String> allowed = allowedSites();
+        for (int i = 0; sites != null && i < sites.length(); i++) allowed.add(sites.optString(i));
+        edit.putStringSet("allowed", allowed).apply();
     }
 
     List<Item> history(String query) {

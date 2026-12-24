@@ -91,6 +91,7 @@ final class WebHooks {
         @Override
         public void onPageStarted(WebView view, String url, Bitmap icon) {
             tab.url = url;
+            tab.hasLogin = false;
             browser.changed(tab);
         }
 

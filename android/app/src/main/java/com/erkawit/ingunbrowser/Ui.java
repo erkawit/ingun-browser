@@ -4,6 +4,7 @@ import android.content.Context;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.content.res.ColorStateList;
+import android.content.res.Configuration;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
@@ -25,6 +26,19 @@ final class Ui {
     Ui(Context context) {
         this.context = context;
         density = context.getResources().getDisplayMetrics().density;
+    }
+
+    /** Gives an activity the theme from the settings. Call it before the activity gets its context. */
+    static void applyTheme(android.app.Activity activity, Context base) {
+        String theme = base.getSharedPreferences("settings", Context.MODE_PRIVATE).getString("theme", "system");
+        if (theme.equals("system")) return;
+        Configuration config = new Configuration();
+        config.uiMode = theme.equals("dark") ? Configuration.UI_MODE_NIGHT_YES : Configuration.UI_MODE_NIGHT_NO;
+        activity.applyOverrideConfiguration(config);
+    }
+
+    boolean isDark() {
+        return (context.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
     }
 
     int dp(float value) {

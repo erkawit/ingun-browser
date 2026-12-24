@@ -2,15 +2,33 @@ package com.erkawit.ingunbrowser;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+import android.app.Activity;
+import android.app.Instrumentation;
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.pdf.PdfDocument;
+import android.graphics.pdf.PdfRenderer;
+import android.net.Uri;
+import android.os.ParcelFileDescriptor;
 import android.os.SystemClock;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.webkit.CookieManager;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
+import androidx.test.platform.app.InstrumentationRegistry;
 import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.net.InetAddress;
 import java.net.ServerSocket;
@@ -80,13 +98,68 @@ public class BrowserTest {
                     + "/ad.js' onload=\"result='loaded'\" onerror=\"result='failed'\"></script>";
             } else if (path.equals("/popup")) {
                 body += "<script>open('/child')</script>";
+            } else if (path.equals("/login")) {
+                body += "<form action=/welcome><input name=user><input type=password name=secret><button>go</button></form>";
+            } else if (path.equals("/tall")) {
+                body = "<!doctype html><meta name=viewport content='width=device-width'><title>tall</title><style>body{margin:0}"
+                    + "header{position:fixed;top:0;width:100%;height:20px;background:#0f0}div{height:500px}</style><header></header>"
+                    + "<div style='background:#f00'></div><div style='background:#00f'></div>".repeat(3);
             }
-            byte[] data = body.getBytes(StandardCharsets.UTF_8);
-            socket.getOutputStream().write(("HTTP/1.1 200 OK\r\nContent-Type: " + (path.endsWith(".js") ? "text/javascript" : "text/html")
-                + "; charset=utf-8\r\nCache-Control: no-store\r\nConnection: close\r\nContent-Length: " + data.length + "\r\n\r\n").getBytes(StandardCharsets.UTF_8));
+            boolean pdf = path.endsWith(".pdf");
+            byte[] data = pdf ? pdf() : body.getBytes(StandardCharsets.UTF_8);
+            socket.getOutputStream().write(("HTTP/1.1 200 OK\r\nContent-Type: " + (pdf ? "application/pdf" : path.endsWith(".js") ? "text/javascript; charset=utf-8" : "text/html; charset=utf-8")
+                + "\r\nCache-Control: no-store\r\nConnection: close\r\nContent-Length: " + data.length + "\r\n\r\n").getBytes(StandardCharsets.UTF_8));
             socket.getOutputStream().write(data);
         } catch (IOException e) {
             // The browser went away before it read the answer.
+        }
+    }
+
+    /** Twelve pages with a number on each. */
+    private static byte[] pdf() throws IOException {
+        PdfDocument document = new PdfDocument();
+        Paint paint = new Paint();
+        paint.setTextSize(200);
+        for (int i = 1; i <= 12; i++) {
+            PdfDocument.Page page = document.startPage(new PdfDocument.PageInfo.Builder(595, 842, i).create());
+            page.getCanvas().drawText(String.valueOf(i), 180, 450, paint);
+            document.finishPage(page);
+        }
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        document.writeTo(out);
+        document.close();
+        return out.toByteArray();
+    }
+
+    private static final Instrumentation TEST = InstrumentationRegistry.getInstrumentation();
+
+    /** Presses a button of a dialog the way a person does. */
+    private void press(int text) {
+        String label = get(a -> a.getString(text));
+        long end = SystemClock.uptimeMillis() + 20_000;
+        while (SystemClock.uptimeMillis() < end) {
+            AccessibilityNodeInfo window = TEST.getUiAutomation().getRootInActiveWindow();
+            if (window != null) {
+                for (AccessibilityNodeInfo node : window.findAccessibilityNodeInfosByText(label)) {
+                    if (label.contentEquals(String.valueOf(node.getText())) && node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return;
+                }
+            }
+            SystemClock.sleep(200);
+        }
+        throw new AssertionError("no button " + label);
+    }
+
+    /** Draws a window into the Download folder. A screenshot would not show the account. */
+    private static void shot(Activity activity, String name) {
+        View view = activity.getWindow().getDecorView();
+        Bitmap bitmap = Bitmap.createBitmap(view.getWidth(), view.getHeight(), Bitmap.Config.ARGB_8888);
+        view.draw(new Canvas(bitmap));
+        try {
+            Downloads.Target target = Downloads.create(activity, "test-" + name + ".png", "image/png");
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, target.out);
+            target.close(true);
+        } catch (IOException e) {
+            throw new AssertionError(e);
         }
     }
 
@@ -235,6 +308,151 @@ public class BrowserTest {
         app.recreate();
         waitForPage("two");
         waitForEval("matchMedia('(prefers-color-scheme: dark)').matches", "false");
+    }
+
+    @Test
+    public void accountSavesAndFillsLogins() {
+        app.onActivity(a -> a.session.account.delete());
+        app.onActivity(a -> a.showAccount());
+        TEST.waitForIdleSync();
+        app.onActivity(a -> shot(a, "account-start"));
+        app.onActivity(a -> a.session.account.create("แมว", "a long password", error -> assertEquals(0, (int) error)));
+        waitFor("account", a -> a.session.account.open() != null);
+        app.onActivity(a -> a.showAccount());
+        TEST.waitForIdleSync();
+        app.onActivity(a -> shot(a, "account-code"));
+        String code = get(a -> a.session.account.code);
+        app.onActivity(a -> {
+            a.session.account.code = null;
+            a.closePanel();
+            a.watchLogins();
+        });
+
+        open("login");
+        app.onActivity(a -> a.session.active.view.requestFocus());
+        eval("document.querySelector('[name=user]').focus()");
+        TEST.sendStringSync("me");
+        waitForEval("document.querySelector('[name=user]').value", "\"me\"");
+        eval("document.querySelector('[name=secret]').focus()");
+        TEST.sendStringSync("s3cret");
+        waitForEval("document.querySelector('[name=secret]').value", "\"s3cret\"");
+        TEST.sendKeyDownUpSync(KeyEvent.KEYCODE_ENTER);
+        press(R.string.save);
+        waitFor("saved", a -> a.session.account.open().entries().length() == 1);
+        assertEquals("s3cret", get(a -> a.session.account.open().entries().optJSONObject(0).optString("secret")));
+
+        open("login");
+        waitFor("password field", a -> a.session.active.hasLogin);
+        app.onActivity(a -> a.accounts().fillIn(a.session.active));
+        waitForEval("document.querySelector('[name=user]').value+document.querySelector('[name=secret]').value", "\"mes3cret\"");
+        app.onActivity(a -> a.showAccount());
+        TEST.waitForIdleSync();
+        app.onActivity(a -> shot(a, "account"));
+
+        app.onActivity(a -> {
+            a.closePanel();
+            a.session.account.lock();
+        });
+        AtomicInteger answer = new AtomicInteger(-1);
+        app.onActivity(a -> a.session.account.unlock(Vault.PASSWORD, "wrong", answer::set));
+        waitFor("answer", a -> answer.get() >= 0);
+        assertEquals(R.string.account_wrong, answer.getAndSet(-1));
+        assertNull(get(a -> a.session.account.open()));
+        app.onActivity(a -> a.session.account.unlock(Vault.RECOVERY, code, answer::set));
+        waitFor("answer", a -> answer.get() >= 0);
+        assertEquals(0, answer.get());
+        app.onActivity(a -> a.session.account.delete());
+    }
+
+    @Test
+    public void capturesTheWholePage() throws IOException {
+        open("tall");
+        AtomicReference<Uri> saved = new AtomicReference<>();
+        app.onActivity(a -> a.capture(a.session.active, true, false, saved::set));
+        waitFor("picture", a -> saved.get() != null);
+        press(R.string.close);
+        Bitmap picture;
+        try (InputStream in = TEST.getTargetContext().getContentResolver().openInputStream(saved.get())) {
+            picture = BitmapFactory.decodeStream(in);
+        }
+        float scale = picture.getHeight() / 3000f;
+        assertEquals(picture.getWidth(), get(a -> a.session.active.view.getWidth()), 0);
+        for (int band = 0; band < 6; band++) {
+            for (int y : new int[] {30, 250, 470}) {
+                int color = picture.getPixel(picture.getWidth() / 2, Math.round((band * 500 + y) * scale));
+                assertEquals("at " + band + ", " + y, band % 2 == 0 ? 0xffff0000 : 0xff0000ff, color);
+            }
+        }
+        assertEquals("the fixed bar is there once", 0xff00ff00, picture.getPixel(50, Math.round(10 * scale)));
+        waitForEval("getComputedStyle(document.querySelector('header')).visibility", "\"visible\"");
+
+        AtomicReference<Uri> pdf = new AtomicReference<>();
+        app.onActivity(a -> a.capture(a.session.active, true, true, pdf::set));
+        waitFor("pdf", a -> pdf.get() != null);
+        press(R.string.close);
+        try (ParcelFileDescriptor file = TEST.getTargetContext().getContentResolver().openFileDescriptor(pdf.get(), "r"); PdfRenderer reader = new PdfRenderer(file)) {
+            assertEquals(1, reader.getPageCount());
+        }
+    }
+
+    @Test
+    public void pdfFilesOpenInTheApp() throws IOException {
+        Instrumentation.ActivityMonitor monitor = TEST.addMonitor(PdfActivity.class.getName(), null, false);
+        open("one");
+        eval("location.href='/book.pdf'");
+        PdfActivity viewer = (PdfActivity) monitor.waitForActivityWithTimeout(20_000);
+        assertNotNull("the viewer opened", viewer);
+        waitForPdf(viewer, 0);
+        TEST.runOnMainSync(() -> {
+            assertEquals(12, viewer.pages.count());
+            shot(viewer, "pdf");
+            viewer.pages.goTo(7);
+        });
+        waitForPdf(viewer, 7);
+        TEST.runOnMainSync(() -> {
+            viewer.pages.zoomTo(3, 300, 300);
+            assertFalse("pages far away are forgotten", viewer.pages.shows(0) && viewer.pages.shows(7) && viewer.pages.shows(3));
+        });
+        SystemClock.sleep(1500);
+        TEST.runOnMainSync(() -> shot(viewer, "pdf-zoom"));
+        TEST.runOnMainSync(viewer::finish);
+
+        // Another app hands over a file.
+        Uri[] uri = {null};
+        app.onActivity(a -> {
+            try {
+                Downloads.Target target = Downloads.create(a, "other.pdf", "application/pdf");
+                target.out.write(pdf());
+                target.close(true);
+                uri[0] = target.uri;
+            } catch (IOException e) {
+                throw new AssertionError(e);
+            }
+        });
+        TEST.getTargetContext().startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(uri[0], "application/pdf")
+            .setPackage(TEST.getTargetContext().getPackageName()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION));
+        PdfActivity second = (PdfActivity) monitor.waitForActivityWithTimeout(20_000);
+        assertNotNull(second);
+        waitForPdf(second, 0);
+        TEST.runOnMainSync(second::finish);
+        TEST.removeMonitor(monitor);
+    }
+
+    private void waitForPdf(PdfActivity viewer, int page) {
+        long end = SystemClock.uptimeMillis() + 20_000;
+        while (!viewer.pages.shows(page)) {
+            assertTrue("page " + page, SystemClock.uptimeMillis() < end);
+            SystemClock.sleep(100);
+        }
+    }
+
+    @Test
+    public void importsFiles() {
+        int before = get(a -> a.session.store.bookmarks("").size());
+        app.onActivity(a -> a.importFile("<!DOCTYPE NETSCAPE-Bookmark-file-1><DL><DT><A HREF=\"https://import.example/?a=1&amp;b=2\" ADD_DATE=\"1\">A &amp; B</A></DL>"));
+        assertEquals(before + 1, (int) get(a -> a.session.store.bookmarks("").size()));
+        assertEquals("A & B", get(a -> a.session.store.bookmarks("import.example").get(0).title));
+        app.onActivity(a -> a.session.store.remove(true, "https://import.example/?a=1&b=2"));
     }
 
     @Test

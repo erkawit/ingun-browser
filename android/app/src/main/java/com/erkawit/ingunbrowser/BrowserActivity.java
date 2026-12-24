@@ -1,5 +1,6 @@
 package com.erkawit.ingunbrowser;
 
+import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.DownloadManager;
@@ -15,7 +16,6 @@ import android.content.pm.PackageManager;
 import android.content.pm.ShortcutInfo;
 import android.content.pm.ShortcutManager;
 import android.content.res.ColorStateList;
-import android.content.res.Configuration;
 import android.graphics.Insets;
 import android.graphics.drawable.Icon;
 import android.net.Uri;
@@ -30,6 +30,7 @@ import android.provider.Settings;
 import android.text.Editable;
 import android.text.InputType;
 import android.text.TextWatcher;
+import android.util.Log;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.KeyEvent;
@@ -62,10 +63,16 @@ import androidx.webkit.ProfileStore;
 import androidx.webkit.WebSettingsCompat;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
 
 /** The browser window: toolbar, page and the panels that cover them. */
 public final class BrowserActivity extends Activity {
@@ -85,6 +92,7 @@ public final class BrowserActivity extends Activity {
     private EditText address;
     private TextView count;
     private ImageButton more;
+    private ImageButton key;
     private ProgressBar progress;
     private FrameLayout page;
     private LinearLayout findBar;
@@ -97,17 +105,15 @@ public final class BrowserActivity extends Activity {
     private ValueCallback<Uri[]> files;
     private Consumer<Boolean> permission;
     private boolean refreshing;
+    /** Something secret is on the screen, so it stays out of screenshots and the recent apps list. */
+    private boolean secretPage;
+    private AccountPage account;
 
     // ---- Life cycle ----
 
     @Override
     protected void attachBaseContext(Context base) {
-        String theme = base.getSharedPreferences("settings", MODE_PRIVATE).getString("theme", "system");
-        if (!theme.equals("system")) {
-            Configuration config = new Configuration();
-            config.uiMode = theme.equals("dark") ? Configuration.UI_MODE_NIGHT_YES : Configuration.UI_MODE_NIGHT_NO;
-            applyOverrideConfiguration(config);
-        }
+        Ui.applyTheme(this, base);
         super.attachBaseContext(base);
     }
 
@@ -116,6 +122,7 @@ public final class BrowserActivity extends Activity {
         super.onCreate(state);
         session = Session.get(this);
         ui = new Ui(this);
+        account = new AccountPage(this, ui);
         build();
         if (Build.VERSION.SDK_INT >= 33) {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::back);
@@ -159,6 +166,7 @@ public final class BrowserActivity extends Activity {
     protected void onStop() {
         super.onStop();
         session.save();
+        session.account.backup();
         CookieManager.getInstance().flush();
         for (Tab tab : session.tabs) if (tab.view != null) tab.view.onPause();
     }
@@ -228,6 +236,8 @@ public final class BrowserActivity extends Activity {
             }
         });
         field.addView(address, new LinearLayout.LayoutParams(0, Ui.MATCH, 1));
+        key = ui.button(R.drawable.ic_key, R.string.account_fill, v -> account.fillIn(session.active));
+        field.addView(key, new LinearLayout.LayoutParams(ui.dp(42), ui.dp(42)));
         bar.addView(field, new LinearLayout.LayoutParams(0, ui.dp(42), 1));
 
         count = ui.text("1", 13, R.color.ink);
@@ -295,13 +305,13 @@ public final class BrowserActivity extends Activity {
         count.setTextColor(ink);
         count.setBackground(outline(ink));
         more.setImageTintList(ColorStateList.valueOf(ink));
-        boolean night = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        boolean night = ui.isDark();
         if (Build.VERSION.SDK_INT >= 30) {
             int light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
             getWindow().getInsetsController().setSystemBarsAppearance(night || secret ? 0 : light, light);
         }
         // Private tabs stay out of screenshots and the recent apps list.
-        if (secret) getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        if (secret || secretPage) getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
 
         if (!address.hasFocus()) address.setText(tab.url.isEmpty() ? "" : Address.isWeb(tab.url) ? Address.host(tab.url) : tab.url);
@@ -310,6 +320,8 @@ public final class BrowserActivity extends Activity {
         lock.setImageTintList(ColorStateList.valueOf(plain && !secret ? ui.color(R.color.warn) : dim));
         lock.setContentDescription(tab.url.isEmpty() ? null : getString(plain ? R.string.not_secure : R.string.secure));
         lock.setOnClickListener(tab.url.isEmpty() ? null : v -> toast(plain ? R.string.not_secure : R.string.secure));
+        key.setImageTintList(ColorStateList.valueOf(ink));
+        key.setVisibility(canFill(tab) && !address.hasFocus() ? View.VISIBLE : View.GONE);
         int open = session.tabs.size();
         count.setText(open > 99 ? "∞" : String.valueOf(open));
         ((View) count.getParent()).setContentDescription(getString(R.string.tabs_count, open));
@@ -318,6 +330,12 @@ public final class BrowserActivity extends Activity {
         progress.setVisibility(loaded < 100 ? View.VISIBLE : View.INVISIBLE);
         // The page's process ended while the tab was showing.
         if (tab.view == null && !tab.url.isEmpty() && page.getChildCount() == 0) showCrash();
+    }
+
+    private boolean canFill(Tab tab) {
+        if (tab.view == null || !session.account.exists()) return false;
+        Vault.Open open = session.account.open();
+        return tab.hasLogin || (open != null && !open.logins(Vault.origin(tab.url)).isEmpty());
     }
 
     private android.graphics.drawable.GradientDrawable outline(int color) {
@@ -361,6 +379,7 @@ public final class BrowserActivity extends Activity {
         if (tab.isPrivate) WebViewCompat.setProfile(view, Session.PRIVATE_PROFILE);
         tab.view = view;
         configure(tab);
+        if (session.account.exists()) watchLogins(tab);
         if (tab.state != null && view.restoreState(tab.state) != null) {
             tab.state = null;
         } else if (!tab.url.equals("about:blank")) {
@@ -389,12 +408,17 @@ public final class BrowserActivity extends Activity {
         view.setWebViewClient(new WebHooks.Client(this, tab));
         view.setWebChromeClient(new WebHooks.Chrome(this, tab));
         view.setDownloadListener((url, agent, disposition, type, length) -> {
-            Downloads.start(this, view, cookies(tab), url, agent, disposition, type);
+            Runnable save = () -> withStorage(() -> Downloads.start(this, view, cookies(tab), url, agent, disposition, type));
+            boolean attachment = disposition != null && disposition.toLowerCase(java.util.Locale.ROOT).startsWith("attachment");
+            if ("application/pdf".equals(type) && !attachment && Address.isWeb(url)) Downloads.openPdf(this, view, cookies(tab), url, agent, tab.isPrivate, save);
+            else save.run();
             // A new tab that only started a download has nothing to show.
             if (tab.opener != null && session.active == tab && view.copyBackForwardList().getSize() == 0 && !url.startsWith("blob:")) close(tab);
         });
         view.setOnLongClickListener(v -> longPress(tab));
-        if (tab.isPrivate) view.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+        // With an account, two password managers would ask about the same login.
+        boolean autofill = !tab.isPrivate && !session.account.exists();
+        view.setImportantForAutofill(autofill ? View.IMPORTANT_FOR_AUTOFILL_AUTO : View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
         // Lets the system end hidden tabs' processes before the visible one.
         view.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, true);
     }
@@ -407,6 +431,110 @@ public final class BrowserActivity extends Activity {
 
     private CookieManager cookies(Tab tab) {
         return tab.isPrivate ? ProfileStore.getInstance().getOrCreateProfile(Session.PRIVATE_PROFILE).getCookieManager() : CookieManager.getInstance();
+    }
+
+    // ---- Logins in pages ----
+
+    /** Called when an account was made while tabs are open. Their next page is watched. */
+    void watchLogins() {
+        if (!session.account.exists()) return;
+        for (Tab tab : session.tabs) {
+            if (tab.view == null) continue;
+            configure(tab);
+            watchLogins(tab);
+        }
+    }
+
+    private void watchLogins(Tab tab) {
+        if (tab.watched || !WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) || !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return;
+        tab.watched = true;
+        WebViewCompat.addWebMessageListener(tab.view, "ingunLogin", Set.of("*"), (view, message, origin, main, reply) -> {
+            if (main) loginMessage(tab, Vault.origin(origin.toString()), message.getData());
+        });
+        WebViewCompat.addDocumentStartJavaScript(tab.view,
+            "if(window===top){const p=ingunLogin;(" + session.loginScript + ")(o=>p.postMessage(JSON.stringify(o)))}", Set.of("*"));
+    }
+
+    /**
+     * A message from the script in a page. Anything in a page can send these, so they can do no more than
+     * show the user a question about that same page.
+     */
+    private void loginMessage(Tab tab, String origin, String text) {
+        if (origin == null || text == null || text.length() > 4096 || !session.account.exists()) return;
+        JSONObject message;
+        try {
+            message = new JSONObject(text);
+        } catch (JSONException e) {
+            return;
+        }
+        String user = message.optString("user");
+        switch (message.optString("k")) {
+            case "field" -> {
+                tab.hasLogin = true;
+                changed(tab);
+            }
+            case "user" -> tab.loginUser = user;
+            case "login" -> {
+                if (tab.isPrivate || message.optString("secret").isEmpty()) return;
+                JSONObject login = Vault.entry("login", origin, user.isEmpty() ? tab.loginUser : user, message.optString("secret"), "");
+                Vault.Open open = session.account.open();
+                if (open != null) {
+                    for (int i = 0; i < open.never().length(); i++) if (open.never().optString(i).equals(origin)) return;
+                    for (JSONObject old : open.logins(origin)) {
+                        if (old.optString("user").equals(login.optString("user")) && old.optString("secret").equals(login.optString("secret"))) return;
+                    }
+                }
+                offered = login;
+                handler.postDelayed(() -> offer(tab, login, 6), 1500);
+            }
+            default -> {}
+        }
+    }
+
+    /** The newest login that the user typed, until the question about it was asked. */
+    JSONObject offered;
+
+    /** Asks only once the login form is gone, because a form that stays usually means a wrong password. */
+    private void offer(Tab tab, JSONObject login, int tries) {
+        if (offered != login) return;
+        if (tab.view == null || tries == 0) {
+            offered = null;
+            return;
+        }
+        tab.view.evaluateJavascript("[...document.querySelectorAll('input[type=password]')].some(e=>e.offsetWidth>0)", left -> {
+            if ("true".equals(left)) {
+                handler.postDelayed(() -> offer(tab, login, tries - 1), 1500);
+            } else if (offered == login && !isFinishing()) {
+                offered = null;
+                account.offer(login);
+            }
+        });
+    }
+
+    void showAccount() {
+        account.show();
+    }
+
+    AccountPage accounts() {
+        return account;
+    }
+
+    void accountChanged() {
+        refresh();
+    }
+
+    void keepSecret(boolean on) {
+        secretPage = on;
+        refresh();
+    }
+
+    boolean keepsSecret() {
+        return secretPage;
+    }
+
+    void openTab(String url) {
+        closePanel();
+        show(addTab(url, false, null));
     }
 
     /** Puts the least recently used tabs to sleep, unless that would lose sound or typed text. */
@@ -488,6 +616,7 @@ public final class BrowserActivity extends Activity {
         if (panel != null) column.removeView(panel);
         if (previous != null) previous.run();
         panel = view;
+        secretPage = false;
         onPanelClosed = closed;
         page.setVisibility(View.GONE);
         column.addView(panel, Ui.rest());
@@ -497,6 +626,7 @@ public final class BrowserActivity extends Activity {
         if (panel == null) return;
         column.removeView(panel);
         panel = null;
+        secretPage = false;
         page.setVisibility(View.VISIBLE);
         bar.setVisibility(View.VISIBLE);
         Runnable closed = onPanelClosed;
@@ -540,7 +670,7 @@ public final class BrowserActivity extends Activity {
     }
 
     /** A page-sized panel with a title, optional button and scrolling content. */
-    private LinearLayout openPage(int title, View action) {
+    LinearLayout openPage(int title, View action) {
         LinearLayout page = ui.column();
         page.setBackgroundColor(ui.color(R.color.page));
         LinearLayout head = ui.row();
@@ -686,6 +816,8 @@ public final class BrowserActivity extends Activity {
     void showSettings() {
         LinearLayout content = openPage(R.string.settings, null);
         Store store = session.store;
+        setting(content, getString(R.string.account), getString(R.string.account_note_short), v -> account.show());
+        setting(content, getString(R.string.import_data), getString(R.string.import_note), v -> pickFile(this::importFile));
         choice(content, R.string.theme, "theme", "system", new String[] {"system", "light", "dark"},
             names(R.string.theme_system, R.string.theme_light, R.string.theme_dark), this::recreate);
         toggle(content, R.string.dark_pages, "dark_pages", false, () -> {
@@ -723,7 +855,7 @@ public final class BrowserActivity extends Activity {
         return names;
     }
 
-    private LinearLayout setting(LinearLayout parent, String title, String note, View.OnClickListener click) {
+    LinearLayout setting(LinearLayout parent, String title, String note, View.OnClickListener click) {
         LinearLayout row = ui.row();
         row.setPadding(ui.dp(20), ui.dp(13), ui.dp(16), ui.dp(13));
         LinearLayout text = ui.column();
@@ -873,6 +1005,7 @@ public final class BrowserActivity extends Activity {
             add(menu, saved ? R.string.remove_bookmark : R.string.add_bookmark, () -> {
                 if (saved) session.store.remove(true, tab.url);
                 else session.store.bookmark(tab.url, tab.title);
+                session.account.backupSoon();
             });
             add(menu, R.string.share, () -> share(tab.url));
         }
@@ -906,11 +1039,13 @@ public final class BrowserActivity extends Activity {
                 });
             }
             add(menu, R.string.pin, () -> pin(tab));
+            add(menu, R.string.capture, () -> askCapture(tab));
             add(menu, R.string.print, () -> {
                 String name = tab.title.isEmpty() ? getString(R.string.app_name) : tab.title;
                 getSystemService(PrintManager.class).print(name, tab.view.createPrintDocumentAdapter(name), new PrintAttributes.Builder().build());
             });
         }
+        add(menu, R.string.account, account::show);
         add(menu, R.string.settings, this::showSettings);
         popup.show();
     }
@@ -987,13 +1122,128 @@ public final class BrowserActivity extends Activity {
         }
         if (image != null) {
             names.add(getString(R.string.save_image));
-            runs.add(() -> Downloads.start(this, tab.view, cookies(tab), image, agent(tab.desktop), null, null));
+            runs.add(() -> withStorage(() -> Downloads.start(this, tab.view, cookies(tab), image, agent(tab.desktop), null, null)));
         }
         if (names.isEmpty()) return;
         new AlertDialog.Builder(this)
             .setTitle(link != null ? link : image.startsWith("data:") ? null : image)
             .setItems(names.toArray(new String[0]), (d, which) -> runs.get(which).run())
             .show();
+    }
+
+    // ---- Capture ----
+
+    private void askCapture(Tab tab) {
+        String[] names = names(R.string.capture_page_png, R.string.capture_page_pdf, R.string.capture_view_png, R.string.capture_view_pdf);
+        new AlertDialog.Builder(this)
+            .setTitle(R.string.capture)
+            .setItems(names, (d, which) -> withStorage(() -> capture(tab, which < 2, which % 2 == 1, null)))
+            .show();
+    }
+
+    void capture(Tab tab, boolean whole, boolean pdf, Consumer<Uri> done) {
+        if (tab != session.active || tab.view == null) return;
+        String title = tab.title.isEmpty() ? Address.host(tab.url) : tab.title;
+        String name = (title.length() > 80 ? title.substring(0, 80) : title).trim() + (pdf ? ".pdf" : ".png");
+        String type = pdf ? "application/pdf" : "image/png";
+        Downloads.Target target;
+        try {
+            target = Downloads.create(this, name, type);
+        } catch (IOException | RuntimeException e) {
+            toast(R.string.capture_failed);
+            return;
+        }
+        // The dialog also keeps the user from scrolling the page meanwhile.
+        AlertDialog wait = new AlertDialog.Builder(this).setMessage(R.string.capturing).setCancelable(false).show();
+        Capture.start(tab.view, target, whole, pdf, saved -> {
+            if (isDestroyed()) return;
+            wait.dismiss();
+            if (done != null) done.accept(saved ? target.uri : null);
+            if (!saved) {
+                toast(R.string.capture_failed);
+            } else if (target.uri == null) {
+                Toast.makeText(this, getString(R.string.saved, name), Toast.LENGTH_SHORT).show();
+            } else {
+                Intent share = new Intent(Intent.ACTION_SEND).setType(type).putExtra(Intent.EXTRA_STREAM, target.uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                Intent open = new Intent(Intent.ACTION_VIEW).setDataAndType(target.uri, type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                new AlertDialog.Builder(this)
+                    .setMessage(getString(R.string.saved, name))
+                    .setPositiveButton(R.string.open, (d, w) -> launch(open))
+                    .setNegativeButton(R.string.share, (d, w) -> launch(Intent.createChooser(share, null)))
+                    .setNeutralButton(R.string.close, null)
+                    .show();
+            }
+        });
+    }
+
+    /** Before Android 10 an app needs permission to write to the Download folder. */
+    private void withStorage(Runnable run) {
+        if (Build.VERSION.SDK_INT >= 29 || checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED) {
+            run.run();
+        } else if (permission == null) {
+            permission = yes -> {
+                if (yes) run.run();
+                else toast(R.string.download_failed);
+            };
+            requestPermissions(new String[] {Manifest.permission.WRITE_EXTERNAL_STORAGE}, PERMISSIONS);
+        }
+    }
+
+    // ---- Import ----
+
+    void pickFile(Consumer<String> then) {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+        chooseFiles(intent, uris -> {
+            if (uris == null || uris.length == 0) return;
+            new Thread(() -> {
+                String text = null;
+                try (InputStream in = getContentResolver().openInputStream(uris[0])) {
+                    ByteArrayOutputStream out = new ByteArrayOutputStream();
+                    byte[] buffer = new byte[1 << 16];
+                    for (int n; in != null && (n = in.read(buffer)) > 0 && out.size() < 50 << 20; ) out.write(buffer, 0, n);
+                    text = out.toString("UTF-8");
+                } catch (IOException | RuntimeException | OutOfMemoryError e) {
+                    Log.w("IngUn", "could not read the file", e);
+                }
+                String found = text;
+                runOnUiThread(() -> {
+                    if (isDestroyed()) return;
+                    if (found == null) toast(R.string.import_failed);
+                    else then.accept(found);
+                });
+            }).start();
+        });
+    }
+
+    /** Takes a bookmarks page, a password file or a backup, whichever the file turns out to be. */
+    void importFile(String text) {
+        if (text.trim().startsWith("{") && !session.account.exists()) {
+            account.show();
+            account.restore(text);
+            return;
+        }
+        JSONArray bookmarks = Bookmarks.read(text);
+        if (bookmarks.length() > 0) {
+            int added = session.store.addBookmarks(bookmarks);
+            session.account.backupSoon();
+            Toast.makeText(this, getString(R.string.import_bookmarks, added), Toast.LENGTH_LONG).show();
+            return;
+        }
+        List<JSONObject> logins = Vault.readCsv(text);
+        if (logins.isEmpty()) {
+            toast(R.string.import_failed);
+            return;
+        }
+        Vault.Open open = session.account.open();
+        if (open == null) {
+            account.show();
+            toast(session.account.exists() ? R.string.import_unlock : R.string.import_account);
+            return;
+        }
+        for (JSONObject login : logins) open.put(login);
+        session.account.save(open);
+        account.show();
+        new AlertDialog.Builder(this).setMessage(getString(R.string.import_passwords, logins.size())).setPositiveButton(R.string.close, null).show();
     }
 
     // ---- Find in page ----
