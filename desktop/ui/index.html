@@ -30,6 +30,10 @@
   <symbol id="i-mask" viewBox="0 0 16 16"><path d="M2 6.500c2-1 4-1 6 0 2-1 4-1 6 0 0 3-1 5-3 5-1.6 0-2-1.5-3-1.500s-1.4 1.5-3 1.500c-2 0-3-2-3-5z"/></symbol>
   <symbol id="i-edit" viewBox="0 0 16 16"><path d="M3 13l.7-3L10.5 3.200l2.3 2.300L6 12.300z"/></symbol>
   <symbol id="i-print" viewBox="0 0 16 16"><path d="M4.500 6V2.500h7V6M4.500 11.500H2.500V6h11v5.500h-2M4.500 9.500h7v4h-7z"/></symbol>
+  <symbol id="i-key" viewBox="0 0 16 16"><circle cx="5.2" cy="10.800" r="2.700"/><path d="M7.200 8.800 13 3M10.500 5.500l2 2"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 16 16"><path d="M1.500 8c3.500-5 9.500-5 13 0-3.500 5-9.500 5-13 0z"/><circle cx="8" cy="8" r="1.800"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 16 16"><path d="M5.500 5.500h8v8h-8zM10.500 5.500v-3h-8v8h3"/></symbol>
+  <symbol id="i-user" viewBox="0 0 16 16"><circle cx="8" cy="5.500" r="2.700"/><path d="M2.800 13.500c.8-6 9.600-6 10.400 0"/></symbol>
   <symbol id="i-folder" viewBox="0 0 16 16"><path d="M2.5 12.500v-9h4L8 5h5.500v7.500z"/></symbol>
 </svg>
 <header id="chrome">
@@ -46,6 +50,7 @@
     <form id="field">
       <span id="site"><svg><use href="#i-search"/></svg></span>
       <input id="url" spellcheck="false" autocomplete="off" autocapitalize="off" role="combobox" aria-expanded="false" aria-controls="suggest">
+      <button type="button" id="key" data-c="fill" data-i="fillLogin" hidden><svg><use href="#i-key"/></svg></button>
       <button type="button" id="zoom" data-c="zoomReset" data-i="zoomReset" hidden></button>
       <button type="button" id="star" data-c="bookmark" data-i="bookmark"><svg><use href="#i-star"/></svg></button>
     </form>
@@ -61,6 +66,7 @@
     <button type="submit" id="findnext" data-i="findNext"><svg><use href="#i-dn"/></svg></button>
     <button type="button" id="findclose" data-i="closeFind"><svg><use href="#i-x"/></svg></button>
   </form>
+  <form id="ask" hidden></form>
 </header>
 <div id="suggest" role="listbox" hidden></div>
 <main id="page"></main>

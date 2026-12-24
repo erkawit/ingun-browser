@@ -66,6 +66,7 @@ pub fn main(thai: bool, zoom: f64) -> Menu {
         .item("บุ๊กมาร์ก", "Bookmarks", "", json!({"c": "open", "url": "ingun:bookmarks"}))
         .item("ประวัติ", "History", "", json!({"c": "open", "url": "ingun:history"}))
         .item("ดาวน์โหลด", "Downloads", "", json!({"c": "open", "url": "ingun:downloads"}))
+        .item("บัญชีและรหัสผ่าน", "Account and passwords", "", json!({"c": "open", "url": "ingun:account"}))
         .line()
         .item("ขยาย", "Zoom in", "CmdOrCtrl+Equal", json!({"c": "zoomIn"}))
         .item("ย่อ", "Zoom out", "CmdOrCtrl+Minus", json!({"c": "zoomOut"}))

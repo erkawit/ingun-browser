@@ -48,12 +48,17 @@ def run(label, command, seconds, env=None):
     if env:
         names.add("msedgewebview2.exe")
     before = {r["p"] for r in processes()}
-    subprocess.Popen(command, env={**os.environ, **(env or {})})
+    pipes = {"stdin": subprocess.PIPE, "stdout": subprocess.PIPE} if DETAIL else {}
+    process = subprocess.Popen(command, env={**os.environ, **(env or {})}, **pipes)
     time.sleep(seconds)
     ours = [r for r in processes() if r["n"].lower() in names and r["p"] not in before]
     pages = sum(is_page((r["c"] or "").strip()) for r in ours)
     print(f"| {label} | {sum(r['m'] for r in ours) / 2**20:.0f} MB | {len(ours)} | {pages} |", flush=True)
     if DETAIL:
+        process.stdin.write(b'{"dump":true}\n')
+        process.stdin.flush()
+        for tab in json.loads(process.stdout.readline())["dump"]["tabs"]:
+            print("    ", "asleep" if tab["asleep"] else "awake ", "loading" if tab["loading"] else "       ", tab["url"], flush=True)
         for r in sorted(ours, key=lambda r: -r["m"]):
             words = (r["c"] or "").split()
             kind = next((w[7:] for w in words if w.startswith("--type=")), "main")

@@ -35,6 +35,8 @@ pub struct Settings {
     pub save_passwords: bool,
     /// Empty means the system download folder.
     pub download_dir: String,
+    /// Where the encrypted copy of the account goes. Empty means there is none.
+    pub backup_file: String,
     /// Zoom per site, 1.0 is not stored.
     pub zoom: HashMap<String, f64>,
 }
@@ -53,6 +55,7 @@ impl Default for Settings {
             bookmark_bar: true,
             save_passwords: true,
             download_dir: String::new(),
+            backup_file: String::new(),
             zoom: HashMap::new(),
         }
     }
@@ -198,6 +201,21 @@ impl Store {
         if self.history.len() > HISTORY_LIMIT {
             self.history.drain(..self.history.len() - HISTORY_LIMIT);
         }
+        self.touch(File::History);
+    }
+
+    /// Merges the history of another browser.
+    pub fn add_history(&mut self, found: Vec<Visit>) {
+        let mut all: HashMap<String, Visit> = found.into_iter().map(|v| (v.url.clone(), v)).collect();
+        for own in self.history.drain(..) {
+            match all.get_mut(&own.url) {
+                Some(v) if v.last > own.last => v.visits = v.visits.max(own.visits),
+                _ => drop(all.insert(own.url.clone(), own)),
+            }
+        }
+        self.history = all.into_values().collect();
+        self.history.sort_by_key(|v| v.last);
+        self.history.drain(..self.history.len().saturating_sub(HISTORY_LIMIT));
         self.touch(File::History);
     }
 

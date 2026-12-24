@@ -34,6 +34,31 @@ const TEXT = {
   restore: ['เปิดแท็บเดิมเมื่อเริ่มโปรแกรม', 'Reopen my tabs on start'], downloadDir: ['โฟลเดอร์ดาวน์โหลด', 'Download folder'], choose: ['เลือก…', 'Choose…'],
   privacy: ['ความเป็นส่วนตัว', 'Privacy'], block: ['บล็อกโฆษณาและตัวติดตาม', 'Block ads and trackers'], blockNote: ['ช่วยให้เว็บโหลดเร็วขึ้นและใช้ RAM น้อยลง ปิดเฉพาะบางเว็บได้ที่รูปโล่', 'Pages load faster and use less memory. Use the shield button to turn it off for one site.'],
   passwords: ['เสนอให้จำรหัสผ่าน', 'Offer to save passwords'],
+  account: ['บัญชีและรหัสผ่าน', 'Account and passwords'], fillLogin: ['กรอกรหัสผ่านที่บันทึกไว้', 'Fill in a saved password'], openAccount: ['เปิดหน้าบัญชี', 'Open account'],
+  accountLead: ['บัญชีนี้อยู่ในเครื่องนี้เท่านั้น ใช้เก็บรหัสผ่านและกุญแจต่างๆ แบบเข้ารหัส ไม่มีการส่งไปที่เซิร์ฟเวอร์ใด', 'This account exists only on this computer. It keeps passwords and keys encrypted and sends nothing to any server.'],
+  create: ['สร้างบัญชี', 'Create account'], restoreAccount: ['กู้คืนจากไฟล์สำรอง', 'Restore from a backup'], accountName: ['ชื่อบัญชี', 'Account name'],
+  password: ['รหัสผ่าน', 'Password'], master: ['รหัสผ่านของบัญชี', 'Account password'], masterNote: ['อย่างน้อย 10 ตัวอักษร วลีที่จำง่ายและยาวปลอดภัยกว่ารหัสสั้นๆ', 'At least 10 characters. A long phrase you can remember is safer than a short password.'], again: ['พิมพ์รหัสผ่านอีกครั้ง', 'Repeat the password'],
+  newMaster: ['รหัสผ่านใหม่', 'New password'], oldMaster: ['รหัสผ่านปัจจุบัน', 'Current password'],
+  short: ['รหัสผ่านต้องมีอย่างน้อย 10 ตัวอักษร', 'The password needs at least 10 characters'], differ: ['รหัสผ่านสองช่องไม่ตรงกัน', 'The two passwords differ'],
+  wrong: ['รหัสผ่านหรือรหัสกู้คืนไม่ถูกต้อง', 'Wrong password or recovery code'], format: ['ไฟล์นี้ไม่ใช่ไฟล์สำรองของ IngUn หรือไฟล์เสียหาย', 'Not an IngUn backup, or the file is damaged'], sysError: ['ทำรายการไม่สำเร็จ ลองอีกครั้ง', 'That did not work. Try again'],
+  site: ['เว็บไซต์', 'Website'], badSite: ['ที่อยู่เว็บไม่ถูกต้อง', 'Not a valid address'], badSecret: ['ใส่รหัสผ่านหรือกุญแจก่อน', 'Enter the password or key'],
+  codeTitle: ['เก็บรหัสกู้คืนนี้ไว้นอกเครื่อง', 'Keep this recovery code away from this computer'],
+  codeLead: ['ถ้าลืมรหัสผ่าน รหัสนี้เป็นทางเดียวที่จะเปิดบัญชีได้ จดลงกระดาษหรือเก็บในที่ปลอดภัย รหัสนี้แสดงครั้งเดียว', 'If you forget the password, this code is the only way in. Write it down or keep it somewhere safe. It is shown only once.'],
+  codeCheck: ['พิมพ์ 4 ตัวสุดท้ายเพื่อยืนยันว่าเก็บแล้ว', 'Type the last 4 characters to confirm you kept it'], codeWrong: ['ยังไม่ตรงกับ 4 ตัวสุดท้าย', 'Does not match the last 4 characters'], confirm: ['ยืนยัน', 'Confirm'],
+  copy: ['คัดลอก', 'Copy'], copied: ['คัดลอกแล้ว จะลบออกจากคลิปบอร์ดใน 30 วินาที', 'Copied. It leaves the clipboard in 30 seconds'], reveal: ['แสดง', 'Show'],
+  unlock: ['ปลดล็อก', 'Unlock'], lock: ['ล็อก', 'Lock'], useCode: ['ลืมรหัสผ่าน ใช้รหัสกู้คืน', 'Forgot it? Use the recovery code'], usePassword: ['ใช้รหัสผ่าน', 'Use the password'], code: ['รหัสกู้คืน', 'Recovery code'], hello: ['ใช้ Windows Hello', 'Use Windows Hello'],
+  setPassword: ['คุณเข้ามาด้วยรหัสกู้คืน ตั้งรหัสผ่านใหม่ได้เลย', 'You came in with the recovery code. You can set a new password now'],
+  file: ['ไฟล์สำรอง (.ingun)', 'Backup file (.ingun)'], restore1: ['ใช้ไฟล์สำรองกับรหัสผ่านหรือรหัสกู้คืนของบัญชีเดิม รหัสผ่าน บุ๊กมาร์ก และการตั้งค่าจะกลับมา', 'Use the backup with the old password or recovery code. Passwords, bookmarks and settings come back.'],
+  noBackup: ['ยังไม่มีไฟล์สำรอง ถ้าล้างเครื่องตอนนี้ข้อมูลในบัญชีจะหาย เลือกโฟลเดอร์ใน USB หรือ OneDrive, Google Drive แล้ว IngUn จะอัปเดตไฟล์ที่เข้ารหัสให้เองทุกครั้งที่มีการเปลี่ยนแปลง', 'There is no backup yet. If this computer is wiped, the account is lost. Choose a folder on a USB drive, OneDrive or Google Drive, and IngUn keeps an encrypted file there up to date.'],
+  backup: ['ไฟล์สำรองที่เข้ารหัส', 'Encrypted backup'], pickBackup: ['เลือกโฟลเดอร์สำรอง…', 'Choose a backup folder…'], backupBroken: ['เขียนไฟล์สำรองไม่ได้ ตรวจว่าโฟลเดอร์หรือ USB ยังอยู่', 'The backup could not be written. Check that the folder or USB drive is still there'],
+  addLogin: ['เพิ่มรหัสผ่าน', 'Add password'], addKey: ['เพิ่มกุญแจ', 'Add key'], searchEntries: ['ค้นหาในบัญชี', 'Search the account'], noEntries: ['ยังไม่มีรหัสผ่าน เมื่อคุณเข้าสู่ระบบในเว็บ IngUn จะถามว่าต้องการบันทึกไหม', 'Nothing saved yet. When you sign in to a site, IngUn asks whether to save the password.'],
+  keyName: ['ชื่อกุญแจ เช่น API key ของ Vercel', 'Key name, such as Vercel API key'], key: ['กุญแจ', 'Key'], user: ['ชื่อผู้ใช้หรืออีเมล', 'User name or email'], note: ['บันทึกช่วยจำ', 'Note'], keep: ['เว้นว่างเพื่อใช้ค่าเดิม', 'Leave empty to keep the current one'], generate: ['สุ่มรหัส', 'Generate'], save: ['บันทึก', 'Save'], cancel: ['ยกเลิก', 'Cancel'], change: ['แก้ไข', 'Edit'],
+  importCsv: ['นำเข้ารหัสผ่านจากไฟล์ CSV', 'Import passwords from a CSV file'], importCsvNote: ['ส่งออกจาก Chrome ที่ chrome://password-manager/settings, Edge ที่ edge://wallet/passwords หรือ Firefox ที่ about:logins แล้วเลือกไฟล์ที่นี่ เบราว์เซอร์เหล่านี้ไม่ยอมให้โปรแกรมอื่นอ่านรหัสผ่านโดยตรง', 'Export it from chrome://password-manager/settings, edge://wallet/passwords or about:logins in Firefox, then choose the file here. Those browsers do not let other programs read passwords directly.'],
+  csvDone: ['รหัสผ่านเข้ามาแล้ว ลบไฟล์ CSV ทิ้งด้วย เพราะใครเปิดก็อ่านได้', 'Passwords imported. Delete the CSV file now, because anyone who opens it can read them'],
+  helloSet: ['ปลดล็อกด้วย Windows Hello', 'Unlock with Windows Hello'], helloNote: ['ใบหน้า ลายนิ้วมือ หรือ PIN ของเครื่องนี้', 'Face, fingerprint or PIN of this computer'],
+  changeMaster: ['เปลี่ยนรหัสผ่านของบัญชี', 'Change the account password'], newCode: ['สร้างรหัสกู้คืนใหม่', 'Make a new recovery code'], newCodeNote: ['รหัสเดิมจะใช้กับบัญชีนี้ไม่ได้อีก แต่ยังเปิดไฟล์สำรองเก่าได้', 'The old code stops working here, but still opens older backups.'], deleteAccount: ['ลบบัญชีออกจากเครื่องนี้', 'Delete the account from this computer'], deleteNote: ['รหัสผ่านทั้งหมดในเครื่องนี้จะหายไป ไฟล์สำรองยังอยู่', 'All passwords on this computer are deleted. The backup file stays.'], neverSites: ['เว็บที่ไม่ให้บันทึกรหัสผ่าน', 'Sites that never save passwords'], accountDone: ['เปลี่ยนแล้ว', 'Changed'],
+  askSave: ['บันทึกรหัสผ่านของ', 'Save the password for'], askUpdate: ['อัปเดตรหัสผ่านของ', 'Update the password for'], askUnlock: ['ปลดล็อกบัญชีเพื่อกรอกรหัสผ่าน', 'Unlock the account to fill in the password'], askWhich: ['เลือกบัญชีที่จะกรอก', 'Choose a login to fill in'], askNone: ['ยังไม่มีรหัสผ่านของเว็บนี้', 'No password saved for this site'], never: ['ไม่บันทึกของเว็บนี้', 'Never for this site'], notNow: ['ไม่ใช่ตอนนี้', 'Not now'],
+  importFrom: ['นำเข้าจากเบราว์เซอร์อื่น', 'Import from another browser'], importNote: ['บุ๊กมาร์กและประวัติ', 'Bookmarks and history'], importNone: ['ไม่พบเบราว์เซอร์อื่นในเครื่องนี้ นำเข้าไฟล์บุ๊กมาร์กได้ในหน้าบุ๊กมาร์ก', 'No other browser found on this computer. You can import a bookmarks file on the bookmarks page.'], importStart: ['ย้ายมาจากเบราว์เซอร์อื่น? นำเข้าบุ๊กมาร์กและประวัติได้เลย', 'Coming from another browser? Bring your bookmarks and history along.'], importPass: ['นำเข้ารหัสผ่าน', 'Import passwords'], imported: ['นำเข้าแล้ว', 'Imported'],
   clearAll: ['ล้างข้อมูลการท่องเว็บ', 'Clear browsing data'], clearNote: ['ลบประวัติ รายการดาวน์โหลด คุกกี้ และแคช คุณจะออกจากระบบทุกเว็บ', 'Deletes history, the download list, cookies and cache. You will be signed out of all sites.'], clearNow: ['ล้างข้อมูล', 'Clear data'], sure: ['กดอีกครั้งเพื่อยืนยัน', 'Click again to confirm'], cleared: ['ล้างแล้ว', 'Cleared'],
   about: ['เกี่ยวกับ', 'About'], isDefault: ['ตั้งเป็นเบราว์เซอร์หลัก', 'Make this the default browser'], openSettings: ['เปิดการตั้งค่าของระบบ', 'Open system settings'], version: ['เวอร์ชัน', 'Version'],
 };
@@ -64,7 +89,7 @@ function icon(name) {
   return svg;
 }
 const setIcon = (node, name) => node.querySelector('use').setAttribute('href', '#i-' + name);
-const PAGES = { 'ingun:settings': 'gear', 'ingun:history': 'clock', 'ingun:bookmarks': 'star', 'ingun:downloads': 'down' };
+const PAGES = { 'ingun:account': 'key', 'ingun:settings': 'gear', 'ingun:history': 'clock', 'ingun:bookmarks': 'star', 'ingun:downloads': 'down' };
 const pageName = url => url === 'ingun:home' ? t('newTab') : PAGES[url] ? t(url.slice(6)) : url;
 const label = tab => tab.title || pageName(tab.url).replace(/^https?:\/\/(www\.)?/, '');
 
@@ -174,6 +199,7 @@ function drawBar() {
   $('star').hidden = !web;
   $('star').classList.toggle('on', state.bookmarked);
   $('star').title = $('star').ariaLabel = t(state.bookmarked ? 'unbookmark' : 'bookmark');
+  $('key').hidden = !state.login;
   $('zoom').hidden = state.zoom === 1 || !web;
   $('zoom').textContent = Math.round(state.zoom * 100) + '%';
   $('shield').hidden = !state.settings.block || !/^https?:/.test(state.url);
@@ -259,6 +285,30 @@ function closeFind() {
   layout();
   post('focusPage');
 }
+// ---- Questions about logins, under the toolbar ----
+let asking = null;
+function drawAsk(message) {
+  asking = message.kind ? { ...message, tab: state.active } : null;
+  const bar = $('ask');
+  bar.hidden = !asking;
+  if (!asking) { bar.replaceChildren(); layout(); return post('focusPage'); }
+  const { kind, site, locked, device } = message, host = site.replace(/^https?:\/\//, '');
+  const button = (text, run, go) => el('button', { type: 'button', className: go ? 'btn go' : 'btn', onclick: run }, text);
+  const close = button(t('notNow'), () => { post('login', { do: 'skip' }); drawAsk({}); });
+  const secret = el('input', { type: 'password', placeholder: t('master'), ariaLabel: t('master'), autocomplete: 'off' });
+  const user = el('input', { value: message.user || '', placeholder: t('user'), ariaLabel: t('user'), spellcheck: false, autocomplete: 'off' });
+  const send = more => post('login', { do: kind === 'save' ? 'save' : 'unlock', user: user.value, secret: secret.value, ...more });
+  bar.onsubmit = e => { e.preventDefault(); if (kind !== 'logins') { send(); if (!locked && kind === 'save') drawAsk({}); } };
+  const hello = device && (locked || kind === 'unlock') && button(t('hello'), () => send({ with: 'device' }));
+  const go = text => el('button', { className: 'btn go' }, text);
+  bar.replaceChildren(icon('key'), ...(kind === 'save' ? [el('span', {}, `${t(message.known ? 'askUpdate' : 'askSave')} ${host}`), user, locked && secret, go(t('save')), hello, !locked && button(t('never'), () => { post('login', { do: 'never' }); drawAsk({}); }), close]
+    : kind === 'unlock' ? [el('span', {}, t('askUnlock')), secret, go(t('unlock')), hello, close]
+      : [el('span', {}, `${t(message.logins.length ? 'askWhich' : 'askNone')} (${host})`), ...message.logins.map(l => button(l.user || host, () => post('login', { do: 'fill', entry: l.id }))), !message.logins.length && button(t('openAccount'), () => { drawAsk({}); post('open', { url: 'ingun:account' }); }), close]).filter(Boolean));
+  layout();
+  if (kind === 'unlock') { post('focusUi'); secret.focus(); }
+}
+$('ask').addEventListener('keydown', e => { if (e.key === 'Escape') { post('login', { do: 'skip' }); drawAsk({}); } });
+
 $('findtext').addEventListener('input', () => find(false, true));
 $('findtext').addEventListener('keydown', e => {
   if (e.key === 'Escape') closeFind();
@@ -292,14 +342,15 @@ function drawPage() {
   }
   if (!state.url.startsWith('ingun:')) return $('page').replaceChildren();
   const page = state.url.slice(6);
-  if (!['home', 'history', 'bookmarks', 'downloads', 'settings'].includes(page)) return section(el('p', { className: 'none' }, t('unknown')));
+  if (!['home', 'history', 'bookmarks', 'downloads', 'settings', 'account'].includes(page)) return section(el('p', { className: 'none' }, t('unknown')));
   $('page').replaceChildren();
   $('page').scrollTop = 0;
-  if (page === 'home') drawHome([]);
+  if (page === 'home') drawHome({ sites: [], sources: [] });
+  account = null;
   load(page);
 }
 
-function drawHome(sites) {
+function drawHome({ sites, sources }) {
   const input = el('input', { placeholder: t('address'), ariaLabel: t('address'), spellcheck: false, autocomplete: 'off' });
   const old = $('page').querySelector('.start input');
   if (old) input.value = old.value;
@@ -309,7 +360,8 @@ function drawHome(sites) {
     el('h1', {}, state.private ? t('privateTitle') : 'IngUn Browser'),
     el('form', { onsubmit: e => { e.preventDefault(); if (input.value.trim()) post('go', { text: input.value }); } }, icon('search'), input),
     state.private ? el('p', { className: 'note', style: 'margin-top:26px' }, t('privateNote'))
-      : el('div', { className: 'sites' }, ...sites.map(s => el('button', { title: s.url, onclick: e => openLink(e, s.url), onauxclick: e => openLink(e, s.url) }, el('span', { className: 'tile' }, s.title[0]), el('span', {}, s.title)))));
+      : el('div', { className: 'sites' }, ...sites.map(s => el('button', { title: s.url, onclick: e => openLink(e, s.url), onauxclick: e => openLink(e, s.url) }, el('span', { className: 'tile' }, s.title[0]), el('span', {}, s.title)))),
+    !state.private && sources.length ? el('div', { className: 'card' }, el('p', {}, t('importStart')), ...importButtons(sources), el('button', { className: 'btn', onclick: () => post('open', { url: 'ingun:account' }) }, t('importPass'))) : null);
   $('page').replaceChildren(node);
   if (focused) input.focus();
 }
@@ -382,7 +434,161 @@ function confirmButton(text, run) {
   return button;
 }
 
-function drawSettings({ values, engines, downloadDir, version, engine, system }) {
+// ---- Import and account ----
+const importButtons = sources => sources.map((s, i) => el('button', { className: 'btn', onclick: e => { e.target.disabled = true; importing = e.target; post('import', { from: i }); } }, s.name));
+let importing = null;
+function imported(counts) {
+  if (counts.passwords !== undefined) return note(counts.passwords ? `${t('csvDone')} (${counts.passwords})` : t('format'), !counts.passwords);
+  if (importing) importing.textContent = `${t('imported')} ${counts.bookmarks + counts.history}`;
+}
+const chooseFile = (accept, run) => {
+  const input = el('input', { type: 'file', accept, onchange: async () => { if (input.files[0]) run(await input.files[0].text(), input.files[0].name); } });
+  input.click();
+};
+
+let account = null, form = '', mark = '';
+const ask = (what, more) => post('account', { do: what, ...more });
+function note(text, bad) {
+  const line = $('accountNote');
+  if (line) { line.textContent = text; line.className = bad ? 'bad' : 'hintline'; line.scrollIntoView({ block: 'nearest' }); }
+}
+const ERRORS = { short: 'short', wrong: 'wrong', format: 'format', system: 'sysError', site: 'badSite', secret: 'badSecret' };
+function accountError(name) {
+  const text = t(ERRORS[name] || 'sysError');
+  if (asking) {
+    $('ask').querySelector('.bad')?.remove();
+    $('ask').append(el('p', { className: 'bad' }, text));
+    layout();
+  }
+  document.querySelectorAll('#page .form button').forEach(b => { b.disabled = false; });
+  note(text, true);
+}
+/** A form with labelled fields. `run` gets their values and returns the key of an error, if any. */
+function makeForm(fields, action, run, cancel) {
+  const inputs = {};
+  const node = el('form', { className: 'form', autocomplete: 'off', onsubmit: e => {
+    e.preventDefault();
+    const error = run(Object.fromEntries(Object.entries(inputs).map(([k, i]) => [k, i.value])));
+    note(error ? t(error) : '', true);
+  } }, ...fields.map(([key, text, small, props]) => el('label', {}, text, inputs[key] = props === AREA ? el('textarea', { spellcheck: false }) : el('input', { type: 'text', spellcheck: false, autocomplete: 'off', ...props }), small ? el('small', {}, small) : null)),
+  el('div', { className: 'line' }, el('button', { className: 'btn go' }, action), cancel && el('button', { type: 'button', className: 'btn', onclick: () => openForm('') }, t('cancel'))),
+  el('p', { id: 'accountNote' }));
+  node.inputs = inputs;
+  return node;
+}
+const hidden = { type: 'password' }, AREA = {};
+function openForm(name) { form = name; mark = ''; drawAccount(account); }
+
+function drawAccount(data) {
+  const { state: at, name, busy, code } = data;
+  if (!account || account.state !== at) form = '';
+  account = data;
+  // A half-filled form stays as it is when the account only reports that it is busy.
+  const now = JSON.stringify([at, form, code, thai, data.entries, data.backup, data.backupError, data.deviceOn, data.never]);
+  if (now === mark && $('page').firstChild) { document.querySelectorAll('#page .form button.go').forEach(b => { b.disabled = busy; }); return; }
+  mark = now;
+  const title = el('h1', {}, at === 'open' ? name : t('account'));
+  if (code) {
+    const check = makeForm([['last', t('codeCheck'), '', { maxLength: 4 }]], t('confirm'), v => { if (v.last.toUpperCase() !== code.slice(-4)) return 'codeWrong'; ask('codeSaved'); });
+    return section(el('h1', {}, t('codeTitle')), el('p', { className: 'lead' }, t('codeLead')), el('p', { className: 'code' }, code),
+      el('p', { style: 'margin:12px 0 24px' }, el('button', { className: 'btn', onclick: () => { ask('copyCode'); note(t('copied')); } }, t('copy'))), check);
+  }
+  if (at === 'none') {
+    const choose = el('div', { className: 'head' }, el('button', { className: form ? 'btn' : 'btn go', onclick: () => openForm('') }, t('create')), el('button', { className: form ? 'btn go' : 'btn', onclick: () => openForm('restore') }, t('restoreAccount')));
+    let file = '';
+    const node = form === 'restore' ? restoreForm() : makeForm([['name', t('accountName')], ['password', t('master'), t('masterNote'), hidden], ['again', t('again'), '', hidden]], t('create'),
+      v => { if (v.password !== v.again) return 'differ'; if ([...v.password].length < 10) return 'short'; ask('create', { name: v.name || 'IngUn', password: v.password }); });
+    function restoreForm() {
+      const picked = el('button', { type: 'button', className: 'btn', onclick: () => chooseFile('.ingun', (text, label) => { file = text; picked.textContent = label; }) }, t('choose'));
+      let useCode = false;
+      const node = makeForm([['secret', t('password'), '', hidden]], t('restoreAccount'), v => { if (!file) return 'format'; ask('restore', { file, secret: v.secret, with: useCode ? 'code' : '' }); });
+      const swap = el('button', { type: 'button', className: 'btn', onclick: () => { useCode = !useCode; node.inputs.secret.type = useCode ? 'text' : 'password'; node.inputs.secret.placeholder = useCode ? 'XXXX-XXXX-…' : ''; swap.textContent = t(useCode ? 'usePassword' : 'useCode'); } }, t('useCode'));
+      node.prepend(el('small', {}, t('restore1')), el('div', { className: 'line' }, el('span', {}, t('file')), picked));
+      node.querySelector('.line:last-of-type').append(swap);
+      return node;
+    }
+    return section(title, el('p', { className: 'lead' }, t('accountLead')), choose, node);
+  }
+  if (at === 'locked') {
+    const useCode = form === 'code';
+    const node = makeForm([['secret', t(useCode ? 'code' : 'master'), '', useCode ? { placeholder: 'XXXX-XXXX-…' } : hidden]], t('unlock'), v => { ask('unlock', { secret: v.secret, with: useCode ? 'code' : '' }); usedCode = useCode && v.secret; });
+    node.querySelector('.line').append(...[data.deviceOn && data.device && el('button', { type: 'button', className: 'btn', onclick: () => ask('unlock', { with: 'device' }) }, t('hello')), el('button', { type: 'button', className: 'btn', onclick: () => openForm(useCode ? '' : 'code') }, t(useCode ? 'usePassword' : 'useCode'))].filter(Boolean));
+    section(el('h1', {}, name), node);
+    node.inputs.secret.focus();
+    return;
+  }
+  drawOpenAccount(data, title);
+}
+
+let usedCode = '';
+function drawOpenAccount(data, title) {
+  const top = $('page').scrollTop;
+  const editing = data.entries.find(e => 'edit' + e.id === form);
+  if (form === 'login' || form === 'key' || editing) {
+    const isKey = editing ? editing.kind === 'key' : form === 'key';
+    const node = makeForm([['site', t(isKey ? 'keyName' : 'site'), '', { value: editing?.site || '', placeholder: isKey ? '' : 'github.com' }], !isKey && ['user', t('user'), '', { value: editing?.user || '' }],
+      ['secret', t(isKey ? 'key' : 'password'), editing ? t('keep') : '', isKey ? AREA : hidden], ['note', t('note'), '', { value: editing?.note || '' }]].filter(Boolean), t('save'),
+    v => { if (!editing && !v.secret) return 'badSecret'; ask('put', { ...v, kind: isKey ? 'key' : 'login', entry: editing?.id }); }, true);
+    if (!isKey) node.querySelector('.line').append(el('button', { type: 'button', className: 'btn', onclick: () => { node.inputs.secret.type = 'text'; node.inputs.secret.value = generate(); } }, t('generate')));
+    section(el('h1', {}, t(editing ? 'change' : isKey ? 'addKey' : 'addLogin')), node);
+    node.inputs.site.focus();
+    return;
+  }
+  if (form === 'password' || form === 'newCode') {
+    const old = usedCode && form === 'password' ? [] : [['old', t('oldMaster'), '', hidden]];
+    const node = makeForm(form === 'password' ? [...old, ['password', t('newMaster'), t('masterNote'), hidden], ['again', t('again'), '', hidden]] : old, t(form === 'password' ? 'save' : 'newCode'),
+      v => { if (form === 'password' && v.password !== v.again) return 'differ'; ask(form, { old: v.old ?? usedCode, password: v.password, with: v.old === undefined ? 'code' : '' }); }, true);
+    return section(el('h1', {}, t(form === 'password' ? 'changeMaster' : 'newCode')), form === 'newCode' ? el('p', { className: 'lead' }, t('newCodeNote')) : null, node);
+  }
+  const list = el('div', { id: 'list' });
+  const draw = () => {
+    const words = search.value.toLowerCase();
+    const rows = data.entries.filter(e => (e.site + ' ' + e.user + ' ' + e.note).toLowerCase().includes(words)).sort((a, b) => a.site.replace(/^https?:\/\/(www\.)?/, '').localeCompare(b.site.replace(/^https?:\/\/(www\.)?/, '')));
+    list.replaceChildren(...(rows.length ? rows.map(entryRow) : [el('p', { className: 'none' }, t('noEntries'))]));
+  };
+  const search = el('input', { placeholder: t('searchEntries'), ariaLabel: t('searchEntries'), oninput: draw });
+  const row = (text, small, ...controls) => el('div', { className: 'set' }, el('div', {}, text, small ? el('small', {}, small) : null), ...controls);
+  const button = (text, run) => el('button', { className: 'btn', onclick: run }, text);
+  const backupButton = button(t('pickBackup'), () => ask('backup'));
+  draw();
+  section(el('div', { className: 'head' }, title, search, button(t('addLogin'), () => openForm('login')), button(t('addKey'), () => openForm('key')), button(t('lock'), () => ask('lock'))),
+    usedCode ? el('div', { className: 'warn' }, el('span', {}, t('setPassword')), button(t('changeMaster'), () => openForm('password'))) : null,
+    !data.backup || data.backupError ? el('div', { className: 'warn' }, el('span', {}, t(data.backup ? 'backupBroken' : 'noBackup')), backupButton) : null,
+    el('p', { id: 'accountNote', className: 'hintline' }), list,
+    el('h2', {}, t('settings')),
+    data.backup && !data.backupError ? row(t('backup'), data.backup, button(t('show'), () => ask('backupShow')), backupButton) : null,
+    row(t('importCsv'), t('importCsvNote'), button(t('choose'), () => chooseFile('.csv', file => ask('importPasswords', { file })))),
+    data.device ? row(t('helloSet'), t('helloNote'), el('input', { type: 'checkbox', checked: data.deviceOn, onchange: e => ask('device', { on: e.target.checked }) })) : null,
+    row(t('changeMaster'), '', button(t('change'), () => openForm('password'))),
+    row(t('newCode'), t('newCodeNote'), button(t('newCode'), () => openForm('newCode'))),
+    ...data.never.map((site, i) => row(site, i ? '' : t('neverSites'), button(t('remove'), () => ask('allow', { site })))),
+    row(t('deleteAccount'), t('deleteNote'), confirmButton(t('remove'), () => ask('delete'))));
+  $('page').scrollTop = top;
+}
+function entryRow(e) {
+  const host = e.site.replace(/^https?:\/\/(www\.)?/, '');
+  const text = el('button', { className: 'open', title: e.note || e.site, onclick: () => e.kind === 'login' && post('open', { url: e.site }) }, el('b', {}, host), el('i', {}, e.user || e.note));
+  return el('div', { className: 'row', id: 'entry' + e.id }, icon(e.kind === 'key' ? 'key' : 'globe'), text,
+    act('eye', t('reveal'), ev => { const shown = ev.currentTarget.parentNode.querySelector('code'); if (shown) shown.remove(); else ask('reveal', { entry: e.id }); }),
+    act('copy', t('copy'), () => { ask('copy', { entry: e.id }); note(t('copied')); }),
+    act('edit', t('change'), () => openForm('edit' + e.id)),
+    act('x', t('remove'), ev => { const b = ev.currentTarget; if (b.dataset.sure) return ask('remove', { entry: e.id }); b.dataset.sure = 1; b.title = t('sure'); b.style.color = '#d6402b'; note(t('sure')); setTimeout(() => { delete b.dataset.sure; b.style.color = ''; }, 3000); }));
+}
+function secret(id, text) {
+  const row = $('entry' + id);
+  if (!row || row.querySelector('code')) return;
+  row.querySelector('.open').after(el('code', {}, text));
+  setTimeout(() => row.querySelector('code')?.remove(), 20000);
+}
+/** 20 letters and digits from the system's random source, with a sign that most sites ask for. */
+function generate() {
+  const letters = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789', out = [];
+  while (out.length < 20) for (const n of crypto.getRandomValues(new Uint8Array(32))) if (n < 224 && out.length < 20) out.push(letters[n % 56]);
+  for (const i of [5, 11, 17]) out[i] = '-';
+  return out.join('');
+}
+
+function drawSettings({ values, engines, downloadDir, version, engine, system, account: has, sources }) {
   const top = $('page').scrollTop;
   const set = (key, value) => post('set', { key, value });
   const row = (title, note, control) => el('label', { className: 'set' }, el('div', {}, title, note ? el('small', {}, note) : null), control);
@@ -401,9 +607,11 @@ function drawSettings({ values, engines, downloadDir, version, engine, system })
     row(t('homepage'), t('homepageNote'), field('homepage', 'example.com')),
     row(t('restore'), '', toggle('restore')),
     row(t('downloadDir'), downloadDir, el('button', { className: 'btn', onclick: () => post('pickFolder') }, t('choose'))),
+    row(t('importFrom'), sources.length ? t('importNote') : t('importNone'), el('div', { style: 'flex:0 1 auto;display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end' }, ...importButtons(sources))),
     el('h2', {}, t('privacy')),
+    row(t('account'), t('accountLead'), el('button', { className: 'btn', onclick: () => post('open', { url: 'ingun:account' }) }, t(has ? 'openAccount' : 'create'))),
     row(t('block'), t('blockNote'), toggle('block')),
-    system === 'windows' ? row(t('passwords'), '', toggle('save_passwords')) : null,
+    has || system === 'windows' ? row(t('passwords'), '', toggle('save_passwords')) : null,
     row(t('clearAll'), t('clearNote'), confirmButton(t('clearNow'), () => post('clear', { history: true, downloads: true, site: true }))),
     el('h2', {}, t('about')),
     row(t('isDefault'), '', el('button', { className: 'btn', onclick: () => post('defaultBrowser') }, t('openSettings'))),
@@ -411,7 +619,7 @@ function drawSettings({ values, engines, downloadDir, version, engine, system })
   $('page').scrollTop = top;
 }
 
-const DRAW = { home: drawHome, history: drawHistory, bookmarks: drawBookmarks, downloads: drawDownloads, settings: drawSettings };
+const DRAW = { home: drawHome, history: drawHistory, bookmarks: drawBookmarks, downloads: drawDownloads, settings: drawSettings, account: drawAccount };
 
 // ---- Messages from the app ----
 function receive(message) {
@@ -421,12 +629,19 @@ function receive(message) {
       if (thai !== state.settings.thai || !document.documentElement.lang) translate(state.settings.thai);
       document.documentElement.classList.toggle('private', state.private);
       applyTheme();
+      // A question about filling in belongs to the tab it was asked in.
+      if (asking && asking.tab !== state.active && asking.kind !== 'save') drawAsk({});
       drawTabs(); drawBar(); drawPage(); layout();
       break;
     }
     case 'data':
       if (state && state.url === 'ingun:' + message.page) DRAW[message.page](message.items);
       break;
+    case 'ask': drawAsk(message); break;
+    case 'accountError': accountError(message.error); break;
+    case 'accountDone': if (message.slot === 'password') usedCode = ''; form = ''; mark = ''; load('account'); break;
+    case 'secret': secret(message.entry, message.secret); break;
+    case 'imported': imported(message.counts); break;
     case 'suggest': drawHints(message); break;
     case 'focusUrl': $('url').focus(); $('url').select(); break;
     case 'find': openFind(); break;
@@ -452,7 +667,7 @@ prefersDark.addEventListener('change', applyTheme);
 let edited = null;
 addEventListener('contextmenu', e => {
   e.preventDefault();
-  const field = e.target.closest('input:not([type=checkbox]),textarea');
+  const field = e.target.closest('input:not([type=checkbox]):not([type=file]),textarea');
   if (!field) return;
   edited = field;
   field.focus();

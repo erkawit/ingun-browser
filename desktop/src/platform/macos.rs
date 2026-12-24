@@ -253,6 +253,21 @@ pub fn write_clipboard(text: &str) {
     board.setString_forType(&NSString::from_str(text), unsafe { NSPasteboardTypeString });
 }
 
+/// Clipboard managers skip what is marked as concealed.
+pub fn write_secret(text: &str) {
+    write_clipboard(text);
+    NSPasteboard::generalPasteboard().setString_forType(&NSString::new(), &NSString::from_str("org.nspasteboard.ConcealedType"));
+}
+
+/// The keychain keeps items behind Touch ID only for signed apps.
+pub fn has_device_key() -> bool {
+    false
+}
+
+pub fn device_key(_create: bool) -> Result<zeroize::Zeroizing<String>, String> {
+    Err("not available".into())
+}
+
 pub fn pick_folder(window: &Window, start: &Path) -> Option<std::path::PathBuf> {
     rfd::FileDialog::new().set_parent(window).set_directory(start).pick_folder()
 }

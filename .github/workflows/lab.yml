@@ -53,17 +53,8 @@ jobs:
   memory:
     needs: build
     runs-on: windows-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        args:
-          - "--disable-features=msWebOOUI,msPdfOOUI --process-per-site --disable-print-preview"
-          - "--disable-features=msWebOOUI,msPdfOOUI,SpareRendererForSitePerProcess --process-per-site --disable-print-preview"
-          - "--disable-features=msWebOOUI,msPdfOOUI,SpareRendererForSitePerProcess,AudioServiceOutOfProcess --enable-features=NetworkServiceInProcess2 --process-per-site --disable-print-preview"
-          - "--disable-features=msWebOOUI,msPdfOOUI,SpareRendererForSitePerProcess --process-per-site --disable-print-preview --js-flags=--optimize-for-size"
-          - "--disable-features=msWebOOUI,msPdfOOUI,SpareRendererForSitePerProcess --process-per-site --disable-print-preview --in-process-gpu"
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v7
         with: { name: lab-exe, path: exe }
-      - run: python desktop/tests/memory.py exe/ingun-browser.exe --detail "${{ matrix.args }}"
+      - run: python desktop/tests/memory.py exe/ingun-browser.exe --detail

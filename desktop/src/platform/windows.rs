@@ -9,11 +9,15 @@ use std::{
 use tao::{platform::windows::WindowExtWindows, window::Window};
 use webview2_com::{Microsoft::Web::WebView2::Win32::*, *};
 use windows::{
+    Security::{
+        Credentials::{KeyCredentialCreationOption, KeyCredentialManager, KeyCredentialStatus},
+        Cryptography::CryptographicBuffer,
+    },
     Win32::{
-        Foundation::{HANDLE, HGLOBAL, HWND},
+        Foundation::{E_ACCESSDENIED, HANDLE, HGLOBAL, HWND},
         System::{
-            DataExchange::{CloseClipboard, EmptyClipboard, GetClipboardData, OpenClipboard, SetClipboardData},
-            Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock},
+            DataExchange::{CloseClipboard, EmptyClipboard, GetClipboardData, OpenClipboard, RegisterClipboardFormatW, SetClipboardData},
+            Memory::{GMEM_MOVEABLE, GMEM_ZEROINIT, GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock},
             Ole::CF_UNICODETEXT,
         },
         UI::{
@@ -24,15 +28,17 @@ use windows::{
     },
     core::{BOOL, HSTRING, Interface, PCWSTR, PWSTR, Result, h, w},
 };
+use zeroize::Zeroizing;
 use wry::{
     MemoryUsageLevel, NewWindowOpener, NewWindowResponse, Theme, WebView, WebViewBuilder, WebViewBuilderExtWindows, WebViewExtWindows,
 };
 
 /// The process model flag lets tabs of the same site share a process. SmartScreen stays on,
 /// unlike in wry's defaults. Every view must use the same arguments to share one browser process.
+/// No spare process waits for the next site; it costs about 14 MB and saves a fraction of a second.
 /// Without the print preview, printing opens the Windows dialog. That needs no extra process, and
 /// Enter prints.
-const ARGUMENTS: &str = "--disable-features=msWebOOUI,msPdfOOUI --process-per-site --disable-print-preview";
+const ARGUMENTS: &str = "--disable-features=msWebOOUI,msPdfOOUI,SpareRendererForSitePerProcess --process-per-site --disable-print-preview";
 
 /// Test builds can try other arguments, to measure what they save.
 fn arguments() -> String {
@@ -346,6 +352,15 @@ pub fn read_clipboard() -> Option<String> {
 }
 
 pub fn write_clipboard(text: &str) {
+    put_on_clipboard(text, false);
+}
+
+/// Keeps the text out of the clipboard history and the cloud clipboard.
+pub fn write_secret(text: &str) {
+    put_on_clipboard(text, true);
+}
+
+fn put_on_clipboard(text: &str, secret: bool) {
     let Some(_open) = Clipboard::open() else { return };
     let units: Vec<u16> = text.encode_utf16().chain([0]).collect();
     // SAFETY: the block is large enough for the text, and Windows owns it once it is on the clipboard.
@@ -359,7 +374,42 @@ pub fn write_clipboard(text: &str) {
         std::ptr::copy_nonoverlapping(units.as_ptr(), start, units.len());
         let _ = GlobalUnlock(block);
         let _ = SetClipboardData(u32::from(CF_UNICODETEXT.0), Some(HANDLE(block.0)));
+        if secret && let Ok(mark) = GlobalAlloc(GMEM_MOVEABLE | GMEM_ZEROINIT, 4) {
+            let format = RegisterClipboardFormatW(w!("ExcludeClipboardContentFromMonitorProcessing"));
+            let _ = SetClipboardData(format, Some(HANDLE(mark.0)));
+        }
     }
+}
+
+const DEVICE_KEY: &HSTRING = h!("IngUn Browser");
+
+/// Windows Hello: face, fingerprint or PIN.
+pub fn has_device_key() -> bool {
+    thread_local!(static FOUND: bool = KeyCredentialManager::IsSupportedAsync().and_then(|a| a.join()).unwrap_or(false));
+    FOUND.with(|f| *f)
+}
+
+/// Windows Hello keeps a private key in the security chip and signs a fixed text after the user
+/// proved who they are. The same text always gives the same signature, and only this computer can
+/// make it, so the signature serves as a secret. Shows a system dialog; call it on its own thread.
+pub fn device_key(create: bool) -> std::result::Result<Zeroizing<String>, String> {
+    let sign = || -> Result<Zeroizing<String>> {
+        let found = if create {
+            KeyCredentialManager::RequestCreateAsync(DEVICE_KEY, KeyCredentialCreationOption::ReplaceExisting)?.join()?
+        } else {
+            KeyCredentialManager::OpenAsync(DEVICE_KEY)?.join()?
+        };
+        if found.Status()? != KeyCredentialStatus::Success {
+            return Err(E_ACCESSDENIED.into());
+        }
+        let text = CryptographicBuffer::CreateFromByteArray(b"IngUn Browser account key 1")?;
+        let signed = found.Credential()?.RequestSignAsync(&text)?.join()?;
+        if signed.Status()? != KeyCredentialStatus::Success {
+            return Err(E_ACCESSDENIED.into());
+        }
+        Ok(Zeroizing::new(CryptographicBuffer::EncodeToBase64String(&signed.Result()?)?.to_string()))
+    };
+    sign().map_err(|e| e.to_string())
 }
 
 pub fn pick_folder(window: &Window, start: &Path) -> Option<std::path::PathBuf> {

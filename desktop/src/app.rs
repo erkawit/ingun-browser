@@ -1,7 +1,10 @@
 //! Windows, tabs and the commands that act on them.
 
+pub mod account;
+
+use account::Account;
 use crate::{
-    Msg, Proxy, Source, TabId, WinId, address, menu, platform,
+    Msg, Proxy, Source, TabId, WinId, address, import, menu, platform,
     store::{Bookmark, Download, File, SavedTab, SavedWindow, Store, now},
     view::{self, Host},
 };
@@ -23,6 +26,8 @@ use wry::{WebContext, WebView};
 const HOME: &str = "ingun:home";
 const ZOOM_STEPS: &[f64] = &[0.3, 0.5, 0.67, 0.8, 0.9, 1.0, 1.1, 1.2, 1.33, 1.5, 1.7, 2.0, 2.4, 3.0, 4.0, 5.0];
 const TRAIL_LIMIT: usize = 30;
+/// Some pages, such as news sites with live updates, never finish loading.
+const STUCK: Duration = Duration::from_secs(45);
 
 type Target = EventLoopWindowTarget<Msg>;
 
@@ -44,6 +49,10 @@ struct Tab {
     trail: Vec<String>,
     /// Addresses from before the current view was made. Engines cannot restore these themselves.
     earlier: Vec<String>,
+    /// The page has a password field.
+    has_login: bool,
+    /// The name typed in the first step of a login that asks for the password on the next page.
+    login_user: String,
     /// Scroll position to return to after waking.
     scroll: Option<(f64, f64)>,
 }
@@ -64,6 +73,8 @@ impl Tab {
             used: Instant::now(),
             trail: Vec::new(),
             earlier: Vec::new(),
+            has_login: false,
+            login_user: String::new(),
             scroll: None,
         }
     }
@@ -180,6 +191,7 @@ pub struct App {
     /// Running downloads and the tab each one came from.
     active_downloads: HashMap<u64, TabId>,
     store: Store,
+    account: Account,
     context: Rc<RefCell<WebContext>>,
     proxy: Proxy,
     /// The tab to reload once the changed block list is in force.
@@ -203,6 +215,7 @@ impl App {
             parked: Vec::new(),
             active_downloads: HashMap::new(),
             context: Rc::new(RefCell::new(WebContext::new(Some(dir.join("engine"))))),
+            account: Account::load(dir.join("account.ingun")),
             store: Store::open(dir),
             proxy,
             reload_when_filtered: None,
@@ -277,7 +290,7 @@ impl App {
             private,
             proxy: self.proxy.clone(),
             context: self.context.clone(),
-            save_passwords: Cell::new(self.store.settings.save_passwords),
+            save_passwords: Cell::new(self.engine_saves_passwords()),
             dark: Cell::new(dark),
             download_dir: RefCell::new(view::download_dir(&self.store.settings)),
             area: Cell::new(view::rect(0.0, 84.0, 1200.0, 716.0)),
@@ -380,6 +393,8 @@ impl App {
             self.save_session();
         }
         self.store.flush();
+        self.forget_copied();
+        self.backup();
         self.wins.clear();
     }
 
@@ -673,6 +688,7 @@ impl App {
                 self.save_session();
             }
             self.store.flush();
+            self.account_tick();
         }
     }
 
@@ -704,7 +720,7 @@ impl App {
             .wins
             .iter()
             .flat_map(|w| w.tabs.iter().filter(|t| t.id != w.active))
-            .filter(|t| t.view.is_some() && !t.loading && !t.playing && !self.active_downloads.values().any(|d| *d == t.id))
+            .filter(|t| t.view.is_some() && !(t.loading && t.used.elapsed() < STUCK) && !t.playing && !self.active_downloads.values().any(|d| *d == t.id))
             .collect();
         idle.sort_by_key(|t| t.used);
         let awake = self.wins.iter().flat_map(|w| &w.tabs).filter(|t| t.view.is_some()).count();
@@ -873,6 +889,11 @@ impl App {
                     self.reload(win, tab, false);
                 }
             }
+            Msg::Account(win, answer) => self.account_answer(win, answer),
+            Msg::Page(id, url, body) => self.page_message(id, &url, &body),
+            Msg::Offer(id) => self.offer(id),
+            Msg::OfferAnswer(id, left) => self.offer_answer(id, left),
+            Msg::ForgetCopied => self.forget_copied(),
             Msg::Open(urls) => {
                 if urls.is_empty() {
                     self.open_window(target, false, SavedWindow { tabs: vec![self.home_tab()], active: 0 });
@@ -922,6 +943,7 @@ impl App {
         tab.problem = "";
         if started {
             tab.used = Instant::now();
+            tab.has_login = false;
             if !url.is_empty() && address::host(url) != address::host(&tab.url) {
                 tab.icon.clear();
             }
@@ -1024,6 +1046,7 @@ impl App {
                 "forward": tab.can_go_forward(),
                 "bookmarked": self.store.is_bookmarked(&tab.url),
                 "zoom": self.store.settings.zoom.get(&host).copied().unwrap_or(1.0),
+                "login": self.account.state_for(&tab.url, tab.has_login),
                 "blockHere": !self.store.settings.block_off.contains(&host),
                 "bookmarks": if self.store.settings.bookmark_bar { &self.store.bookmarks[..self.store.bookmarks.len().min(40)] } else { &[] },
                 "downloads": downloads,
@@ -1051,7 +1074,11 @@ impl App {
     fn send_data(&self, win: &Win, page: &str) {
         let s = &self.store;
         let items = match page {
-            "home" => json!(s.top_sites(8).iter().map(|(url, host)| json!({"url": url, "title": host})).collect::<Vec<_>>()),
+            "home" => json!({
+                "sites": s.top_sites(8).iter().map(|(url, host)| json!({"url": url, "title": host})).collect::<Vec<_>>(),
+                // Only a new profile asks whether to bring data along.
+                "sources": if s.history.len() < 5 && s.bookmarks.is_empty() { import::sources() } else { Vec::new() },
+            }),
             "bookmarks" => json!(s.bookmarks),
             "downloads" => json!(
                 s.downloads.iter().rev().filter(|d| !d.private || win.host.private).map(|d| {
@@ -1068,9 +1095,12 @@ impl App {
                         .collect::<Vec<_>>()
                 )
             }
+            "account" => self.account_data(),
             "settings" => json!({
                 "values": s.settings,
                 "engines": address::ENGINES.iter().map(|e| json!([e.0, e.1])).collect::<Vec<_>>(),
+                "account": self.account.exists(),
+                "sources": import::sources(),
                 "downloadDir": view::download_dir(&s.settings),
                 "version": env!("CARGO_PKG_VERSION"),
                 "engine": wry::webview_version().unwrap_or_default(),
@@ -1264,6 +1294,8 @@ impl App {
                     tab.run(&format!("window.find({query},false,{back},true,false,true)"));
                 }
             }
+            "focusUi" => drop(w.ui.focus()),
+            "fill" => self.fill(win, active, None),
             "focusPage" => {
                 if let Some(view) = w.tab(active).and_then(|t| t.view.as_ref()) {
                     let _ = view.focus();
@@ -1345,14 +1377,12 @@ impl App {
                 self.bookmarks_changed();
             }
             "bookmarkImport" => {
-                for item in command["items"].as_array().into_iter().flatten() {
-                    let url = item["url"].as_str().unwrap_or_default();
-                    if address::is_web(url) && !self.store.is_bookmarked(url) {
-                        let title = item["title"].as_str().filter(|t| !t.is_empty()).unwrap_or(url);
-                        self.store.bookmarks.push(Bookmark { url: url.into(), title: title.into() });
-                    }
-                }
-                self.bookmarks_changed();
+                let found = command["items"].as_array().into_iter().flatten().filter_map(|item| {
+                    let url = item["url"].as_str()?;
+                    let title = item["title"].as_str().filter(|t| !t.is_empty()).unwrap_or(url);
+                    Some(Bookmark { url: url.into(), title: title.into() })
+                });
+                self.add_bookmarks(found.collect());
             }
             "bookmarkExport" => self.export_bookmarks(),
             "bookmarkBar" => {
@@ -1386,6 +1416,9 @@ impl App {
                 }
             }
             "set" => self.set(text("key"), &command["value"]),
+            "account" => self.account_command(win, command),
+            "login" => self.offer_command(win, command),
+            "import" => self.import_command(win, command),
             "blockHere" => {
                 if let Some(host) = w.tab(active).and_then(|t| address::host(&t.url)) {
                     let off = &mut self.store.settings.block_off;
@@ -1412,12 +1445,14 @@ impl App {
 
     fn bookmarks_changed(&mut self) {
         self.store.touch(File::Bookmarks);
+        self.backup_soon();
         self.changed = true;
         self.refresh("bookmarks");
     }
 
     fn settings_changed(&mut self) {
         self.store.touch(File::Settings);
+        self.backup_soon();
         self.changed = true;
         self.refresh("settings");
     }
@@ -1440,13 +1475,10 @@ impl App {
             }
             "lang" => self.rebuild_menu_bar(),
             "block" | "block_off" => platform::prepare_filter(&self.store.settings, &self.proxy),
-            "save_passwords" | "download_dir" => {
+            "save_passwords" => self.password_setting_changed(),
+            "download_dir" => {
                 for win in &self.wins {
-                    win.host.save_passwords.set(self.store.settings.save_passwords);
                     win.host.download_dir.replace(view::download_dir(&self.store.settings));
-                    for view in win.tabs.iter().filter_map(|t| t.view.as_ref()) {
-                        platform::tune_tab(view, &win.host);
-                    }
                 }
             }
             _ => {}

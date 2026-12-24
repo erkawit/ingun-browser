@@ -18,7 +18,8 @@ use wry::{
 /// because the engines do not report how a new window was requested.
 ///
 /// It also notes what the app asks about later: whether the page used the last shortcut itself, and
-/// which fields the user typed into. Frameworks such as React hide the latter from `defaultValue`.
+/// which fields the user changed. Comparing with `defaultValue` does not work, because frameworks such as
+/// React hide changes from it and other pages set fields by script.
 const PAGE_SCRIPT: &str = r"(()=>{let k=null;const f=new Set;
 addEventListener('keydown',e=>{if(/^(Control|Shift|Alt|Meta)$/.test(e.key))return;
 const r=k={t:Date.now(),p:2};setTimeout(()=>r.p=e.defaultPrevented?1:0)},true);
@@ -33,6 +34,38 @@ const a=e.composedPath().find(n=>n.tagName==='A'&&n.href);
 if(!a||!/^https?:/.test(a.href))return;
 e.preventDefault();open(a.href,'_blank','noopener'+(e.shiftKey?'':',width=101,height=103'))};
 addEventListener('click',h);addEventListener('auxclick',h)})()";
+/// Notices logins, so that the app can offer to save them. It reports a password field, the name typed
+/// in the first step of a two-step login, and the login itself when the user sends it.
+const LOGIN_SCRIPT: &str = r#"(()=>{const say=o=>window.ipc.postMessage(JSON.stringify(o)),shown=e=>e.offsetWidth>0;
+const secrets=new Set;let told=false,last='';
+const look=()=>{if(!told&&[...document.querySelectorAll('input[type=password]')].some(shown)){told=true;say({k:'field'})}};
+addEventListener('load',()=>setTimeout(look,300));
+addEventListener('focusin',()=>setTimeout(look),true);
+addEventListener('input',e=>{const t=e.composedPath()[0];if(t.type==='password')secrets.add(t)},true);
+const NAMES='input[autocomplete~="username"],input[type=email],input[type=text],input[type=tel],input:not([type])';
+const names=r=>[...r.querySelectorAll(NAMES)].filter(e=>e.value&&!secrets.has(e));
+const send=()=>{const f=[...secrets].filter(e=>e.isConnected&&e.value);
+if(!f.length){const n=names(document).filter(e=>/username|email/.test(e.autocomplete+e.type+e.name)&&shown(e))[0];
+if(n)say({k:'user',user:n.value.slice(0,300)});return}
+const s=f.length>1&&f[f.length-1].value===f[f.length-2].value?f[f.length-1]:f[0];
+const before=names(s.form||document).filter(e=>e.compareDocumentPosition(s)&4);
+const n=before.filter(shown).pop()||before.pop();
+const o={k:'login',user:n?n.value.slice(0,300):'',secret:s.value.slice(0,1000)},key=o.user+'\n'+o.secret;
+if(key!==last){last=key;say(o)}};
+addEventListener('submit',e=>e.isTrusted&&send(),true);
+addEventListener('click',e=>{if(e.isTrusted&&e.composedPath().some(n=>n.matches&&n.matches('button,[type=submit],[role=button]')))send()},true);
+addEventListener('keydown',e=>{if(e.isTrusted&&e.key==='Enter'&&e.composedPath()[0].tagName==='INPUT')send()},true)})()"#;
+/// Whether the login form is still there.
+pub const LOGIN_LEFT_SCRIPT: &str = "[...document.querySelectorAll('input[type=password]')].some(e=>e.offsetWidth>0)";
+/// Fills a login in the way that a person's typing does, so that frameworks such as React notice.
+pub const FILL_SCRIPT: &str = r#"(origin,user,secret)=>{if(location.origin!==origin)return;
+const shown=e=>e.offsetWidth>0&&!e.disabled&&!e.readOnly,all=(r,s)=>[...r.querySelectorAll(s)].filter(shown);
+const put=(e,v)=>{e.focus();Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,v);
+for(const n of ['input','change'])e.dispatchEvent(new Event(n,{bubbles:true}))};
+const s=all(document,'input[type=password]').sort((a,b)=>(a.autocomplete==='new-password')-(b.autocomplete==='new-password'))[0];
+const names=all(s&&s.form||document,'input[autocomplete~="username"],input[type=email],input[type=text],input[type=tel],input:not([type])');
+const n=s?names.filter(e=>e.compareDocumentPosition(s)&4).pop():names.find(e=>/username|email|login/.test(e.autocomplete+e.type+e.name+e.id));
+if(n&&user)put(n,user);if(s)put(s,secret)}"#;
 /// Lets the tests see what fails in a page.
 #[cfg(feature = "testing")]
 const ERROR_SCRIPT: &str = r"window.__errors=[];addEventListener('error',e=>__errors.push(String(e.message||'failed: '+(e.target.src||e.target.href)).slice(0,200)),true);
@@ -144,6 +177,7 @@ fn finish_tab(host: &Rc<Host>, id: TabId, builder: WebViewBuilder) -> wry::Resul
     let load = host.proxy.clone();
     let start = host.proxy.clone();
     let end = host.proxy.clone();
+    let page = host.proxy.clone();
     let opener = Rc::downgrade(host);
     let downloads = Rc::downgrade(host);
     let builder = match platform::user_agent() {
@@ -154,6 +188,11 @@ fn finish_tab(host: &Rc<Host>, id: TabId, builder: WebViewBuilder) -> wry::Resul
     let builder = builder.with_initialization_script_for_main_only(ERROR_SCRIPT, true);
     let builder = builder
         .with_initialization_script_for_main_only(PAGE_SCRIPT, true)
+        .with_initialization_script_for_main_only(LOGIN_SCRIPT, true)
+        .with_ipc_handler(move |request| {
+            let url = request.uri().to_string();
+            let _ = page.send_event(Msg::Page(id, url, request.into_body()));
+        })
         .with_devtools(true)
         .with_back_forward_navigation_gestures(true)
         .with_hotkeys_zoom(true)
@@ -214,12 +253,16 @@ fn download_name(suggested: &std::path::Path, url: &str) -> String {
         url::Url::parse(url).ok()?.path_segments()?.next_back().filter(|s| !s.is_empty()).map(str::to_owned)
     };
     let name = suggested.file_name().map(|n| n.to_string_lossy().into_owned()).or_else(from_url).unwrap_or_default();
+    safe_name(&name)
+}
+
+pub fn safe_name(name: &str) -> String {
     let name: String = name.chars().map(|c| if c.is_control() || "/\\:*?\"<>|".contains(c) { '_' } else { c }).collect();
     let name = name.trim_matches(['.', ' ']);
     if name.is_empty() { "download".into() } else { name.into() }
 }
 
-fn free_path(dir: &std::path::Path, name: &str) -> PathBuf {
+pub fn free_path(dir: &std::path::Path, name: &str) -> PathBuf {
     let _ = std::fs::create_dir_all(dir);
     let (stem, ext) = match name.rsplit_once('.') {
         Some((stem, ext)) if !stem.is_empty() => (stem, format!(".{ext}")),
@@ -246,12 +289,9 @@ return Math.abs(n-32)+(x.rel.includes('apple')?500:0)}
 return l.length?l[0].href:/^https?:/.test(location.href)?location.origin+'/favicon.ico':''})()"#;
 
 /// Tells whether a tab can sleep without losing anything, and where it was scrolled to.
-pub const PROBE_SCRIPT: &str = r"(()=>{const t=e=>!['hidden','submit','button','image','reset','password'].includes(e.type);
-return {dirty:!!(window.__ingun&&__ingun.typed())||[...document.querySelectorAll('input,textarea')].some(e=>t(e)&&(e.type==='checkbox'||e.type==='radio'?
-e.checked!==e.defaultChecked:e.type==='file'?e.files.length>0:e.value!==e.defaultValue))||
-!!(document.activeElement&&document.activeElement.isContentEditable&&document.activeElement.textContent.trim()),
+pub const PROBE_SCRIPT: &str = r"(()=>({dirty:!!window.__ingun&&__ingun.typed(),
 playing:[...document.querySelectorAll('video,audio')].some(m=>!m.paused&&!m.ended&&!m.muted)||!!document.pictureInPictureElement,
-x:Math.round(scrollX),y:Math.round(scrollY)}})()";
+x:Math.round(scrollX),y:Math.round(scrollY)}))()";
 
 /// 1 when the page used the last shortcut, 0 when it did not and 2 when it has not seen it yet.
 pub const KEY_SCRIPT: &str = "window.__ingun?__ingun.key():0";

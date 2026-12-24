@@ -187,6 +187,18 @@ pub fn write_clipboard(text: &str) {
     gtk::Clipboard::get(&gdk::SELECTION_CLIPBOARD).set_text(text);
 }
 
+pub fn write_secret(text: &str) {
+    write_clipboard(text);
+}
+
+pub fn has_device_key() -> bool {
+    false
+}
+
+pub fn device_key(_create: bool) -> Result<zeroize::Zeroizing<String>, String> {
+    Err("not available".into())
+}
+
 pub fn pick_folder(window: &Window, start: &Path) -> Option<std::path::PathBuf> {
     let dialog = gtk::FileChooserNative::new(None, Some(window.gtk_window()), gtk::FileChooserAction::SelectFolder, None, None);
     dialog.set_current_folder(start);

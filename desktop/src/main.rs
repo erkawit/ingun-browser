@@ -9,11 +9,13 @@
 mod address;
 mod app;
 mod block;
+mod import;
 mod keys;
 mod menu;
 mod platform;
 mod single;
 mod store;
+mod vault;
 mod view;
 
 use serde_json::Value;
@@ -59,6 +61,13 @@ pub enum Msg {
     DownloadStart { tab: TabId, id: u64, url: String, path: PathBuf },
     DownloadEnd { url: String, path: Option<PathBuf>, ok: bool },
     FilterReady,
+    /// The slow part of a request to the account is done.
+    Account(WinId, app::account::Answer),
+    /// What the script in a page noticed, with the page's address.
+    Page(TabId, String, String),
+    Offer(TabId),
+    OfferAnswer(TabId, bool),
+    ForgetCopied,
     Open(Vec<String>),
     #[cfg(feature = "testing")]
     Test(String),

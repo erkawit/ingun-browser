@@ -30,6 +30,8 @@ PAGES = {
     # Uses Ctrl+K itself, as GitHub and Vercel do.
     "/keys": """<title>Keys</title><textarea id=t></textarea><script>window.seen = [];
         addEventListener('keydown', e => { seen.push(e.key); if (e.key.toLowerCase() === 'k' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); document.title = 'Palette'; } })</script>""",
+    "/login": """<title>Login</title><form action=/welcome><input name=login autocomplete=username><input type=password name=p><button id=go>Sign in</button></form>""",
+    "/welcome": "<title>Welcome</title><p>signed in</p>",
     "/dialog": "<title>Dialog</title>",
     "/auto": "<title>Auto</title><script>window.w=open('/child')</script>",
     # Builds with the testing feature treat localhost as a tracker.
@@ -255,7 +257,11 @@ def main():
         tall = b.dump()["dump"]["active"]
         b.send("new")
         b.open(site + "/form", "Form")
-        b.eval("document.getElementById('name').value='typed'")
+        b.send("focusPage")
+        b.eval("document.getElementById('name').focus(),1")
+        time.sleep(0.5)
+        press("a")
+        b.wait_eval("typed text", "document.getElementById('name').value", "a")
         b.send("new")
         b.wait("three tabs", lambda d: len(d["dump"]["tabs"]) == 3 and d["awake"] == 2)
         b.write({"sweep": True})
@@ -382,6 +388,81 @@ def main():
         b.wait("blocked again", lambda d: d["dump"]["blockHere"] and not tab(d)["loading"])
         b.wait_eval("blocked script again", "window.result", "failed")
 
+    def account():
+        """Makes an account, saves a login from a page, fills it in, and brings it back from a backup."""
+        ui = lambda script: b.eval(script + ",1", ui=True)
+        ask = lambda what, **more: b.send("account", do=what, **more)
+        state = lambda want: b.wait_eval(f"account {want}", "account&&!account.busy&&account.state", want, ui=True)
+        b.send("open", url="ingun:account")
+        state("none")
+        screenshot(shots, "account-new")
+        ui("$('page').querySelector('form').inputs.name.value='แมว'")
+        ui("['password','again'].forEach(k=>$('page').querySelector('form').inputs[k].value='correct horse')")
+        ui("$('page').querySelector('form button.go').click()")
+        b.wait_eval("recovery code", "account&&account.code&&account.code.length", 39, ui=True)
+        code = b.eval("account.code", ui=True)
+        screenshot(shots, "account-code")
+        ui(f"$('page').querySelector('form').inputs.last.value='{code[-4:]}'")
+        ui("$('page').querySelector('form button.go').click()")
+        b.wait_eval("code confirmed", "account.code", None, ui=True)
+        assert "แมว" in (profile / "account.ingun").read_text("utf-8")
+
+        b.open(site + "/login", "Login")
+        b.eval("document.querySelector('[name=login]').focus(),1")
+        b.send("focusPage")
+        time.sleep(0.5)
+        for key in ["m", "e"]:
+            press(key)
+        b.eval("document.querySelector('[name=p]').focus(),1")
+        for key in ["s", "3", "c"]:
+            press(key)
+        b.wait_eval("typed password", "document.querySelector('[name=p]').value", "s3c")
+        b.eval("document.getElementById('go').click(),1")
+        b.wait("signed in", lambda d: tab(d)["title"] == "Welcome")
+        b.wait_eval("offer to save", "asking&&asking.kind+asking.user", "saveme", ui=True)
+        screenshot(shots, "save-login")
+        ui("$('ask').requestSubmit()")
+        b.open(site + "/login", "Login")
+        b.wait("key button", lambda d: d["dump"]["login"] == "ready")
+        b.send("fill")
+        b.wait_eval("filled in", "[...document.querySelectorAll('input')].map(i=>i.value).join()", "me,s3c")
+        b.send("account", do="lock")
+        b.wait("locked", lambda d: d["dump"]["login"] == "locked")
+        b.open(site + "/login?2", "Login")
+        b.wait("key button while locked", lambda d: d["dump"]["login"] == "locked")
+        b.send("fill")
+        b.wait_eval("asks for the password", "asking&&asking.kind", "unlock", ui=True)
+        screenshot(shots, "unlock-bar")
+        ui("$('ask').querySelector('input').value='wrong horse',$('ask').requestSubmit()")
+        b.wait_eval("refused", "!!$('ask').querySelector('.bad')", True, ui=True)
+        ui("$('ask').querySelector('input').value='correct horse',$('ask').requestSubmit()")
+        b.wait_eval("filled in after unlocking", "[...document.querySelectorAll('input')].map(i=>i.value).join()", "me,s3c")
+
+        b.send("open", url="ingun:account")
+        state("open")
+        ask("importPasswords", file="name,url,username,password\\nx,https://import.example/login,u,p\\n".replace("\\n", "\n"))
+        ask("put", kind="key", site="Vercel API", secret="key-1", note="")
+        b.wait_eval("three entries", "account.entries.length", 3, ui=True)
+        ask("reveal", entry=1)
+        b.wait_eval("shown password", "$('entry1').querySelector('code')&&$('entry1').querySelector('code').textContent", "s3c", ui=True)
+        ask("backupTo", folder=str(root))
+        b.wait_eval("backup", "!!account.backup&&!account.backupError", True, ui=True)
+        screenshot(shots, "account")
+        backup = next(root.glob("*.ingun")).read_text("utf-8")
+        assert "s3c" not in backup and "import.example" not in backup and "127.0.0.1" not in backup, "the backup must be encrypted"
+        ask("delete")
+        state("none")
+        assert not (profile / "account.ingun").exists()
+        ask("restore", file=backup, secret="wrong horse")
+        time.sleep(1)
+        state("none")
+        ask("restore", file=backup, secret=code.lower(), **{"with": "code"})
+        state("open")
+        b.wait_eval("restored entries", "account.entries.length", 3, ui=True)
+        ask("delete")
+        state("none")
+        b.send("close")
+
     def theme():
         for name in ("dark", "light"):
             b.send("set", key="theme", value=name)
@@ -432,7 +513,7 @@ def main():
     for name, run in [
         ("start page", start_page), ("navigate", navigate), ("in-page address", in_page_address), ("tabs", tabs),
         ("sleeping tabs", sleeping), ("popup blocking", popups), ("bookmarks", bookmarks), ("address bar", address_bar),
-        ("shortcuts", shortcuts), ("edit menu", edit_menu), ("printing", printing), ("find in page", find), ("zoom", zoom), ("downloads", download), ("ad blocking", blocking), ("theme", theme),
+        ("shortcuts", shortcuts), ("edit menu", edit_menu), ("printing", printing), ("find in page", find), ("zoom", zoom), ("downloads", download), ("ad blocking", blocking), ("account", account), ("theme", theme),
         ("private window", private), ("history", history), ("dead link", dead_link), ("second launch", second_launch),
     ]:
         step(name, run)
