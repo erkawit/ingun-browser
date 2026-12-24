@@ -208,6 +208,9 @@ fn read_block(input: &mut impl Read) -> io::Result<Vec<u8>> {
     let mut length = [0; 4];
     input.read_exact(&mut length)?;
     let length = u32::from_le_bytes(length);
+    if u64::from(length) > LARGEST_FILE {
+        return Err(io::Error::other("too large"));
+    }
     let mut bytes = Vec::new();
     input.take(u64::from(length)).read_to_end(&mut bytes)?;
     if bytes.len() == length as usize { Ok(bytes) } else { Err(io::ErrorKind::UnexpectedEof.into()) }
@@ -217,16 +220,20 @@ fn read_block(input: &mut impl Read) -> io::Result<Vec<u8>> {
 #[cfg(has_pdfium)]
 fn library() -> io::Result<PathBuf> {
     static PACKED: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/pdfium.z"));
-    static LOCK: Mutex<()> = Mutex::new(());
-    let _one_at_a_time = LOCK.lock();
-    let size: u64 = env!("PDFIUM_SIZE").parse().map_err(io::Error::other)?;
+    static CHECKED: Mutex<bool> = Mutex::new(false);
+    let mut checked = CHECKED.lock().map_err(|e| io::Error::other(e.to_string()))?;
     let file = crate::data_dir().join(concat!("pdfium-", env!("PDFIUM_VERSION"), ".dll"));
-    if std::fs::metadata(&file).map_or(true, |m| m.len() != size) {
-        let bytes = miniz_oxide::inflate::decompress_to_vec_zlib(PACKED).map_err(|e| io::Error::other(e.to_string()))?;
+    if *checked {
+        return Ok(file);
+    }
+    // Once per start, so that a damaged or changed copy is never loaded.
+    let bytes = miniz_oxide::inflate::decompress_to_vec_zlib(PACKED).map_err(|e| io::Error::other(e.to_string()))?;
+    if std::fs::read(&file).map_or(true, |old| old != bytes) {
         let temp = file.with_extension("tmp");
         std::fs::write(&temp, bytes)?;
         std::fs::rename(temp, &file)?;
     }
+    *checked = true;
     Ok(file)
 }
 

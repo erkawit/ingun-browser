@@ -13,8 +13,8 @@ fn main() {
     let packed = Path::new("vendor").join(format!("pdfium-{os}.z"));
     println!("cargo:rerun-if-changed=vendor");
     if let Ok(facts) = fs::read_to_string(packed.with_extension("txt")) {
-        let (version, size) = facts.trim().split_once(' ').expect("version and size");
-        println!("cargo:rustc-cfg=has_pdfium\ncargo:rustc-env=PDFIUM_VERSION={version}\ncargo:rustc-env=PDFIUM_SIZE={size}");
+        let (version, _) = facts.trim().split_once(' ').expect("version and size");
+        println!("cargo:rustc-cfg=has_pdfium\ncargo:rustc-env=PDFIUM_VERSION={version}");
         fs::copy(packed, Path::new(&env::var("OUT_DIR").unwrap()).join("pdfium.z")).expect("copying PDFium");
     } else if os == "windows" && env::var("PROFILE").as_deref() == Ok("release") {
         panic!("run python package/pdfium.py first; a release needs the PDF viewer");
