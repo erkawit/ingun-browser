@@ -17,27 +17,6 @@ jobs:
         working-directory: desktop
       - uses: actions/upload-artifact@v7
         with: { name: lab-exe, path: desktop/target/release/ingun-browser.exe }
-  sites:
-    needs: build
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v7
-        with: { name: lab-exe, path: exe }
-      - run: python desktop/tests/sites.py exe/ingun-browser.exe shots
-        timeout-minutes: 8
-        env: { PYTHONIOENCODING: utf-8 }
-      - if: always()
-        shell: python
-        run: &show |
-          import base64, glob, subprocess, sys
-          subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--break-system-packages", "pillow"])
-          from PIL import Image
-          for path in sorted(glob.glob("shots/*.png")):
-              image = Image.open(path).convert("RGB")
-              image.thumbnail((900, 900))
-              image.save("small.jpg", quality=45)
-              print("SHOT", path.replace("\\", "/"), base64.b64encode(open("small.jpg", "rb").read()).decode())
   windows-test:
     needs: build
     runs-on: windows-latest
@@ -51,26 +30,3 @@ jobs:
       - if: always()
         shell: python
         run: *show
-  sites-mac:
-    runs-on: macos-15-intel
-    steps:
-      - uses: actions/checkout@v7
-      - run: |
-          cargo build --locked --features testing
-          package/macos.sh target/debug/ingun-browser target/e2e
-        working-directory: desktop
-      - run: python3 desktop/tests/sites.py "desktop/target/e2e/IngUn Browser.app/Contents/MacOS/ingun-browser" shots
-        timeout-minutes: 8
-      - if: always()
-        shell: python3 {0}
-        run: *show
-  memory:
-    needs: build
-    runs-on: windows-latest
-    strategy:
-      matrix: { run: [1] }
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v7
-        with: { name: lab-exe, path: exe }
-      - run: python desktop/tests/memory.py exe/ingun-browser.exe

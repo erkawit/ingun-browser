@@ -13,7 +13,6 @@ use std::{
     process::Child,
     rc::Rc,
     sync::atomic::{AtomicU32, Ordering},
-    time::{Duration, Instant},
 };
 use tao::{platform::windows::WindowExtWindows, window::Window};
 use webview2_com::{Microsoft::Web::WebView2::Win32::*, *};
@@ -40,7 +39,6 @@ use windows::{
                 ProcessImageLoadPolicy, SetProcessMitigationPolicy,
             },
         },
-        UI::WindowsAndMessaging::{DispatchMessageW, MSG, MsgWaitForMultipleObjects, PM_REMOVE, PeekMessageW, QS_ALLINPUT, TranslateMessage},
         UI::Controls::Dialogs::{
             PD_NOCURRENTPAGE, PD_NOSELECTION, PD_PAGENUMS, PD_RESULT_PRINT, PD_RETURNDC, PD_USEDEVMODECOPIESANDCOLLATE, PRINTDLGEXW, PRINTPAGERANGE,
             PrintDlgExW, START_PAGE_GENERAL,
@@ -82,6 +80,13 @@ pub fn catch_pdf(webview: &ICoreWebView2) -> Result<()> {
         Ok(())
     }));
     unsafe { webview.GetDevToolsProtocolEventReceiver(w!("Fetch.requestPaused"))?.add_DevToolsProtocolEventReceived(&paused, &mut 0)? };
+    watch(webview, &main, || {});
+    watch_opened(webview, main)
+}
+
+/// Asks for a look at every answer that fills a frame, and notes which frame is the tab itself.
+fn watch(webview: &ICoreWebView2, main: &Rc<RefCell<String>>, done: impl FnOnce() + 'static) {
+    let main = main.clone();
     devtools(webview, w!("Page.getFrameTree"), &json!({}), move |tree| {
         *main.borrow_mut() = tree.unwrap_or_default()["frameTree"]["frame"]["id"].as_str().unwrap_or_default().into();
     });
@@ -90,26 +95,36 @@ pub fn catch_pdf(webview: &ICoreWebView2) -> Result<()> {
         if let Err(e) = answer {
             eprintln!("PDF files open in the engine's viewer: {e}");
         }
+        done();
     });
-    Ok(())
 }
 
-/// Waits until the engine has taken in the requests above. A tab that a page opened starts to load as
-/// soon as the engine gets it, so they have to be in force before that.
-pub fn settle(webview: &ICoreWebView2) {
-    let settled = Rc::new(Cell::new(false));
-    let done = settled.clone();
-    devtools(webview, w!("Page.getFrameTree"), &json!({}), move |_| done.set(true));
-    let end = Instant::now() + Duration::from_millis(500);
-    while !settled.get() && Instant::now() < end {
-        unsafe {
-            MsgWaitForMultipleObjects(None, false, 20, QS_ALLINPUT);
-            let mut message = MSG::default();
-            while !settled.get() && PeekMessageW(&mut message, None, 0, 0, PM_REMOVE).as_bool() {
-                let _ = TranslateMessage(&message);
-                DispatchMessageW(&message);
-            }
+/// A tab that a page opened gets new contents from the engine, which know nothing of what was asked
+/// before. So this asks again when the first page starts, and loads a PDF that was faster again.
+fn watch_opened(webview: &ICoreWebView2, main: Rc<RefCell<String>>) -> Result<()> {
+    let (starts, again) = (Cell::new(true), main.clone());
+    let starting = NavigationStartingEventHandler::create(Box::new(move |webview, _| {
+        if let Some(webview) = webview.filter(|_| starts.replace(false)) {
+            watch(&webview, &again, || {});
         }
+        Ok(())
+    }));
+    let first = Cell::new(true);
+    let completed = NavigationCompletedEventHandler::create(Box::new(move |webview, _| {
+        let Some(webview) = webview.filter(|_| first.replace(false)) else { return Ok(()) };
+        let (view, main) = (webview.clone(), main.clone());
+        let answer = ExecuteScriptCompletedHandler::create(Box::new(move |_, is_pdf| {
+            if is_pdf == "true" {
+                let shown = view.clone();
+                watch(&view, &main, move || drop(unsafe { shown.Reload() }));
+            }
+            Ok(())
+        }));
+        unsafe { webview.ExecuteScript(w!("document.contentType==='application/pdf'"), &answer) }
+    }));
+    unsafe {
+        webview.add_NavigationStarting(&starting, &mut 0)?;
+        webview.add_NavigationCompleted(&completed, &mut 0)
     }
 }
 
