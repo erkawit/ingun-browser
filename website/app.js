@@ -2,7 +2,7 @@
 const $ = id => document.getElementById(id), all = q => document.querySelectorAll(q), root = document.documentElement, R = window.RELEASE, RAM = window.RAM;
 if (!R.published) for (const p of [R.windows, R.mac, R.android]) p.url = p.portable = p.size = "";
 const EN = {
-  skip:"Skip to content", n1:"Why it is light", n2:"Web engine", n3:"Features", n4:"Themes", n5:"Download",
+  skip:"Skip to content", n1:"Why it is light", n2:"Web engine", n3:"Features", n4:"Themes", n5:"Download", n7:"User guide",
   h1:"The whole web, without weighing down your device", sub:"IngUn Browser is a web browser for Windows, Mac and Android, designed to keep the app small and RAM use low.",
   cta:"See development status", src:"Source code on GitHub", cap:"Mock-up of the app with sample sites. Try switching, closing or opening tabs",
   soi1:"Chicken khao soi in rich coconut broth", soi2:"20 min prep, 40 min simmer, serves 4",
@@ -15,11 +15,11 @@ const EN = {
   e6:"The trade-off: Firefox add-ons will not work, and pages may look slightly different between Mac and Windows.",
   f1:"The tools you need, familiar from Firefox", f2:"What the first version has on Windows, Mac and Android. Some things work differently on each system.",
   g1:"Tabs", g1a:"Reopen your tabs when the app starts", g1b:"Reopen a tab you just closed", g1c:"Rest unused tabs", g1d:"Pinned tabs come back instantly, for about 14 MB of RAM each", g2:"Search and save", g2a:"One box for addresses and searches", g2b:"Bookmarks and history", g2c:"Download progress and file list",
-  g3:"Privacy", g3a:"Private window that keeps no history once closed", g3b:"Block ads and trackers, with an off switch per site", g3c:"Clear browsing data", g4:"Reading", g4a:"Find words in a page", g4b:"Zoom pages in and out", g4c:"Light and dark themes",
+  g3:"Privacy", g3a:"Private window that keeps no history once closed", g3b:"Block ads and trackers, with an off switch per site", g3c:"Clear browsing data", g3d:"Tells you about new versions and updates inside the app on Windows and Mac", g4:"Reading", g4a:"Find words in a page", g4b:"Zoom pages in and out", g4c:"Light and dark themes",
   g5:"An account on your device", g5a:"Passwords stored encrypted on your device", g5b:"Recovery code and backup file for moving devices", g5c:"Import bookmarks and passwords from other browsers",
   g6:"PDF and saving pages", g6a:"Built-in PDF viewer, can be the default on Windows", g6b:"Print web pages and PDF files, with a built-in preview on Windows", g6c:"Capture a whole page as PNG or PDF", g6d:"Merge, split, delete and reorder PDF pages on Windows",
   k0:"Firefox-style shortcuts on your computer", l1:"Light by day, dark by night", l2:"Choose a theme, or follow your device’s setting. Press a picture to try it on this page.",
-  d1:"The first version is in development", d2:"The app passes its automated tests on Windows, Mac and Android, but it is not open for download yet.", d3:"Follow progress on GitHub",
+  d1:"The first version is in development", d2:"The app passes its automated tests on Windows, Mac and Android, but it is not open for download yet.", d3:"Follow progress on GitHub", d4:"Read the user guide",
   o0:"If your computer warns you the first time", o1:"The warning appears because the installer does not have a publisher certificate from Microsoft or Apple yet. Only open files you downloaded from this page.",
   o2:"Open the installer. If a blue window says Windows protected your PC, press More info", o3:"Check that the file name is IngUn-Browser-Setup-x64.exe, then press Run anyway",
   o4:"Open the app once. When your Mac says it cannot be opened, press Done", o5:"Open System Settings, choose Privacy & Security and scroll down to Security", o6:"Press Open Anyway and enter your Mac password",

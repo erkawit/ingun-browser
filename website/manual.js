@@ -3,7 +3,7 @@ const $ = id => document.getElementById(id), root = document.documentElement;
 const store = (k, v) => { try { if (v === undefined) return localStorage[k]; localStorage[k] = v } catch {} };
 const { GROUPS, PAGES, TOUR, KEYS } = window.MANUAL;
 const DEVICES = [["windows", "Windows"], ["mac", "Mac"], ["android", "Android"]];
-let lang = store("lang") || (/^th/i.test(navigator.language) ? "th" : "en");
+let lang = store("lang") === "en" ? "en" : "th";
 let device = store("manualDevice"); if (!DEVICES.some(d => d[0] === device)) device = /Android/i.test(navigator.userAgent) ? "android" : /Mac/i.test(navigator.userAgent) ? "mac" : "windows";
 let read = new Set((store("manualRead") || "").split(",").filter(id => PAGES.slice(1).some(p => p.id === id)));
 const TOTAL = PAGES.length - 1; // the welcome page is not a chapter
