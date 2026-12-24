@@ -54,6 +54,18 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Move-Item dist/IngUnBrowser.exe dist/IngUn-Browser-Portable-x64.exe
           Get-ChildItem dist
+      - name: Install and uninstall
+        shell: pwsh
+        run: |
+          Start-Process dist/IngUn-Browser-Setup-x64.exe "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -Wait
+          $key = "Software\Classes\IngUnBrowserPDF\shell\open\command"
+          $command = (Get-Item "HKLM:\$key", "HKCU:\$key" -ErrorAction SilentlyContinue | Select-Object -First 1).GetValue("")
+          "PDF files open with $command"
+          $app = $command.Split('"')[1]
+          if (-not (Test-Path $app)) { throw "the app is not installed" }
+          Start-Process (Join-Path (Split-Path $app) unins000.exe) "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -Wait
+          Start-Sleep 5
+          if (Test-Path $app) { throw "the app is still there" }
       - uses: actions/upload-artifact@v7
         with:
           name: windows
