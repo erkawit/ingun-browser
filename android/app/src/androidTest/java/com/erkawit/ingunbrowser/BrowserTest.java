@@ -9,10 +9,12 @@ import static org.junit.Assert.assertTrue;
 import android.app.Activity;
 import android.app.Instrumentation;
 import android.content.Intent;
+import android.content.pm.ShortcutManager;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.pdf.PdfDocument;
 import android.graphics.pdf.PdfRenderer;
 import android.net.Uri;
@@ -104,6 +106,19 @@ public class BrowserTest {
                 body = "<!doctype html><meta name=viewport content='width=device-width'><title>tall</title><style>body{margin:0}"
                     + "header{position:fixed;top:0;width:100%;height:20px;background:#0f0}div{height:500px}</style><header></header>"
                     + "<div style='background:#f00'></div><div style='background:#00f'></div>".repeat(3);
+            } else if (path.equals("/app")) {
+                body += "<link rel=manifest href=/app.json><meta name=theme-color content='rgb(200, 30, 60)'><a href='http://localhost:" + server.getLocalPort() + "/other'>other</a>";
+            } else if (path.equals("/app.json")) {
+                body = "{\"name\":\"Red App\",\"start_url\":\"/app?home\",\"icons\":[{\"src\":\"/icon.png\",\"sizes\":\"192x192\"}]}";
+            }
+            if (path.equals("/icon.png")) {
+                Bitmap icon = Bitmap.createBitmap(192, 192, Bitmap.Config.ARGB_8888);
+                icon.eraseColor(0xffc81e3c);
+                ByteArrayOutputStream png = new ByteArrayOutputStream();
+                icon.compress(Bitmap.CompressFormat.PNG, 100, png);
+                socket.getOutputStream().write(("HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nConnection: close\r\nContent-Length: " + png.size() + "\r\n\r\n").getBytes(StandardCharsets.UTF_8));
+                png.writeTo(socket.getOutputStream());
+                return;
             }
             boolean pdf = path.endsWith(".pdf");
             byte[] data = pdf ? pdf() : body.getBytes(StandardCharsets.UTF_8);
@@ -135,13 +150,16 @@ public class BrowserTest {
 
     /** Presses a button of a dialog the way a person does. */
     private void press(int text) {
-        String label = get(a -> a.getString(text));
+        press(TEST.getTargetContext().getString(text));
+    }
+
+    private void press(String label) {
         long end = SystemClock.uptimeMillis() + 20_000;
         while (SystemClock.uptimeMillis() < end) {
             AccessibilityNodeInfo window = TEST.getUiAutomation().getRootInActiveWindow();
             if (window != null) {
                 for (AccessibilityNodeInfo node : window.findAccessibilityNodeInfosByText(label)) {
-                    if (label.equalsIgnoreCase(String.valueOf(node.getText())) && node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return;
+                    if (label.equalsIgnoreCase(String.valueOf(node.getText())) && node.isEnabled() && node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return;
                 }
             }
             SystemClock.sleep(200);
@@ -162,6 +180,15 @@ public class BrowserTest {
         } catch (IOException e) {
             throw new AssertionError(e);
         }
+    }
+
+    /** The whole screen, as the user sees it. */
+    private static void screen(String name) throws IOException {
+        SystemClock.sleep(1000);
+        Bitmap bitmap = TEST.getUiAutomation().takeScreenshot();
+        Downloads.Target target = Downloads.create(TEST.getTargetContext(), "test-" + name + ".png", "image/png");
+        bitmap.compress(Bitmap.CompressFormat.PNG, 100, target.out);
+        target.close(true);
     }
 
     private <T> T get(Function<BrowserActivity, T> read) {
@@ -447,6 +474,103 @@ public class BrowserTest {
             assertTrue("page " + page, SystemClock.uptimeMillis() < end);
             SystemClock.sleep(100);
         }
+    }
+
+    @Test
+    public void websitesGoOnTheHomeScreen() throws IOException {
+        open("app");
+        String start = site + "/app?home";
+        ShortcutManager shortcuts = TEST.getTargetContext().getSystemService(ShortcutManager.class);
+        app.onActivity(a -> WebApp.offer(a, a.session.active));
+        SystemClock.sleep(3000);
+        screen("app-offer");
+        press(R.string.pin_add);
+        SystemClock.sleep(3000);
+        screen("app-launcher");
+        press("Add to home screen");
+        long end = SystemClock.uptimeMillis() + 20_000;
+        while (shortcuts.getPinnedShortcuts().stream().noneMatch(s -> s.getId().equals(WebApp.id(start)) && "Red App".contentEquals(s.getShortLabel()))) {
+            assertTrue("the icon is on the home screen", SystemClock.uptimeMillis() < end);
+            SystemClock.sleep(200);
+        }
+        Bitmap icon = BitmapFactory.decodeFile(WebApp.picture(TEST.getTargetContext(), start).getPath());
+        assertEquals("the site's own icon", 0xffc81e3c, icon.getPixel(216, 216));
+    }
+
+    private AppActivity startApp(String start) {
+        Instrumentation.ActivityMonitor monitor = TEST.addMonitor(AppActivity.class.getName(), null, false);
+        TEST.getTargetContext().startActivity(WebApp.intent(TEST.getTargetContext(), start, "Red App").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        AppActivity window = (AppActivity) monitor.waitForActivityWithTimeout(20_000);
+        TEST.removeMonitor(monitor);
+        assertNotNull(window);
+        return window;
+    }
+
+    private static void waitUntil(String what, java.util.function.BooleanSupplier check) {
+        long end = SystemClock.uptimeMillis() + 20_000;
+        boolean[] done = {false};
+        while (!done[0]) {
+            TEST.runOnMainSync(() -> done[0] = check.getAsBoolean());
+            assertTrue(what, done[0] || SystemClock.uptimeMillis() < end);
+            SystemClock.sleep(100);
+        }
+    }
+
+    private static boolean at(AppActivity window, String path) {
+        Tab tab = window.session.active;
+        return tab != null && tab.view != null && tab.url.endsWith(path) && tab.view.getProgress() == 100;
+    }
+
+    @Test
+    public void webAppsHaveAWindowOfTheirOwn() throws IOException {
+        open("one");
+        eval("document.cookie='shared=1; max-age=9999'");
+        int tabs = get(a -> a.session.tabs.size());
+        AppActivity window = startApp(site + "/app");
+        waitUntil("the app", () -> at(window, "/app") && window.bar.getVisibility() == View.GONE);
+        waitUntil("the color of the app", () -> window.column.getBackground() instanceof ColorDrawable back && back.getColor() == 0xffc81e3c);
+        assertEquals("the browser's tabs stay", tabs, Session.get(window).tabs.size());
+        screen("app-window");
+
+        TEST.runOnMainSync(() -> window.session.active.view.evaluateJavascript("document.title=document.cookie;document.links[1].click()", null));
+        waitUntil("the address of another site", () -> at(window, "/other") && window.bar.getVisibility() == View.VISIBLE);
+        TEST.runOnMainSync(() -> assertEquals("localhost", window.address.getText().toString()));
+        screen("app-outside");
+        TEST.runOnMainSync(window::comeBack);
+        waitUntil("back in the app", () -> at(window, "/app") && window.bar.getVisibility() == View.GONE);
+        AtomicReference<String> cookie = new AtomicReference<>("");
+        TEST.runOnMainSync(() -> window.session.active.view.evaluateJavascript("document.cookie", cookie::set));
+        waitUntil("the login of the browser", () -> cookie.get().contains("shared=1"));
+
+        // The icon again: the same window, still on the same page.
+        int task = window.getTaskId();
+        TEST.getTargetContext().startActivity(WebApp.intent(TEST.getTargetContext(), site + "/app", "Red App").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        SystemClock.sleep(1500);
+        assertFalse(window.isDestroyed());
+        assertEquals(task, window.getTaskId());
+
+        AppActivity other = startApp(site + "/two");
+        waitUntil("a second app", () -> at(other, "/two"));
+        assertTrue("each app is on its own in the recent apps", other.getTaskId() != task);
+        TEST.runOnMainSync(() -> {
+            other.finishAndRemoveTask();
+            window.finishAndRemoveTask();
+        });
+    }
+
+    @Test
+    public void webAppsSayWhenTheyAreOffline() throws IOException {
+        AppActivity window = startApp("http://127.0.0.1:1/");
+        String note = TEST.getTargetContext().getString(R.string.app_offline, "127.0.0.1");
+        long end = SystemClock.uptimeMillis() + 20_000;
+        while (true) {
+            AccessibilityNodeInfo root = TEST.getUiAutomation().getRootInActiveWindow();
+            if (root != null && !root.findAccessibilityNodeInfosByText(note).isEmpty()) break;
+            assertTrue(note, SystemClock.uptimeMillis() < end);
+            SystemClock.sleep(200);
+        }
+        screen("app-offline");
+        TEST.runOnMainSync(window::finishAndRemoveTask);
     }
 
     @Test

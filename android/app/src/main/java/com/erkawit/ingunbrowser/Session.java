@@ -32,6 +32,7 @@ final class Session {
     final String fillScript;
     final List<Tab> tabs = new ArrayList<>();
     Tab active;
+    /** None for the window of a web app, whose tabs are not saved. */
     private final File file;
 
     static Session get(Context context) {
@@ -60,6 +61,20 @@ final class Session {
             }
         }
         restore();
+    }
+
+    private Session(Session browser) {
+        store = browser.store;
+        blocker = browser.blocker;
+        account = browser.account;
+        loginScript = browser.loginScript;
+        fillScript = browser.fillScript;
+        file = null;
+    }
+
+    /** Tabs of their own for another window, with everything else shared. */
+    Session window() {
+        return new Session(this);
     }
 
     private static String read(Context context, String asset) {
@@ -99,6 +114,7 @@ final class Session {
 
     /** Saves the addresses of normal tabs. Private tabs are never written. */
     void save() {
+        if (file == null) return;
         JSONArray list = new JSONArray();
         int index = 0;
         try {

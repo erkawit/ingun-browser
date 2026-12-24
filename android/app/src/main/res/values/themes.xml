@@ -10,4 +10,5 @@
         <item name="android:navigationBarColor">@color/page</item>
         <item name="android:windowLightStatusBar">true</item>
     </style>
+    <style name="WebApp" parent="App"/>
 </resources>

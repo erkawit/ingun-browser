@@ -52,6 +52,14 @@
                 <data android:mimeType="text/plain"/>
             </intent-filter>
         </activity>
+        <!-- A website from the home screen. Only the shortcuts of this app open it. -->
+        <activity
+            android:name=".AppActivity"
+            android:exported="false"
+            android:theme="@style/WebApp"
+            android:documentLaunchMode="intoExisting"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|density"/>
         <activity
             android:name=".PdfActivity"
             android:exported="false"

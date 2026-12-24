@@ -14,11 +14,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
-import android.content.pm.ShortcutInfo;
-import android.content.pm.ShortcutManager;
 import android.content.res.ColorStateList;
 import android.graphics.Insets;
-import android.graphics.drawable.Icon;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -76,26 +73,26 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /** The browser window: toolbar, page and the panels that cover them. */
-public final class BrowserActivity extends Activity {
+public class BrowserActivity extends Activity {
     private static final int FILES = 1;
     private static final int PERMISSIONS = 2;
     private static final int ROLE = 3;
 
     Session session;
-    private Ui ui;
+    Ui ui;
     private final Handler handler = new Handler(Looper.getMainLooper());
 
-    private FrameLayout root;
-    private LinearLayout column;
-    private LinearLayout bar;
+    FrameLayout root;
+    LinearLayout column;
+    LinearLayout bar;
     private LinearLayout field;
     private ImageView lock;
-    private EditText address;
+    EditText address;
     private TextView count;
     private ImageButton more;
-    private ImageButton key;
-    private ProgressBar progress;
-    private FrameLayout page;
+    ImageButton key;
+    ProgressBar progress;
+    FrameLayout page;
     private LinearLayout findBar;
     /** Suggestions, tabs, history or settings, whichever covers the page. */
     private View panel;
@@ -121,13 +118,22 @@ public final class BrowserActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        session = Session.get(this);
+        session = openSession();
         ui = new Ui(this);
         account = new AccountPage(this, ui);
         build();
         if (Build.VERSION.SDK_INT >= 33) {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::back);
         }
+        begin(state);
+    }
+
+    Session openSession() {
+        return Session.get(this);
+    }
+
+    /** Shows the first page. */
+    void begin(Bundle state) {
         boolean handled = state == null && open(getIntent());
         if (!handled) {
             if (session.active == null) session.active = session.tabs.isEmpty() ? addTab("", false, null) : session.tabs.get(0);
@@ -141,7 +147,7 @@ public final class BrowserActivity extends Activity {
         open(intent);
     }
 
-    private boolean open(Intent intent) {
+    boolean open(Intent intent) {
         String text = null;
         if (Intent.ACTION_VIEW.equals(intent.getAction())) {
             text = intent.getDataString();
@@ -190,7 +196,7 @@ public final class BrowserActivity extends Activity {
 
     // ---- Layout ----
 
-    private void build() {
+    void build() {
         root = new FrameLayout(this);
         column = ui.column();
         root.addView(column, Ui.cover());
@@ -280,6 +286,13 @@ public final class BrowserActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 30) getWindow().setDecorFitsSystemWindows(false);
     }
 
+    /** The main page of a tab starts to load, appears, or cannot be loaded. */
+    void started(Tab tab) {}
+
+    void visible(Tab tab) {}
+
+    void failed(Tab tab) {}
+
     /** Called often while a page loads, so the toolbar is updated at most once per frame. */
     void changed(Tab tab) {
         if (tab != session.active || refreshing) return;
@@ -290,7 +303,7 @@ public final class BrowserActivity extends Activity {
         });
     }
 
-    private void refresh() {
+    void refresh() {
         Tab tab = session.active;
         boolean secret = tab.isPrivate;
         int ink = ui.color(secret ? R.color.private_ink : R.color.ink);
@@ -533,6 +546,15 @@ public final class BrowserActivity extends Activity {
         return secretPage;
     }
 
+    /** A window without tabs opens links for a new tab in the browser. */
+    boolean hasTabs() {
+        return true;
+    }
+
+    boolean panelOpen() {
+        return panel != null;
+    }
+
     void openTab(String url) {
         closePanel();
         show(addTab(url, false, null));
@@ -695,7 +717,7 @@ public final class BrowserActivity extends Activity {
         return content;
     }
 
-    private TextView action(int text, View.OnClickListener click) {
+    TextView action(int text, View.OnClickListener click) {
         TextView view = ui.text(getString(text), 14.5f, R.color.accent);
         view.setPadding(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(12));
         view.setBackground(ui.ripple(null));
@@ -995,7 +1017,7 @@ public final class BrowserActivity extends Activity {
 
     // ---- Menu ----
 
-    private void showMenu(View anchor) {
+    void showMenu(View anchor) {
         Tab tab = session.active;
         boolean web = tab.view != null;
         PopupMenu popup = new PopupMenu(this, anchor, Gravity.END);
@@ -1011,6 +1033,8 @@ public final class BrowserActivity extends Activity {
                 session.account.backupSoon();
             });
             add(menu, R.string.share, () -> share(tab.url));
+            // The app would open with the cookies of normal tabs.
+            if (!tab.isPrivate && Address.isWeb(tab.url)) add(menu, R.string.pin, () -> WebApp.offer(this, tab));
         }
         add(menu, R.string.new_tab, () -> show(addTab("", false, null)));
         add(menu, R.string.new_private, () -> openPrivate(""));
@@ -1041,7 +1065,6 @@ public final class BrowserActivity extends Activity {
                     tab.view.reload();
                 });
             }
-            add(menu, R.string.pin, () -> pin(tab));
             add(menu, R.string.capture, () -> askCapture(tab));
             add(menu, R.string.print, () -> {
                 String name = tab.title.isEmpty() ? getString(R.string.app_name) : tab.title;
@@ -1053,7 +1076,7 @@ public final class BrowserActivity extends Activity {
         popup.show();
     }
 
-    private void add(Menu menu, int title, Runnable run) {
+    void add(Menu menu, int title, Runnable run) {
         menu.add(title).setOnMenuItemClickListener(item -> {
             run.run();
             return true;
@@ -1067,21 +1090,8 @@ public final class BrowserActivity extends Activity {
         });
     }
 
-    private void share(String url) {
+    void share(String url) {
         startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url), null));
-    }
-
-    private void pin(Tab tab) {
-        ShortcutManager shortcuts = getSystemService(ShortcutManager.class);
-        if (!shortcuts.isRequestPinShortcutSupported()) return;
-        android.graphics.Bitmap icon = tab.view.getFavicon();
-        String title = tab.title.isEmpty() ? Address.host(tab.url) : tab.title;
-        ShortcutInfo shortcut = new ShortcutInfo.Builder(this, "page-" + tab.url.hashCode())
-            .setShortLabel(title)
-            .setIcon(icon != null && icon.getWidth() >= 48 ? Icon.createWithBitmap(icon) : Icon.createWithResource(this, R.mipmap.ic_launcher))
-            .setIntent(new Intent(Intent.ACTION_VIEW, Uri.parse(tab.url), this, BrowserActivity.class))
-            .build();
-        new Thread(() -> shortcuts.requestPinShortcut(shortcut, null)).start();
     }
 
     private boolean longPress(Tab tab) {
@@ -1107,12 +1117,16 @@ public final class BrowserActivity extends Activity {
         if (Address.isWeb(link)) {
             names.add(getString(R.string.open_new_tab));
             runs.add(() -> {
+                if (!hasTabs()) {
+                    openTab(link);
+                    return;
+                }
                 Tab child = addTab(link, tab.isPrivate, tab);
                 wake(child);
                 refresh();
                 limitAwake();
             });
-            if (!tab.isPrivate) {
+            if (!tab.isPrivate && hasTabs()) {
                 names.add(getString(R.string.open_private_tab));
                 runs.add(() -> openPrivate(link));
             }
