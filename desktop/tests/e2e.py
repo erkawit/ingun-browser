@@ -879,7 +879,7 @@ def main():
     b = Browser(binary, profile, site + "/moved")
 
     def started_by_link():
-        b.wait("file from the link", lambda d: d["downloads"][-1]["path"].endswith("file (5).bin") and d["downloads"][-1]["state"] == "done")
+        b.wait("file from the link", lambda d: d["downloads"] and d["downloads"][-1]["path"].endswith("file (5).bin") and d["downloads"][-1]["state"] == "done")
         b.wait_eval("menu by itself", "document.querySelectorAll('#shelf:not([hidden]) .file').length > 0", True, ui=True)
 
     step("started by a link to a file", started_by_link)
