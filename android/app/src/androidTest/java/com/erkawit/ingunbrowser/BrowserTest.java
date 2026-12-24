@@ -21,9 +21,11 @@ import android.net.Uri;
 import android.os.ParcelFileDescriptor;
 import android.os.SystemClock;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.webkit.CookieManager;
+import android.webkit.WebBackForwardList;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
@@ -107,7 +109,7 @@ public class BrowserTest {
                     + "header{position:fixed;top:0;width:100%;height:20px;background:#0f0}div{height:500px}</style><header></header>"
                     + "<div style='background:#f00'></div><div style='background:#00f'></div>".repeat(3);
             } else if (path.equals("/app")) {
-                body += "<link rel=manifest href=/app.json><meta name=theme-color content='rgb(200, 30, 60)'><a href='http://localhost:" + server.getLocalPort() + "/other'>other</a>";
+                body += "<link rel=manifest href=/app.json><meta name=theme-color content='rgb(200, 30, 60)'><a href='http://localhost:" + server.getLocalPort() + "/other' style='position:fixed;inset:40px 0 0 0;background:#fce'>other</a>";
             } else if (path.equals("/app.json")) {
                 body = "{\"name\":\"Red App\",\"start_url\":\"/app?home\",\"icons\":[{\"src\":\"/icon.png\",\"sizes\":\"192x192\"}]}";
             }
@@ -507,13 +509,29 @@ public class BrowserTest {
     }
 
     private static void waitUntil(String what, java.util.function.BooleanSupplier check) {
+        waitUntil(what, null, check);
+    }
+
+    private static void waitUntil(String what, AppActivity window, java.util.function.BooleanSupplier check) {
         long end = SystemClock.uptimeMillis() + 20_000;
         boolean[] done = {false};
         while (!done[0]) {
             TEST.runOnMainSync(() -> done[0] = check.getAsBoolean());
-            assertTrue(what, done[0] || SystemClock.uptimeMillis() < end);
+            if (!done[0] && SystemClock.uptimeMillis() > end) {
+                String[] state = {""};
+                if (window != null) TEST.runOnMainSync(() -> state[0] = describe(window));
+                throw new AssertionError("timed out: " + what + state[0]);
+            }
             SystemClock.sleep(100);
         }
+    }
+
+    private static String describe(AppActivity window) {
+        Tab tab = window.session.active;
+        WebBackForwardList list = tab.view.copyBackForwardList();
+        StringBuilder text = new StringBuilder(", at " + tab.url + " " + tab.view.getProgress() + "%, bar " + window.bar.getVisibility() + ", history " + list.getCurrentIndex() + " of");
+        for (int i = 0; i < list.getSize(); i++) text.append(' ').append(list.getItemAtIndex(i).getUrl());
+        return text.toString();
     }
 
     private static boolean at(AppActivity window, String path) {
@@ -532,12 +550,20 @@ public class BrowserTest {
         assertEquals("the browser's tabs stay", tabs, Session.get(window).tabs.size());
         screen("app-window");
 
-        TEST.runOnMainSync(() -> window.session.active.view.evaluateJavascript("document.title=document.cookie;document.links[1].click()", null));
+        // A tap, because the engine treats pages that a script left on its own differently.
+        int[] corner = new int[2];
+        TEST.runOnMainSync(() -> window.session.active.view.getLocationOnScreen(corner));
+        long now = SystemClock.uptimeMillis();
+        for (int action : new int[] {MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP}) {
+            MotionEvent touch = MotionEvent.obtain(now, SystemClock.uptimeMillis(), action, corner[0] + 200, corner[1] + 600, 0);
+            TEST.sendPointerSync(touch);
+            touch.recycle();
+        }
         waitUntil("the address of another site", () -> at(window, "/other") && window.bar.getVisibility() == View.VISIBLE);
         TEST.runOnMainSync(() -> assertEquals("localhost", window.address.getText().toString()));
         screen("app-outside");
         TEST.runOnMainSync(window::comeBack);
-        waitUntil("back in the app", () -> at(window, "/app") && window.bar.getVisibility() == View.GONE);
+        waitUntil("back in the app", window, () -> at(window, "/app") && window.bar.getVisibility() == View.GONE);
         AtomicReference<String> cookie = new AtomicReference<>("");
         TEST.runOnMainSync(() -> window.session.active.view.evaluateJavascript("document.cookie", cookie::set));
         waitUntil("the login of the browser", () -> cookie.get().contains("shared=1"));

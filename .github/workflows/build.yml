@@ -291,7 +291,7 @@ jobs:
         shell: python3 {0}
         run: |
           import base64, glob, subprocess, sys
-          subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--break-system-packages", "pillow"])
+          subprocess.run("sudo apt-get install -qq -y python3-pil >/dev/null", shell=True)
           from PIL import Image
           for path in sorted(glob.glob("shots/Download/test-app*.png")):
               image = Image.open(path).convert("RGB")
