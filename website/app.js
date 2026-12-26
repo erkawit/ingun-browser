@@ -99,7 +99,8 @@ function drawGet() {
   $("notes").href = R.repo; $("first-open").hidden = !ready;
   if (!ready) return;
   const later = P.filter(p => !p[1].url).map(p => p[0]).join(", ");
-  $("cta").textContent = T("ดาวน์โหลด", "Download"); $("dh").textContent = T("ดาวน์โหลด IngUn Browser", "Download IngUn Browser");
+  $("herodl").innerHTML = P.filter(p => p[1].url).map(([n, p]) => `<a class="btn" href="${p.url}">${icon("down")}${T("ดาวน์โหลดสำหรับ", "Download for")} ${n}</a>`).join("");
+  $("dh").textContent = T("ดาวน์โหลด IngUn Browser", "Download IngUn Browser");
   $("dp").textContent = T(`รุ่น ${R.version} เปิดให้ดาวน์โหลดแล้ว`, `Version ${R.version} is ready to download.`) + (later ? T(` ส่วน ${later} จะตามมาภายหลัง`, ` ${later} will follow later.`) : "");
   $("notes").href = R.repo + "/releases/tag/v" + R.version; $("notes").textContent = T("ดูรายละเอียดรุ่นนี้บน GitHub", "See this version on GitHub");
 }
