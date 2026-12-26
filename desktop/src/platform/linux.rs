@@ -211,6 +211,16 @@ pub fn reveal(path: &Path) {
     }
 }
 
+/// The other apps have no Linux version. The tests put stand-ins in a folder.
+pub fn addon(addon: &crate::addons::Addon) -> Option<PathBuf> {
+    let folder = std::env::var_os("INGUN_ADDONS").filter(|_| cfg!(feature = "testing"))?;
+    Some(Path::new(&folder).join(addon.id)).filter(|p| p.is_file())
+}
+
+pub fn open_with(app: &Path, option: Option<&str>, target: &str) -> std::io::Result<()> {
+    Command::new(app).args(option).arg(target).spawn().map(drop)
+}
+
 pub fn read_clipboard() -> Option<String> {
     gtk::Clipboard::get(&gdk::SELECTION_CLIPBOARD).wait_for_text().map(String::from).filter(|t| !t.is_empty())
 }

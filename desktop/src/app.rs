@@ -10,7 +10,7 @@ pub mod update;
 
 use account::Account;
 use crate::{
-    Msg, Proxy, Source, TabId, WinId, address, crime, import, menu, pdf, platform, running,
+    Msg, Proxy, Source, TabId, WinId, addons, address, crime, import, menu, pdf, platform, running,
     store::{Bookmark, File, SavedTab, SavedWindow, Store, now},
     view::{self, Host},
 };
@@ -1329,6 +1329,7 @@ impl App {
             "account" => self.account_data(),
             "settings" => json!({
                 "values": s.settings,
+                "addons": addons::ALL.iter().map(|a| json!([a.id, platform::addon(a).is_some()])).collect::<Vec<_>>(),
                 "engines": address::ENGINES.iter().map(|e| json!([e.0, e.1])).collect::<Vec<_>>(),
                 "account": self.account.exists(),
                 "sources": import::sources(),
@@ -1558,8 +1559,11 @@ impl App {
                 }
             }
             "menu" => {
+                // A private address stays out of the other app's list of recent files.
+                let media = !w.host.private && w.tab(active).is_some_and(|t| addons::plays(&t.url));
                 let zoom = w.tab(active).and_then(|t| address::host(&t.url)).and_then(|h| self.store.settings.zoom.get(&h).copied());
-                let menu = menu::main(self.thai(), zoom.unwrap_or(1.0));
+                let play = media && addons::ready(&self.store.settings.addons_off).contains(&"media");
+                let menu = menu::main(self.thai(), zoom.unwrap_or(1.0), play);
                 self.focused = win;
                 if let Some(w) = self.win(win) {
                     platform::show_menu(&w.host.window, &menu);
@@ -1575,6 +1579,11 @@ impl App {
                     if let Some(w) = self.win(win) {
                         platform::show_menu(&w.host.window, &menu);
                     }
+                }
+            }
+            "playPage" => {
+                if let Some(url) = w.tab(active).map(|t| t.url.clone()).filter(|u| addons::plays(u)) {
+                    addons::run("play", &url, &self.store.settings.addons_off);
                 }
             }
             "captureMenu" => {
@@ -1645,7 +1654,7 @@ impl App {
                 self.refresh("history");
             }
             "clear" => self.clear(command),
-            "shelf" | "downloadOpen" | "downloadShow" | "downloadStop" | "downloadRemove" => self.download_command(win, command),
+            "shelf" | "downloadOpen" | "downloadShow" | "downloadGive" | "downloadStop" | "downloadRemove" => self.download_command(win, command),
             "pickFolder" => {
                 let host = w.host.clone();
                 if let Some(folder) = platform::pick_folder(&host.window, &view::download_dir(&self.store.settings)) {

@@ -8,7 +8,7 @@ use objc2::{
     runtime::{AnyClass, AnyObject, Bool, Imp, Sel},
     sel,
 };
-use objc2_app_kit::{NSAlert, NSAlertFirstButtonReturn, NSBitmapImageFileType, NSBitmapImageRep, NSImage, NSPasteboard, NSPasteboardTypeString, NSTextField, NSWindowOrderingMode};
+use objc2_app_kit::{NSAlert, NSAlertFirstButtonReturn, NSBitmapImageFileType, NSBitmapImageRep, NSImage, NSPasteboard, NSPasteboardTypeString, NSTextField, NSWindowOrderingMode, NSWorkspace};
 use objc2_core_foundation::CFData;
 use objc2_core_graphics::{
     CGBitmapContextCreate, CGColorSpace, CGContext, CGDataProvider, CGImageAlphaInfo, CGPDFBox, CGPDFDocument, CGPDFPage,
@@ -327,6 +327,16 @@ pub fn open_external(target: &str) {
 
 pub fn reveal(path: &Path) {
     let _ = Command::new("/usr/bin/open").arg("-R").arg(path).spawn();
+}
+
+pub fn addon(addon: &crate::addons::Addon) -> Option<PathBuf> {
+    let id = NSString::from_str(&format!("com.ingun.{}", addon.id));
+    NSWorkspace::sharedWorkspace().URLForApplicationWithBundleIdentifier(&id)?.path().map(|p| p.to_string().into())
+}
+
+/// The apps get the file from the system and find out themselves what to do with it.
+pub fn open_with(app: &Path, _option: Option<&str>, target: &str) -> io::Result<()> {
+    Command::new("/usr/bin/open").arg("-a").arg(app).arg(target).spawn().map(drop)
 }
 
 pub fn read_clipboard() -> Option<String> {

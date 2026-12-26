@@ -55,10 +55,13 @@ fn make_item(text: &str, keys: &str, command: Value) -> MenuItem {
     MenuItem::with_id(command.to_string(), text.replace('&', "&&"), true, accelerator)
 }
 
-pub fn main(thai: bool, zoom: f64) -> Menu {
+pub fn main(thai: bool, zoom: f64, play: bool) -> Menu {
     let private = if cfg!(target_os = "macos") { "Cmd+Shift+P" } else { "Ctrl+Shift+P" };
-    Builder::new(thai)
-        .item("แท็บใหม่", "New tab", "CmdOrCtrl+T", json!({"c": "new"}))
+    let mut menu = Builder::new(thai);
+    if play {
+        menu = menu.item("เล่นใน IngUn Media", "Play in IngUn Media", "", json!({"c": "playPage"})).line();
+    }
+    menu.item("แท็บใหม่", "New tab", "CmdOrCtrl+T", json!({"c": "new"}))
         .item("หน้าต่างใหม่", "New window", "CmdOrCtrl+N", json!({"c": "window"}))
         .item("หน้าต่างส่วนตัวใหม่", "New private window", private, json!({"c": "private"}))
         .item("เปิดแท็บที่ปิดไป", "Reopen closed tab", "CmdOrCtrl+Shift+T", json!({"c": "reopen"}))

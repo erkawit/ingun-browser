@@ -1,7 +1,7 @@
 //! The list of downloads and how far the running ones are.
 
 use super::{App, HOME, Tab, Win, now, platform};
-use crate::{TabId, WinId, running, store::{Download, File}, view};
+use crate::{TabId, WinId, addons, running, store::{Download, File}, view};
 use serde_json::{Value, json};
 use std::{path::{Path, PathBuf}, time::{Duration, Instant}};
 
@@ -175,6 +175,7 @@ impl App {
     }
 
     pub(super) fn download_items(&self, win: &Win, most: usize) -> Value {
+        let ready = addons::ready(&self.store.settings.addons_off);
         let items = self.visible(win).take(most).map(|d| {
             let name = d.path.file_name().map(|n| n.to_string_lossy()).unwrap_or_default();
             let file = d.path.metadata();
@@ -182,6 +183,7 @@ impl App {
             json!({
                 "id": d.id, "name": name, "url": d.url, "state": d.state, "time": d.time,
                 "exists": file.is_ok(), "size": file.map(|f| f.len()).unwrap_or(0), "got": got, "all": all,
+                "tasks": if d.state == "done" { addons::tasks(&name, &ready) } else { Vec::new() },
             })
         });
         json!(items.collect::<Vec<_>>())
@@ -212,7 +214,11 @@ impl App {
         let (id, path) = (download.id, download.path.clone());
         match what {
             "downloadOpen" if download.state == "done" => platform::open_external(&path.to_string_lossy()),
-            "downloadShow" => platform::reveal(&path),
+            "downloadShow" => addons::reveal(&path, &self.store.settings.addons_off),
+            // The app may have been removed since the list was drawn.
+            "downloadGive" if download.state == "done" && !addons::run(command["do"].as_str().unwrap_or_default(), &path.to_string_lossy(), &self.store.settings.addons_off) => {
+                self.refresh("downloads");
+            }
             "downloadStop" if self.active_downloads.contains_key(&id) => {
                 self.stopped.push((download.url.clone(), Instant::now()));
                 running::stop(id);

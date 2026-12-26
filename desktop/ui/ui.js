@@ -97,6 +97,10 @@ const TEXT = {
   installingNote: ['กำลังอัปเดต โปรแกรมจะเปิดใหม่เองในอีกสักครู่', 'Updating. The app opens again in a moment'],
   updateNow: ['อัปเดต', 'Update'], getUpdate: ['ดาวน์โหลด', 'Download'], updatePage: ['ดาวน์โหลดจากเว็บ', 'Get it from the website'], later: ['ปิด', 'Close'], goWithout: ['ใช้ต่อโดยไม่อัปเดต', 'Go on without it'],
   loadingUpdate: ['กำลังดาวน์โหลด', 'Downloading'], fromVersion: ['คุณใช้', 'You have'],
+  apps: ['แอพ IngUn', 'IngUn apps'], scan: ['ตรวจไวรัสด้วย IngUn Antivirus', 'Scan with IngUn Antivirus'], play: ['เล่นใน IngUn Media', 'Play in IngUn Media'], extract: ['แตกไฟล์ด้วย IngUn Compress', 'Unpack with IngUn Compress'], compress: ['บีบอัดหรือล็อกด้วย IngUn Compress', 'Compress or lock with IngUn Compress'],
+  antivirusNote: ['ตรวจไฟล์ที่ดาวน์โหลดก่อนเปิด', 'Scans a download before you open it'], explorerNote: ['ปุ่มเปิดโฟลเดอร์ในหน้าดาวน์โหลดจะเปิดใน IngUn Explorer', 'The folder button of a download opens IngUn Explorer'],
+  compressNote: ['แตกไฟล์ที่ดาวน์โหลด หรือบีบอัดและล็อกก่อนส่งต่อ', 'Unpacks downloads, or compresses and locks them before you send them on'], mediaNote: ['เล่นเพลงและวิดีโอที่ดาวน์โหลด', 'Plays downloaded music and videos'],
+  notInstalled: ['ยังไม่ได้ติดตั้งในเครื่องนี้', 'Not installed on this computer'], visit: ['ไปที่เว็บไซต์', 'Website'],
   about: ['เกี่ยวกับ', 'About'], isDefault: ['ตั้งเป็นเบราว์เซอร์หลัก', 'Make this the default browser'], openSettings: ['เปิดการตั้งค่าของระบบ', 'Open system settings'], version: ['เวอร์ชัน', 'Version'],
 };
 let thai = navigator.language.startsWith('th');
@@ -653,7 +657,7 @@ function generate() {
   return out.join('');
 }
 
-function drawSettings({ values, engines, downloadDir, version, engine, system, account: has, sources }) {
+function drawSettings({ values, engines, downloadDir, version, engine, system, account: has, sources, addons }) {
   const page = $('page'), top = page.querySelector('.prefs') ? page.scrollTop : 0;
   const set = (key, value) => post('set', { key, value });
   const row = (title, note, control) => el('label', { className: 'set' }, el('div', {}, title, note ? el('small', {}, note) : null), control);
@@ -686,13 +690,16 @@ function drawSettings({ values, engines, downloadDir, version, engine, system, a
       row(t('block'), t('blockNote'), toggle('block')),
       row(t('consentSetting'), t('consentSettingNote'), el('input', { id: 'consentSetting', type: 'checkbox', checked: values.consent === 'yes', onclick: e => { e.preventDefault(); askConsent(values.consent === 'yes' ? 'stop' : 'ask'); } })),
       row(t('clearAll'), t('clearNote'), confirmButton(t('clearNow'), () => post('clear', { history: true, downloads: true, site: true })))),
+    part('apps', 'pack', ...addons.map(([id, ready]) => row('IngUn ' + id[0].toUpperCase() + id.slice(1), ready ? t(id + 'Note') : `${t(id + 'Note')} · ${t('notInstalled')}`,
+      ready ? el('input', { type: 'checkbox', checked: !values.addons_off.includes(id), onchange: e => set('addons_off', e.target.checked ? values.addons_off.filter(o => o !== id) : [...values.addons_off, id]) })
+        : el('button', { className: 'btn', onclick: () => post('open', { url: `https://ingun-${id}.vercel.app/` }) }, t('visit'))))),
     part('about', 'info',
       el('div', { className: 'app' }, el('img', { src: 'logo.png', alt: '' }), el('div', {}, el('b', {}, 'IngUn Browser'), el('span', {}, t('tagline')),
         el('small', {}, `${t('version')} ${version} · ${{ windows: 'WebView2', macos: 'WebKit' }[system] || 'WebKitGTK'} ${engine}`))),
       row(t('updates'), t('updatesNote'), el('button', { id: 'checkUpdate', className: 'btn', onclick: e => { e.currentTarget.disabled = true; $('checked').textContent = t('checkingUpdate'); post('update', { do: 'check' }); } }, t('checkUpdate')), el('span', { id: 'checked', role: 'status' })),
       row(t('isDefault'), t('defaultNote'), el('button', { className: 'btn', onclick: () => post('defaultBrowser') }, t('openSettings')))),
   ];
-  const links = [['look', 'eye'], ['speed', 'bolt'], ['browsing', 'globe'], ['privacy', 'shield'], ['about', 'info']].map(([name, sign]) =>
+  const links = [['look', 'eye'], ['speed', 'bolt'], ['browsing', 'globe'], ['privacy', 'shield'], ['apps', 'pack'], ['about', 'info']].map(([name, sign]) =>
     el('button', { onclick: () => $('set-' + name).scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }) }, icon(sign), t(name)));
   page.replaceChildren(el('section', { className: 'prefs' }, el('nav', {}, el('h1', {}, t('settings')), ...links), el('div', {}, ...parts)));
   // The list on the left follows the page.

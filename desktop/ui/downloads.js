@@ -25,6 +25,8 @@ const TONES = [
 ];
 
 // ---- One file ----
+// What other IngUn apps can do with a file, and the sign for it.
+const GIVES = { scan: 'shield', play: 'play', extract: 'unpack', compress: 'pack' };
 function drawKind(name) {
   const type = /\.([a-z0-9]{1,8})$/i.exec(name)?.[1].toLowerCase() || '';
   const tone = TONES.find(([, types]) => types.split(' ').includes(type))?.[0] || '#6a5d84';
@@ -40,6 +42,7 @@ function drawFile(d, short) {
       el('b', {}, d.name), active && el('span', { className: 'meter unknown' }), el('i', {}, text)),
     active && act('x', t('stopDownload'), () => post('downloadStop', { id: d.id })),
     ['failed', 'stopped'].includes(d.state) && /^https?:/.test(d.url) && act('reload', t('retry'), () => { post('downloadRemove', { id: d.id }); post('open', { url: d.url, background: true }); }),
+    ...(gone ? [] : d.tasks).filter(what => !short || what !== 'compress').map(what => act(GIVES[what], t(what), () => { post('downloadGive', { id: d.id, do: what }); closeShelf(); })),
     d.state === 'done' && !gone && act('folder', t('show'), () => { post('downloadShow', { id: d.id }); closeShelf(); }),
     !active && act('x', t('unlist'), () => post('downloadRemove', { id: d.id })));
   if (active) { node.dataset.file = d.id; node.classList.toggle('short', short); drawAmount(node, d.got, d.all); }
