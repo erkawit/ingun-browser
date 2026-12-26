@@ -17,7 +17,7 @@ use crate::{
 use serde_json::{Value, json};
 use std::{
     cell::{Cell, RefCell},
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     path::PathBuf,
     rc::Rc,
     time::{Duration, Instant},
@@ -237,6 +237,14 @@ pub struct App {
     parked: Vec<(TabId, WebView)>,
     /// Running downloads and the tab each one came from.
     active_downloads: HashMap<u64, TabId>,
+    /// Tabs with a running download that the engine closed.
+    orphans: HashSet<TabId>,
+    /// What the files of running downloads look like, and since when.
+    looks: HashMap<u64, (running::Look, Instant)>,
+    /// Downloads that wait for the user to say whether to keep the file.
+    held: HashSet<u64>,
+    /// Downloads whose file is being moved at this moment.
+    trying: HashSet<u64>,
     /// Bytes so far and in all of each running download, as last sent to the interface.
     progress: HashMap<u64, (u64, u64)>,
     last_step: Instant,
@@ -275,6 +283,10 @@ impl App {
             wins: Vec::new(),
             parked: Vec::new(),
             active_downloads: HashMap::new(),
+            orphans: HashSet::new(),
+            looks: HashMap::new(),
+            held: HashSet::new(),
+            trying: HashSet::new(),
             progress: HashMap::new(),
             last_step: Instant::now(),
             stopped: Vec::new(),
@@ -1009,6 +1021,9 @@ impl App {
             }
             Msg::Adopt { opener, id, url, background } => self.adopt(opener, id, &url, background),
             Msg::CloseTab(id) => {
+                if self.active_downloads.values().any(|t| *t == id) {
+                    self.orphans.insert(id);
+                }
                 // Pages often close themselves right after printing.
                 if let Some(print) = self.tab_mut(id).and_then(|t| t.print.as_mut()) {
                     print.close = true;
@@ -1049,6 +1064,7 @@ impl App {
             }
             Msg::DownloadStart { tab, id, url, path } => self.download_started(tab, id, url, path),
             Msg::DownloadEnd { url, path, ok } => self.download_ended(&url, path, ok),
+            Msg::Kept(id, ok) => self.download_kept(id, ok),
             Msg::Checked(id, verdict) => self.download_checked(id, verdict),
             Msg::FilterReady => {
                 for view in self.wins.iter().flat_map(|w| &w.tabs).filter_map(|t| t.view.as_ref()) {
@@ -1670,7 +1686,7 @@ impl App {
                 self.refresh("history");
             }
             "clear" => self.clear(command),
-            "shelf" | "downloadOpen" | "downloadShow" | "downloadGive" | "downloadStop" | "downloadRemove" => self.download_command(win, command),
+            "shelf" | "downloadOpen" | "downloadShow" | "downloadGive" | "downloadStop" | "downloadKeep" | "downloadRemove" => self.download_command(win, command),
             "pickFolder" => {
                 let host = w.host.clone();
                 if let Some(folder) = platform::pick_folder(&host.window, &view::download_dir(&self.store.settings)) {

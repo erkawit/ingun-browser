@@ -73,10 +73,10 @@ pub fn catch_pdf(webview: &ICoreWebView2, opened: bool) -> Result<()> {
         // An answer that only sends the tab on to another address is not its first page.
         let moved = event["responseStatusCode"].as_u64().is_some_and(|s| (300..400).contains(&s));
         let first = fills_tab && !moved && unused.replace(false);
-        // The engine closes a tab that starts with a download and never says how the download ended.
-        // A page that asks for the file again makes it the second thing in the tab. What a form sent
-        // is not sent twice.
-        if first && event["request"]["method"] == json!("GET") && is_file(&event) {
+        // The engine closes a tab that starts with a download, so a PDF would have no tab to be shown in.
+        // A page that asks for the file again makes it the second thing in the tab. What a form sent is
+        // not sent twice, and neither are other files, because some addresses work only once.
+        if first && event["request"]["method"] == json!("GET") && as_download(&event).is_some() {
             FILLED.with_borrow_mut(|f| f.insert(event["request"]["url"].as_str().unwrap_or_default().to_owned()));
             let headers = json!([{"name": "Content-Type", "value": "text/html"}]);
             let page = BASE64_STANDARD.encode("<script>location.reload()</script>");
@@ -384,13 +384,6 @@ fn header<'a>(event: &'a Value, name: &str) -> Option<&'a str> {
     headers.iter().find(|h| h["name"].as_str().is_some_and(|n| n.eq_ignore_ascii_case(name))).and_then(|h| h["value"].as_str())
 }
 
-/// Whether an answer is a PDF or a file that the engine saves instead of showing.
-fn is_file(event: &Value) -> bool {
-    let kind = header(event, "content-type").unwrap_or_default().split(';').next().unwrap_or_default().trim().to_ascii_lowercase();
-    let shown = ["json", "xml", "javascript", "ecmascript"].iter().any(|k| kind.contains(k));
-    event["responseStatusCode"] == json!(200) && (is_attachment(header(event, "content-disposition").unwrap_or_default()) || kind.starts_with("application/") && !shown)
-}
-
 /// Whether a tab only had the page that asks for this file again.
 pub fn take_filled(url: &str) -> bool {
     FILLED.with_borrow_mut(|f| f.remove(url))
@@ -423,6 +416,12 @@ pub fn hook_pdf(webview: &ICoreWebView2) -> Result<()> {
         let Some(args) = args else { return Ok(()) };
         unsafe {
             let download = args.DownloadOperation()?;
+            // After a broken connection the engine goes on by itself and reports the download once more, with the reason.
+            let (mut why, url) = (COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON::default(), text(|p| download.Uri(p)));
+            download.InterruptReason(&mut why)?;
+            if why != COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_NONE && let Some(path) = crate::running::go_on(&url) {
+                return args.SetResultFilePath(&HSTRING::from(path.as_os_str()));
+            }
             crate::running::note(download.clone());
             let kind = text(|p| download.MimeType(p));
             let disposition = text(|p| download.ContentDisposition(p));
