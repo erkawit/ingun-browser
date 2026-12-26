@@ -52,6 +52,8 @@ pub(super) struct Sheets {
     next: Option<Layout>,
     /// The page asked to be closed, which has to wait.
     pub(super) close: bool,
+    /// The PDF is a file from inside the page, which is printed as it is.
+    as_is: bool,
 }
 
 impl Sheets {
@@ -69,6 +71,11 @@ impl Tab {
         if let Some(mut print) = self.print.take() {
             print.drop_file();
         }
+    }
+
+    /// Whether the print page shows a PDF file and not a page made into one.
+    pub(super) fn prints_file(&self) -> bool {
+        self.pdf.is_some() || self.print.as_ref().is_some_and(|p| p.as_is)
     }
 
     /// The document on the print page.
@@ -101,6 +108,57 @@ impl App {
         self.changed = true;
         if let Some(w) = self.win(win) {
             let _ = w.ui.focus();
+        }
+    }
+
+    /// The window of a tab, if the user sees the tab and it is not printing yet.
+    #[cfg(windows)]
+    pub(super) fn in_front(&self, id: TabId) -> Option<WinId> {
+        let win = self.owner(id)?;
+        self.win(win)?.tab(id).filter(|t| t.print.is_none() && t.view.is_some())?;
+        (self.win(win)?.active == id).then_some(win)
+    }
+
+    #[cfg(windows)]
+    fn engine_view(&mut self, id: TabId) -> Option<platform::Page> {
+        self.tab_mut(id)?.view.as_ref().map(wry::WebViewExtWindows::webview)
+    }
+
+    /// The print button of the engine's PDF viewer. It shows the PDF files that are part of a page, and those
+    /// that a page made itself or got for a form.
+    #[cfg(windows)]
+    pub(super) fn print_viewer(&mut self, id: TabId, session: String, frame: String) {
+        let Some(win) = self.in_front(id) else { return };
+        let Some(webview) = self.engine_view(id) else { return };
+        let (proxy, viewer) = (self.proxy.clone(), webview.clone());
+        platform::print_viewer(&webview, frame, move |shown| match shown {
+            platform::Shown::Tab => drop(proxy.send_event(Msg::Again(win, json!({"c": "print", "id": id})))),
+            platform::Shown::File(path) => drop(proxy.send_event(Msg::PrintFile(id, path))),
+            platform::Shown::Unknown => platform::print_in_viewer(&viewer, &session),
+        });
+    }
+
+    #[cfg(windows)]
+    pub(super) fn print_frame(&mut self, id: TabId, url: String) {
+        if self.in_front(id).is_some()
+            && let Some(webview) = self.engine_view(id)
+        {
+            let proxy = self.proxy.clone();
+            platform::print_frame(&webview, url, move |path| drop(proxy.send_event(Msg::PrintFile(id, path))));
+        }
+    }
+
+    /// Opens the print page for a PDF file inside a page.
+    #[cfg(windows)]
+    pub(super) fn print_file(&mut self, id: TabId, path: PathBuf) {
+        let Some(win) = self.in_front(id) else { return drop(std::fs::remove_file(path)) };
+        self.print(win, id);
+        let doc = view::new_tab_id();
+        if let Some(print) = self.tab_mut(id).and_then(|t| t.print.as_mut()) {
+            print.as_is = true;
+            print.file = Some((doc, path.clone()));
+            pdf::open(doc, path, String::new());
+            self.ask_pdf(id, doc, "print", json!({"do": "open"}));
         }
     }
 
@@ -147,7 +205,12 @@ impl App {
                     let _ = proxy.send_event(Msg::Print(win, "printer", facts));
                 });
             }
-            "layout" if tab.pdf.is_some() => self.send_sheets(win, id),
+            "layout" if tab.prints_file() => {
+                // Without them the PDF process is still reading, and its answer brings them.
+                if !tab.sheets().is_empty() {
+                    self.send_sheets(win, id);
+                }
+            }
             "layout" => {
                 if let Ok(layout) = serde_json::from_value(command["layout"].clone()) {
                     self.make_sheets(id, layout);
@@ -174,7 +237,7 @@ impl App {
                 self.save_sheets(win, id, &places, command);
             }
             "system" => {
-                if tab.pdf.is_some() {
+                if tab.prints_file() {
                     let sheets = tab.sheets();
                     let pages: Vec<_> = sheets.iter().filter_map(|(doc, page, size)| Some((pdf::asker(*doc)?, *page, *size))).collect();
                     platform::print_dialog(&w.host.window, &tab.title, pages);
@@ -241,7 +304,7 @@ impl App {
         if let Some(w) = self.win(win).filter(|w| w.active == id)
             && let Some(tab) = w.tab(id)
         {
-            w.send(&json!({"type": "print", "kind": "sheets", "answer": {"pages": tab.sheets(), "web": tab.pdf.is_none()}}));
+            w.send(&json!({"type": "print", "kind": "sheets", "answer": {"pages": tab.sheets(), "web": !tab.prints_file()}}));
         }
     }
 

@@ -1059,6 +1059,12 @@ impl App {
                 }
             }
             Msg::Account(win, answer) => self.account_answer(win, answer),
+            #[cfg(windows)]
+            Msg::Page(id, _, body) if body == platform::PRINT_MESSAGE => {
+                if let Some(win) = self.in_front(id) {
+                    self.print(win, id);
+                }
+            }
             Msg::Page(id, url, body) => self.page_message(id, &url, &body),
             Msg::Update(news) => self.update_news(news),
             Msg::Offer(id) => self.offer(id),
@@ -1067,6 +1073,12 @@ impl App {
             Msg::PdfDropped(id, path, at) => self.pdf_dropped(id, path, at),
             Msg::PdfSaved { tab, path, whole, then, error } => self.pdf_saved(tab, path, whole, then, error),
             Msg::Sheets(id, path, ok) => self.sheets_made(id, path, ok),
+            #[cfg(windows)]
+            Msg::PrintViewer(id, session, frame) => self.print_viewer(id, session, frame),
+            #[cfg(windows)]
+            Msg::PrintFrame(id, url) => self.print_frame(id, url),
+            #[cfg(windows)]
+            Msg::PrintFile(id, path) => self.print_file(id, path),
             Msg::Print(win, kind, answer) => self.print_answer(win, kind, &answer),
             Msg::Again(win, command) => self.command(target, win, &command),
             Msg::ForgetCopied => self.forget_copied(),
@@ -1269,6 +1281,7 @@ impl App {
                 "problem": tab.problem,
                 "pdf": tab.pdf.is_some(),
                 "print": tab.print.is_some(),
+                "printsFile": tab.prints_file(),
                 "edited": tab.edited(),
                 "back": tab.can_go_back(),
                 "forward": tab.can_go_forward(),
@@ -1802,6 +1815,12 @@ impl App {
             return;
         };
         if let Some(script) = command["eval"].as_str() {
+            #[cfg(windows)]
+            if command["viewer"] == json!(true)
+                && let Some(view) = win.tab(win.active).and_then(|t| t.view.as_ref())
+            {
+                return platform::ask_viewer(&wry::WebViewExtWindows::webview(view), script);
+            }
             let view = if command["ui"] == json!(true) { Some(&win.ui) } else { win.tab(win.active).and_then(|t| t.view.as_ref()) };
             let answered = view.map(|v| v.evaluate_script_with_callback(script, |r| println!("{{\"eval\":{}}}", if r.is_empty() { "null" } else { &r })));
             if !matches!(answered, Some(Ok(()))) {

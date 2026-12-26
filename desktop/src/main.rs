@@ -91,6 +91,15 @@ pub enum Msg {
     PdfSaved { tab: TabId, path: PathBuf, whole: bool, then: Value, error: Option<String> },
     /// The engine made a page into a PDF for the print page.
     Sheets(TabId, PathBuf, bool),
+    /// The user pressed print in the engine's own PDF viewer: its session, and that of the frame in it.
+    #[cfg(windows)]
+    PrintViewer(TabId, String, String),
+    /// A script asked to print the PDF in the frame with this address.
+    #[cfg(windows)]
+    PrintFrame(TabId, String),
+    /// What that viewer or frame shows, if it is a file inside a page.
+    #[cfg(windows)]
+    PrintFile(TabId, PathBuf),
     /// What a printer said, or how printing went.
     Print(WinId, &'static str, Value),
     /// A command that waited for an answer about unsaved changes.

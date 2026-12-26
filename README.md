@@ -110,6 +110,9 @@ On Windows and Linux the app shows PDF files with PDFium, which `python3 package
 checks before a build. It runs in a separate process with few rights. A Windows release build fails without it. macOS uses
 WebKit's viewer, and Android uses the system's PDF reader in an isolated process.
 
+On Windows, PDF files inside a page, and those that a page makes itself or gets for a form, stay in the engine's viewer. Its
+print button opens the app's print page, except for files with a password or limits on printing.
+
 ### Gambling advertisements and fraud sites
 
 `shared/gambling.js` runs in each page and hides links, pictures and frames that lead to a gambling site. `gambling.txt` lists
