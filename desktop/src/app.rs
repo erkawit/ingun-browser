@@ -10,7 +10,7 @@ pub mod update;
 
 use account::Account;
 use crate::{
-    Msg, Proxy, Source, TabId, WinId, addons, address, crime, import, menu, pdf, platform, running,
+    Msg, Proxy, Source, TabId, WinId, addons, address, antivirus, crime, import, menu, pdf, platform, running,
     store::{Bookmark, File, SavedTab, SavedWindow, Store, now},
     view::{self, Host},
 };
@@ -310,6 +310,7 @@ impl App {
     pub fn start(&mut self, target: &Target, urls: Vec<String>, private: bool) {
         platform::prepare_filter(&self.store.settings, &self.proxy);
         running::ask(self.store.settings.ask_where);
+        self.use_antivirus();
         self.rebuild_menu_bar();
         let session = std::mem::take(&mut self.store.session);
         if private {
@@ -1048,6 +1049,7 @@ impl App {
             }
             Msg::DownloadStart { tab, id, url, path } => self.download_started(tab, id, url, path),
             Msg::DownloadEnd { url, path, ok } => self.download_ended(&url, path, ok),
+            Msg::Checked(id, verdict) => self.download_checked(id, verdict),
             Msg::FilterReady => {
                 for view in self.wins.iter().flat_map(|w| &w.tabs).filter_map(|t| t.view.as_ref()) {
                     platform::apply_filter(view);
@@ -1185,7 +1187,8 @@ impl App {
         }
         let proxy = self.proxy.clone();
         let Some(tab) = self.tab_mut(id) else { return };
-        if cfg!(windows) {
+        // A tab that was only now on its way there may have no page yet, which would never answer.
+        if cfg!(windows) || url::Url::parse(&tab.url).is_ok_and(|to| to.as_str() == url) {
             return self.show_crime(id, url);
         }
         let Some(view) = &tab.view else { return };
@@ -1703,10 +1706,15 @@ impl App {
 
     fn settings_changed(&mut self) {
         running::ask(self.store.settings.ask_where);
+        self.use_antivirus();
         self.store.touch(File::Settings);
         self.backup_soon();
         self.changed = true;
         self.refresh("settings");
+    }
+
+    fn use_antivirus(&self) {
+        antivirus::turn(!self.store.settings.addons_off.iter().any(|a| a == "antivirus"));
     }
 
     fn set(&mut self, key: &str, value: &Value) {

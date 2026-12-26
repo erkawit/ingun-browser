@@ -163,10 +163,14 @@ final class Downloads {
             byte[] data = url.substring(0, comma).endsWith(";base64")
                 ? Base64.decode(URLDecoder.decode(text.replace("+", "%2B"), "UTF-8"), Base64.DEFAULT)
                 : URLDecoder.decode(text.replace("+", "%2B"), "UTF-8").getBytes(StandardCharsets.UTF_8);
-            try (OutputStream out = output(context, name, place)) {
-                out.write(data);
+            Target target = output(context, name, place);
+            try {
+                target.out.write(data);
+            } catch (IOException e) {
+                target.close(false);
+                throw e;
             }
-            toast(context, context.getString(R.string.saved, name));
+            settle(context, target, name);
         } catch (IOException | RuntimeException e) {
             Log.w("IngUn", "could not save", e);
             toast(context, context.getString(R.string.download_failed));
@@ -200,16 +204,15 @@ final class Downloads {
         });
     }
 
-    private static void copy(Context context, WebView view, String slot, String name, OutputStream out, int from, int length) {
+    private static void copy(Context context, WebView view, String slot, String name, Target target, int from, int length) {
         view.evaluateJavascript(slot + ".substr(" + from + "," + CHUNK + ")", piece -> {
             try {
-                out.write(Base64.decode((String) new JSONTokener(piece).nextValue(), Base64.DEFAULT));
+                target.out.write(Base64.decode((String) new JSONTokener(piece).nextValue(), Base64.DEFAULT));
                 if (from + CHUNK < length) {
-                    copy(context, view, slot, name, out, from + CHUNK, length);
+                    copy(context, view, slot, name, target, from + CHUNK, length);
                 } else {
-                    out.close();
                     view.evaluateJavascript("delete " + slot, null);
-                    toast(context, context.getString(R.string.saved, name));
+                    settle(context, target, name);
                 }
             } catch (IOException | JSONException | RuntimeException e) {
                 Log.w("IngUn", "could not save", e);
@@ -218,11 +221,24 @@ final class Downloads {
         });
     }
 
-    private static OutputStream output(Context context, String name, Uri place) throws IOException {
-        if (place == null) return create(context, name, null).out;
+    /** Closes a file that a page made, unless IngUn Antivirus knows it as a threat. */
+    private static void settle(Context context, Target target, String name) {
+        if (!target.close(true)) {
+            toast(context, context.getString(R.string.download_failed));
+            return;
+        }
+        toast(context, context.getString(R.string.saved, name));
+        Uri uri = target.uri != null ? target.uri : Uri.fromFile(target.file);
+        new Thread(() -> {
+            if (!Antivirus.admit(context.getApplicationContext(), uri, name)) target.close(false);
+        }).start();
+    }
+
+    private static Target output(Context context, String name, Uri place) throws IOException {
+        if (place == null) return create(context, name, null);
         OutputStream out = context.getContentResolver().openOutputStream(place, "wt");
         if (out == null) throw new IOException("no output");
-        return out;
+        return new Target(context, out, place, null);
     }
 
     /** A new file in the Download folder. */
@@ -247,9 +263,18 @@ final class Downloads {
             } catch (IOException e) {
                 keep = false;
             }
-            if (!keep && uri != null) context.getContentResolver().delete(uri, null, null);
+            if (!keep && uri != null) discard();
             if (!keep && file != null) file.delete();
             return keep;
+        }
+
+        private void discard() {
+            try {
+                if (DocumentsContract.isDocumentUri(context, uri)) DocumentsContract.deleteDocument(context.getContentResolver(), uri);
+                else context.getContentResolver().delete(uri, null, null);
+            } catch (IOException | RuntimeException e) {
+                Log.w("IngUn", "could not remove the file", e);
+            }
         }
     }
 

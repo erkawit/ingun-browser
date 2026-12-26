@@ -256,6 +256,13 @@ body.over, body.over #page { background: transparent; }
 .file.gone .about b { color: var(--dim); text-decoration: line-through; }
 .file.failed .about i { color: #d6402b; }
 :root.dark .file.failed .about i { color: #ff9b85; }
+.file .about em { display: block; font-style: normal; font-size: 12px; font-weight: 600; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file .about .clean { color: #14793a; }
+.file .about .suspicious { color: #935600; }
+.file .about .taken, .file .about .threat { color: #c21f2b; }
+:root.dark .file .about .clean { color: #62d68c; }
+:root.dark .file .about .suspicious { color: #ffc168; }
+:root.dark .file .about .taken, :root.dark .file .about .threat { color: #ff8d92; }
 .file .act { width: 32px; height: 32px; display: grid; place-items: center; flex: none; color: var(--dim); }
 .file .act:hover { background: var(--hover); color: var(--ink); }
 .meter { --p: 0; display: block; position: relative; height: 5px; margin: 6px 0 4px; border-radius: 3px; overflow: hidden; background: linear-gradient(90deg, #e2342d, #f5a300 50%, #1f9d4d); }

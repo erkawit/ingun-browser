@@ -34,12 +34,15 @@ function drawKind(name) {
 }
 function drawFile(d, short) {
   const gone = d.state === 'done' && !d.exists;
-  const facts = gone ? [t('missing')] : d.state === 'done' ? [size(d.size)] : [t(d.state)];
+  // What IngUn Antivirus found, such as "taken Trojan.Name".
+  const [verdict, ...found] = (d.verdict || '').split(' ');
+  const word = verdict && (!gone || verdict === 'taken') && t(verdict) + (found.length ? `: ${found.join(' ')}` : '');
+  const facts = gone && word ? [] : gone ? [t('missing')] : d.state === 'done' ? [size(d.size)] : [t(d.state)];
   const text = [...facts, site(d.url), clock(d.time)].filter(Boolean).join(' · ');
   const active = d.state === 'active';
   const node = el('div', { className: `file ${gone ? 'gone' : d.state}` }, drawKind(d.name),
-    el('button', { className: 'about', title: `${d.name}\n${d.url}`, disabled: d.state !== 'done' || gone, onclick: () => { post('downloadOpen', { id: d.id }); closeShelf(); } },
-      el('b', {}, d.name), active && el('span', { className: 'meter unknown' }), el('i', {}, text)),
+    el('button', { className: 'about', title: `${d.name}\n${d.url}`, disabled: d.state !== 'done' || gone || ['checking', 'threat'].includes(verdict), onclick: () => { post('downloadOpen', { id: d.id }); closeShelf(); } },
+      el('b', {}, d.name), word && el('em', { className: verdict }, word), active && el('span', { className: 'meter unknown' }), el('i', {}, text)),
     active && act('x', t('stopDownload'), () => post('downloadStop', { id: d.id })),
     ['failed', 'stopped'].includes(d.state) && /^https?:/.test(d.url) && act('reload', t('retry'), () => { post('downloadRemove', { id: d.id }); post('open', { url: d.url, background: true }); }),
     ...(gone ? [] : d.tasks).filter(what => !short || what !== 'compress').map(what => act(GIVES[what], t(what), () => { post('downloadGive', { id: d.id, do: what }); closeShelf(); })),

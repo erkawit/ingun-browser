@@ -18,6 +18,8 @@ final class Crime {
     /** Bytes of the hash that the list keeps. */
     private static final int SIZE = 5;
     private final ByteBuffer list;
+    /** The list of IngUn Antivirus, or null without it. */
+    private volatile ByteBuffer more;
     /** Sites the user chose to open anyway, until the app ends. */
     private final Set<String> allowed = ConcurrentHashMap.newKeySet();
 
@@ -41,6 +43,10 @@ final class Crime {
         return false;
     }
 
+    void also(ByteBuffer list) {
+        more = list;
+    }
+
     void allow(String host) {
         allowed.add(host);
     }
@@ -49,6 +55,11 @@ final class Crime {
         long hash = 0xcbf29ce484222325L;
         for (byte b : host.getBytes(StandardCharsets.UTF_8)) hash = (hash ^ (b & 0xff)) * 0x100000001b3L;
         long mark = hash >>> (64 - 8 * SIZE);
+        ByteBuffer other = more;
+        return has(list, mark) || other != null && has(other, mark);
+    }
+
+    private static boolean has(ByteBuffer list, long mark) {
         int low = 0;
         int high = list.capacity() / SIZE - 1;
         while (low <= high) {

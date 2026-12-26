@@ -47,6 +47,7 @@ final class Session {
         store = new Store(context);
         blocker = new Blocker(context);
         crime = Crime.open(context);
+        Antivirus.refresh(context, crime, true);
         account = new Account(context, store);
         loginScript = read(context, "login.js");
         fillScript = read(context, "fill.js");

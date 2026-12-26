@@ -43,10 +43,20 @@ public final class Arrivals extends BroadcastReceiver {
     public void onReceive(Context context, Intent intent) {
         if (!DownloadManager.ACTION_DOWNLOAD_COMPLETE.equals(intent.getAction())) return;
         PendingResult pending = goAsync();
+        long id = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1);
         new Thread(() -> {
-            settle(context.getApplicationContext());
+            Context app = context.getApplicationContext();
+            // Those that still have to move are looked at on the way.
+            if (id >= 0 && !list(app).contains(String.valueOf(id))) look(app, id);
+            settle(app);
             pending.finish();
         }).start();
+    }
+
+    private static void look(Context context, long id) {
+        try (Cursor row = context.getSystemService(DownloadManager.class).query(new DownloadManager.Query().setFilterById(id).setFilterByStatus(DownloadManager.STATUS_SUCCESSFUL))) {
+            if (row != null && row.moveToFirst()) Antivirus.admit(context, id, row.getString(row.getColumnIndexOrThrow(DownloadManager.COLUMN_TITLE)));
+        }
     }
 
     /** Also runs when the app starts, for files that were left when the phone was turned off. */
@@ -62,7 +72,8 @@ public final class Arrivals extends BroadcastReceiver {
             }
             if (state != DownloadManager.STATUS_SUCCESSFUL && state != DownloadManager.STATUS_FAILED) continue;
             boolean arrived = state == DownloadManager.STATUS_SUCCESSFUL;
-            boolean saved = arrived && move(context, downloads, id, place);
+            boolean refused = arrived && !Antivirus.admit(context, id, entry[1]);
+            boolean saved = arrived && !refused && move(context, downloads, id, place);
             // Choosing a place already made an empty file there. An older file that was to be replaced stays.
             if (!saved && (arrived || isEmpty(context, place))) discard(context, place);
             downloads.remove(id);
@@ -72,6 +83,7 @@ public final class Arrivals extends BroadcastReceiver {
             } catch (SecurityException e) {
                 // It was never kept.
             }
+            if (refused) continue;
             String note = saved ? context.getString(R.string.saved, entry[1]) : context.getString(R.string.download_failed);
             new Handler(Looper.getMainLooper()).post(() -> Toast.makeText(context, note, Toast.LENGTH_SHORT).show());
         }

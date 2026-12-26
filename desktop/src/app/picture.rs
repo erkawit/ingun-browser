@@ -34,7 +34,7 @@ impl App {
         let Some((page, view)) = self.win(win).and_then(|w| w.tab(tab)).and_then(|t| Some((t, t.view.as_ref()?))) else { return };
         let (id, url) = (view::new_download_id(), page.url.clone());
         platform::capture(view, full, capture::start(path.clone(), self.proxy.clone(), move |error| Msg::Captured { win, id, error }));
-        self.store.add_download(Download { id, url, path, state: "active".into(), time: now(), private });
+        self.store.add_download(Download { id, url, path, state: "active".into(), time: now(), private, verdict: String::new() });
         self.refresh("downloads");
     }
 

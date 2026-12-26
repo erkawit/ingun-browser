@@ -1,7 +1,7 @@
 //! The list of downloads and how far the running ones are.
 
 use super::{App, HOME, Tab, Win, now, platform};
-use crate::{TabId, WinId, addons, running, store::{Download, File}, view};
+use crate::{Msg, TabId, WinId, addons, antivirus, running, store::{Download, File}, view};
 use serde_json::{Value, json};
 use std::{path::{Path, PathBuf}, time::{Duration, Instant}};
 
@@ -41,7 +41,7 @@ impl App {
         if wanted {
             self.active_downloads.insert(id, tab);
             self.progress.insert(id, (0, 0));
-            self.store.add_download(Download { id, url, path, state: "active".into(), time: now(), private });
+            self.store.add_download(Download { id, url, path, state: "active".into(), time: now(), private, verdict: String::new() });
         } else {
             running::forget(id);
         }
@@ -129,9 +129,35 @@ impl App {
                 }
             }
         }
+        if state == "done" {
+            self.check_download(id);
+        }
         self.store.touch(File::Downloads);
         let active = &self.active_downloads;
         self.parked.retain(|(tab, _)| active.values().any(|t| t == tab));
+        self.changed = true;
+        self.refresh("downloads");
+    }
+
+    /// Has IngUn Antivirus look at a new file, if it is there.
+    fn check_download(&mut self, id: u64) {
+        if !antivirus::is_ready() {
+            return;
+        }
+        let Some(download) = self.store.downloads.iter_mut().find(|d| d.id == id) else { return };
+        download.verdict = "checking".into();
+        let (path, proxy) = (download.path.clone(), self.proxy.clone());
+        std::thread::spawn(move || drop(proxy.send_event(Msg::Checked(id, antivirus::check(&path)))));
+    }
+
+    pub(super) fn download_checked(&mut self, id: u64, verdict: String) {
+        let Some(download) = self.store.downloads.iter_mut().find(|d| d.id == id) else { return };
+        let (bad, private) = (!matches!(verdict.as_str(), "" | "clean"), download.private);
+        download.verdict = verdict;
+        for win in self.wins.iter_mut().filter(|w| bad && !w.shelf && (w.host.private || !private)) {
+            win.news = "failed";
+        }
+        self.store.touch(File::Downloads);
         self.changed = true;
         self.refresh("downloads");
     }
@@ -181,7 +207,7 @@ impl App {
             let file = d.path.metadata();
             let (got, all) = self.progress.get(&d.id).copied().unwrap_or_default();
             json!({
-                "id": d.id, "name": name, "url": d.url, "state": d.state, "time": d.time,
+                "id": d.id, "name": name, "url": d.url, "state": d.state, "time": d.time, "verdict": d.verdict,
                 "exists": file.is_ok(), "size": file.map(|f| f.len()).unwrap_or(0), "got": got, "all": all,
                 "tasks": if d.state == "done" { addons::tasks(&name, &ready) } else { Vec::new() },
             })
@@ -213,7 +239,8 @@ impl App {
         let Some(download) = self.store.downloads.iter().find(|d| Some(d.id) == command["id"].as_u64()) else { return };
         let (id, path) = (download.id, download.path.clone());
         match what {
-            "downloadOpen" if download.state == "done" => platform::open_external(&path.to_string_lossy()),
+            // Not before the check is over, and not when it found something that is still there.
+            "downloadOpen" if download.state == "done" && download.verdict != "checking" && !download.verdict.starts_with("threat") => platform::open_external(&path.to_string_lossy()),
             "downloadShow" => addons::reveal(&path, &self.store.settings.addons_off),
             // The app may have been removed since the list was drawn.
             "downloadGive" if download.state == "done" && !addons::run(command["do"].as_str().unwrap_or_default(), &path.to_string_lossy(), &self.store.settings.addons_off) => {

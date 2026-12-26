@@ -13,7 +13,6 @@ pub struct Addon {
     pub exe: &'static str,
 }
 
-/// IngUn Antivirus has no installer yet. Its first version has to use the names given here.
 pub const ALL: [Addon; 4] = [
     Addon { id: "antivirus", key: "IngUn Antivirus_is1", exe: "IngUnAntivirus.exe" },
     Addon { id: "explorer", key: "{6E1E2B57-3C0C-4E0B-9C53-1A6E0F2D7A41}_is1", exe: "IngUnExplorer.exe" },
