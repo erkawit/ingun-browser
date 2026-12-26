@@ -1,4 +1,4 @@
-use super::windows_pdf::{catch_pdf, hook_pdf};
+use super::windows_pdf::{catch_pdf, hook_frames, hook_pdf, hook_viewer};
 use crate::{Msg, Proxy, Source, block, capture::{self, Piece, Sink}, keys, running::Transfer, store::Settings, view::Host};
 use muda::ContextMenu;
 use serde_json::json;
@@ -213,6 +213,9 @@ fn hook_tab(view: &WebView, id: u32, proxy: &Proxy) -> Result<()> {
         )?;
         hook_pdf(&webview)?;
         catch_pdf(&webview, OPENED.take())?;
+        if let Err(e) = hook_viewer(&webview, id, proxy).and_then(|()| hook_frames(&webview, id, proxy)) {
+            eprintln!("PDF files in pages print with the system's dialog: {e}");
+        }
         let crashed = send(Msg::Crashed);
         webview.add_ProcessFailed(
             &ProcessFailedEventHandler::create(Box::new(move |_, args| {

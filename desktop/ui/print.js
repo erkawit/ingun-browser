@@ -19,7 +19,7 @@ function leavePrint() {
   $('page').classList.remove('printing');
 }
 function drawPrint() {
-  const web = !state.pdf, name = (key, control) => el('label', {}, el('span', {}, t(key)), control);
+  const web = !state.printsFile, name = (key, control) => el('label', {}, el('span', {}, t(key)), control);
   const select = (options, change) => el('select', { onchange: change }, ...options.map(([value, text]) => el('option', { value }, text)));
   const check = (key, on, change) => [el('input', { type: 'checkbox', checked: on, onchange: change }), t(key)];
   const relay = () => { planSheets(); if (web) askLayout(); };
