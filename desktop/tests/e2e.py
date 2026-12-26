@@ -299,14 +299,14 @@ def stand_ins(folder):
 
 def protect(folder):
     """What IngUn Antivirus leaves for the browser: its address and a newer list of dangerous sites."""
+    home = folder / "antivirus-home"
+    (home / "defs").mkdir(parents=True)
     program = folder / "antivirus" / APPS["antivirus"][0] if WINDOWS else folder / "checker"
     if not WINDOWS:
         program.write_text('''#!/bin/sh
 if grep -q DANGER "$3"; then rm "$3"; echo '{"result":"threat","name":"Test.Danger","taken":true}'; else echo '{"result":"clean"}'; fi
 ''')
         program.chmod(0o755)
-    home = folder / "antivirus-home"
-    (home / "defs").mkdir(parents=True)
     marks = []
     for host in ("threat.ingun.example", "one.example", "two.example"):
         mark = 0xCBF29CE484222325
