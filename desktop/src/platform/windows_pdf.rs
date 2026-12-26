@@ -416,15 +416,11 @@ pub fn hook_pdf(webview: &ICoreWebView2) -> Result<()> {
         let Some(args) = args else { return Ok(()) };
         unsafe {
             let download = args.DownloadOperation()?;
-            {
-                let (mut why, mut got) = (Default::default(), 0);
-                let _ = download.InterruptReason(&mut why);
-                let _ = download.BytesReceived(&mut got);
-                eprintln!("PROBE starting known={} why={} got={got} path={} args={}", crate::running::known(&download), why.0, text(|p| download.ResultFilePath(p)), text(|p| args.ResultFilePath(p)));
-            }
-            if crate::running::known(&download) {
-                crate::running::note_again(text(|p| download.Uri(p)));
-                return args.SetResultFilePath(&HSTRING::from(text(|p| download.ResultFilePath(p))));
+            // After a broken connection the engine goes on by itself and reports the download once more, with the reason.
+            let (mut why, url) = (COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON::default(), text(|p| download.Uri(p)));
+            download.InterruptReason(&mut why)?;
+            if why != COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_NONE && let Some(path) = crate::running::go_on(&url, &download) {
+                return args.SetResultFilePath(&HSTRING::from(path.as_os_str()));
             }
             crate::running::note(download.clone());
             eprintln!("PROBE start {} kind={} cd={:?}", text(|p| download.Uri(p)), text(|p| download.MimeType(p)), text(|p| download.ContentDisposition(p)));
@@ -472,7 +468,9 @@ pub fn hook_pdf(webview: &ICoreWebView2) -> Result<()> {
         let check = SaveFileSecurityCheckStartingEventHandler::create(Box::new(|_, args| {
             if let Some(args) = args {
                 eprintln!("PROBE security check ext={} path={}", text(|p| unsafe { args.FileExtension(p) }), text(|p| unsafe { args.FilePath(p) }));
-                unsafe { args.SetSuppressDefaultPolicy(true)? };
+                if std::env::var("INGUN_SUPPRESS").is_ok() {
+                    unsafe { args.SetSuppressDefaultPolicy(true)? };
+                }
             }
             Ok(())
         }));

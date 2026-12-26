@@ -1,7 +1,7 @@
 //! The engine's own objects for downloads that are under way, to ask how far they are and to stop them.
 
 use crate::platform::Operation;
-use std::{cell::{Cell, RefCell}, path::Path};
+use std::{cell::{Cell, RefCell}, collections::BTreeMap, path::{Path, PathBuf}};
 
 pub trait Transfer {
     fn url(&self) -> String;
@@ -29,6 +29,8 @@ thread_local! {
     static WAITING: RefCell<Vec<(String, Answer)>> = const { RefCell::new(Vec::new()) };
     /// Downloads that the engine reported a second time, by address.
     static AGAIN: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    /// Where each running download goes.
+    static PLACES: RefCell<BTreeMap<u64, PathBuf>> = const { RefCell::new(BTreeMap::new()) };
 }
 
 pub fn ask(on: bool) {
@@ -54,20 +56,22 @@ pub fn note(operation: Operation) {
     RUNNING.with_borrow_mut(|r| r.push((0, operation)));
 }
 
-/// The engine starts a download over to go on after the connection broke. It stays the same one here.
-#[cfg_attr(not(windows), allow(dead_code))]
-pub fn note_again(url: String) {
-    AGAIN.with_borrow_mut(|a| a.push(url));
+/// The engine goes on with a download after the connection broke, and reports it like a new one. It stays the same one
+/// here, in the same place, which this returns.
+#[cfg(windows)]
+pub fn go_on(url: &str, operation: &Operation) -> Option<PathBuf> {
+    let path = RUNNING.with_borrow_mut(|r| {
+        let entry = r.iter_mut().find(|(id, o)| *id != 0 && o.url() == url)?;
+        entry.1 = operation.clone();
+        PLACES.with_borrow(|p| p.get(&entry.0).cloned())
+    })?;
+    AGAIN.with_borrow_mut(|a| a.push(url.to_owned()));
+    Some(path)
 }
 
+/// Whether this report is about a download that only goes on.
 pub fn is_again(url: &str) -> bool {
     AGAIN.with_borrow_mut(|a| a.iter().position(|u| u == url).map(|i| a.remove(i))).is_some()
-}
-
-/// The place of a download that broke off, if this one goes on with it.
-#[cfg(windows)]
-pub fn known(operation: &Operation) -> bool {
-    RUNNING.with_borrow(|r| r.iter().any(|(_, o)| o == operation))
 }
 
 /// Gives the oldest download of this address that has no number yet its number.
@@ -79,7 +83,12 @@ pub fn claim(id: u64, url: &str) {
     });
 }
 
+pub fn place(id: u64, path: &Path) {
+    PLACES.with_borrow_mut(|p| p.insert(id, path.to_owned()));
+}
+
 pub fn forget(id: u64) {
+    PLACES.with_borrow_mut(|p| p.remove(&id));
     // Dropped outside the borrow, because the engine may answer at once.
     let gone: Vec<_> = RUNNING.with_borrow_mut(|r| r.extract_if(.., |(i, _)| *i == id).collect());
     drop(gone);

@@ -47,6 +47,7 @@ impl App {
         if wanted {
             self.active_downloads.insert(id, tab);
             self.progress.insert(id, (0, 0));
+            running::place(id, &path);
             self.store.add_download(Download { id, url, path, state: "active".into(), time: now(), private, verdict: String::new() });
         } else {
             running::forget(id);

@@ -79,22 +79,13 @@ def main():
     def zone(name):
         try: print("  zone", open(str(dl/name)+":Zone.Identifier").read().split(), flush=True)
         except Exception as e: print("  zone", repr(e), flush=True)
-    case("exe same",link("/att/a.exe")); zone("a.exe")
-    case("exe new tab",link("/att/n.exe",new)); zone("n.exe")
-    case("once new tab",link("/once/n.xlsx",new)); case("ref new tab",link("/ref/n.exe",new)); case("plain new tab",link("/plain/n.docx",new))
-    case("post new tab",form("_blank","/att/post2.xlsx"))
-    case("slow",link("/slow/s.xlsx"),12)
-    case("slow new tab",link("/slow/n.xlsx",new),15)
-    case("slow post new tab",form("_blank","/slow/p.xlsx"),15)
-    case("chunked new tab",link("/chunk/n.xlsx",new),15)
-    case("broken new tab",link("/broken/n.xlsx",new),35)
-    case("broken same",link("/broken/s.xlsx"),35)
-    case("cut",link("/cut/c.xlsx"),8); case("cut new tab",link("/cut/n.xlsx",new),8)
-    print("== stop a slow one in a new tab"); b.eval(link("/slow/stop.xlsx",new)+";1"); time.sleep(3); x=b.dump()["downloads"][-1]; b.send("downloadStop",id=x["id"]); time.sleep(6); print("  ->",b.dump()["downloads"][-1]["state"],x["path"],os.path.exists(x["path"]))
-    for u in ("https://github.com/erkawit/ingun-browser/releases/download/v0.5.0/IngUn-Browser-Setup-x64.exe","https://demo.smartscreen.msft.net/download/malwaredemo/freevideo.exe","https://demo.smartscreen.msft.net/download/known/knownmalicious.exe","https://calibre-ebook.com/downloads/demos/demo.docx"):
-        case("real "+u,link(u),30)
-        case("real new "+u,link(u,new),30)
+    D="https://demo.smartscreen.msft.net/download/"
+    N="https://nav.smartscreen.msft.net/download/"
+    case("cut",link("/cut/c.xlsx"),8); case("broken same",link("/broken/s.xlsx"),15)
+    for u in ("/att/a.exe", D+"malwaredemo/freevideo.exe", D+"known/knownmalicious.exe", D+"unknown/freevideo.exe", N+"malwaredemo/freevideo.exe", N+"puaademo/freevideo.exe"):
+        case("same "+u,link(u),20); case("new "+u,link(u,new),10)
     case("smartscreen page","1",3,"https://demo.smartscreen.msft.net/")
-    print(b.eval("[...document.links].map(a=>a.href).join(' ')"))
-    b.quit()
+    print("LINKS", b.eval("[...document.links].map(a=>a.href).join(' ')"))
+    print("BEFORE QUIT", sorted(p.name for p in dl.iterdir()), flush=True)
+    b.quit(); time.sleep(6); print("AFTER QUIT", sorted(p.name for p in dl.iterdir()), flush=True)
 main()
