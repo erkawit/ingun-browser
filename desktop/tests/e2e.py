@@ -288,6 +288,8 @@ def stand_ins(folder):
             end open"""
             subprocess.run(["osacompile", "-o", str(app), "-e", script], check=True)
             subprocess.run(["plutil", "-replace", "CFBundleIdentifier", "-string", f"com.ingun.{name}", str(app / "Contents/Info.plist")], check=True)
+            # Without a window of its own, so that the browser keeps the keyboard for the steps that type.
+            subprocess.run(["plutil", "-replace", "LSBackgroundOnly", "-bool", "true", str(app / "Contents/Info.plist")], check=True)
             subprocess.run(["codesign", "--force", "--sign", "-", str(app)], check=True)
             subprocess.run([REGISTER, "-f", str(app)], check=True)
     else:
@@ -736,6 +738,7 @@ def main():
             remove_stand_ins(place)
             if MAC:
                 shutil.rmtree(place.parent, ignore_errors=True)
+                subprocess.run(["osascript", "-e", f'tell application "System Events" to set frontmost of (first process whose unix id is {b.process.pid}) to true'], check=True, timeout=30)
         b.send("downloadRemove", id=next(x["id"] for x in b.dump()["downloads"] if x["path"].endswith("song.mp3")))
         for t in b.dump()["dump"]["tabs"][1:]:
             b.send("close", id=t["id"])
