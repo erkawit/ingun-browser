@@ -13,6 +13,7 @@ import os
 import pathlib
 import queue
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -668,7 +669,9 @@ def main():
         b.wait("one tab", lambda d: len(d["dump"]["tabs"]) == 1)
 
     def addons():
-        other = stand_ins(root / "apps")
+        # macOS does not find apps in the folder for temporary files.
+        place = (pathlib.Path(tempfile.mkdtemp(prefix="ingun-e2e-", dir=pathlib.Path.home())) if MAC else root) / "apps"
+        other = stand_ins(place)
 
         def given(what, target):
             end = time.time() + 30
@@ -730,7 +733,9 @@ def main():
                 if x["path"].endswith(("letter.txt", "DANGER.txt")):
                     b.send("downloadRemove", id=x["id"])
         finally:
-            remove_stand_ins(root / "apps")
+            remove_stand_ins(place)
+            if MAC:
+                shutil.rmtree(place.parent, ignore_errors=True)
         b.send("downloadRemove", id=next(x["id"] for x in b.dump()["downloads"] if x["path"].endswith("song.mp3")))
         for t in b.dump()["dump"]["tabs"][1:]:
             b.send("close", id=t["id"])
