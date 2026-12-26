@@ -27,6 +27,21 @@ public class RulesTest {
     }
 
     @Test
+    public void filesForOtherApps() {
+        assertTrue(Addons.isArchive("photos.ZIP"));
+        assertTrue(Addons.isArchive("backup.tar.gz"));
+        assertFalse(Addons.isArchive("report.docx"));
+        assertTrue(Addons.isMedia("song.mp3"));
+        assertFalse(Addons.isMedia("app.ts"));
+        assertFalse(Addons.isMedia(".mp3"));
+        assertTrue(Addons.plays("https://example.com/live/index.m3u8?token=1"));
+        assertTrue(Addons.plays("http://example.com/a%20b.MP4"));
+        assertFalse(Addons.plays("https://example.com/watch?v=a.mp4"));
+        assertFalse(Addons.plays("https://example.mp4"));
+        assertFalse(Addons.plays("content://x/a.mp4"));
+    }
+
+    @Test
     public void searches() {
         for (String text : new String[] {"แมว น่ารัก", "1.5", "10.5", "what is rust.", "a:b", "me@example.com", "javascript:alert(1)", "example.com:99999"}) {
             assertTrue(text, go(text).startsWith("https://www.google.com/search?q="));

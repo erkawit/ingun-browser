@@ -702,6 +702,46 @@ public class BrowserTest {
     }
 
     @Test
+    public void downloadsGoToOtherApps() throws IOException {
+        open("one");
+        eval("const a=document.createElement('a');a.href='/icon.png';a.download='picture.png';a.click()");
+        android.app.DownloadManager downloads = TEST.getTargetContext().getSystemService(android.app.DownloadManager.class);
+        AtomicReference<Uri> file = new AtomicReference<>();
+        waitFor("the file", a -> {
+            try (android.database.Cursor row = downloads.query(new android.app.DownloadManager.Query().setFilterByStatus(android.app.DownloadManager.STATUS_SUCCESSFUL))) {
+                if (!row.moveToFirst()) return false;
+                file.set(downloads.getUriForDownloadedFile(row.getLong(row.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_ID))));
+                return file.get() != null;
+            }
+        });
+        app.onActivity(a -> new DownloadList(a).show());
+        SystemClock.sleep(1000);
+        screen("app-downloads");
+        app.onActivity(a -> {
+            java.util.ArrayList<View> found = new java.util.ArrayList<>();
+            a.getWindow().getDecorView().findViewsWithText(found, a.getString(R.string.more), View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION);
+            assertFalse(found.isEmpty());
+            found.get(0).performClick();
+        });
+        SystemClock.sleep(1000);
+        screen("app-download-tasks");
+        TEST.getUiAutomation().performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK);
+
+        java.util.Set<Addons> all = new java.util.HashSet<>(java.util.Arrays.asList(Addons.values()));
+        java.util.List<Addons.Task> song = Addons.tasks(all, "song.mp3", file.get(), "audio/mpeg");
+        assertEquals(java.util.Arrays.asList(R.string.addon_scan, R.string.addon_play, R.string.addon_pack, R.string.addon_show),
+            song.stream().map(t -> t.name).collect(java.util.stream.Collectors.toList()));
+        for (Addons.Task task : song.subList(0, 3)) {
+            assertEquals(file.get(), task.intent.getClipData().getItemAt(0).getUri());
+            assertTrue((task.intent.getFlags() & android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0);
+        }
+        assertEquals("com.ingun.media", song.get(1).intent.getComponent().getPackageName());
+        assertTrue(song.get(3).intent.getStringExtra("ingun.path").endsWith("/Download"));
+        assertEquals(R.string.addon_extract, Addons.tasks(all, "a.zip", file.get(), null).get(1).name);
+        assertTrue(Addons.tasks(java.util.Collections.emptySet(), "a.zip", file.get(), null).isEmpty());
+    }
+
+    @Test
     public void importsFiles() {
         int before = get(a -> a.session.store.bookmarks("").size());
         app.onActivity(a -> a.importFile("<!DOCTYPE NETSCAPE-Bookmark-file-1><DL><DT><A HREF=\"https://import.example/?a=1&amp;b=2\" ADD_DATE=\"1\">A &amp; B</A></DL>"));
@@ -717,6 +757,7 @@ public class BrowserTest {
         app.onActivity(BrowserActivity::back);
         app.onActivity(a -> a.showList(false));
         app.onActivity(a -> a.showList(true));
+        app.onActivity(a -> new DownloadList(a).show());
         app.onActivity(BrowserActivity::showSettings);
         app.onActivity(BrowserActivity::back);
         app.onActivity(BrowserActivity::openFind);

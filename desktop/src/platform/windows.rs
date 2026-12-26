@@ -5,7 +5,7 @@ use serde_json::json;
 use std::{
     cell::{Cell, RefCell},
     collections::VecDeque,
-    path::Path,
+    path::{Path, PathBuf},
     rc::Rc,
 };
 use tao::{platform::windows::WindowExtWindows, window::Window};
@@ -22,6 +22,7 @@ use windows::{
             DataExchange::{CloseClipboard, EmptyClipboard, GetClipboardData, OpenClipboard, RegisterClipboardFormatW, SetClipboardData},
             Memory::{GMEM_MOVEABLE, GMEM_ZEROINIT, GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock},
             Ole::CF_UNICODETEXT,
+            Registry::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RegGetValueW},
         },
         UI::{
             Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL, VK_MENU, VK_SHIFT},
@@ -368,6 +369,29 @@ pub fn open_external(target: &str) {
 pub fn reveal(path: &Path) {
     let argument = HSTRING::from(format!("/select,\"{}\"", path.display()));
     shell(w!("open"), h!("explorer.exe"), PCWSTR(argument.as_ptr()));
+}
+
+/// Where an app's installer put it, for this user or for everyone.
+pub fn addon(addon: &crate::addons::Addon) -> Option<PathBuf> {
+    let key = HSTRING::from(format!(r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{}", addon.key));
+    [HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE].into_iter().find_map(|root| {
+        let mut text = [0u16; 1024];
+        let mut size = size_of_val(&text) as u32;
+        // SAFETY: size is the length of the buffer in bytes. The text always comes with a zero at the end.
+        let read = unsafe { RegGetValueW(root, &key, w!("InstallLocation"), RRF_RT_REG_SZ, None, Some(text.as_mut_ptr().cast()), Some(&mut size)) };
+        read.ok().ok()?;
+        let length = text.iter().position(|c| *c == 0)?;
+        let exe = PathBuf::from(String::from_utf16(&text[..length]).ok()?).join(addon.exe);
+        exe.is_file().then_some(exe)
+    })
+}
+
+pub fn open_with(app: &Path, option: Option<&str>, target: &str) -> std::io::Result<()> {
+    let mut command = std::process::Command::new(app);
+    if let Some(folder) = app.parent() {
+        command.current_dir(folder);
+    }
+    command.args(option).arg(target).spawn().map(drop)
 }
 
 struct Clipboard;

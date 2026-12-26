@@ -18,6 +18,7 @@
 - หยุดก่อนเข้าเว็บที่อยู่ในรายชื่อเว็บหลอกลวงและฟิชชิงกว่า 280,000 เว็บ รายชื่ออยู่ในแอป จึงไม่มีการส่งที่อยู่เว็บไปตรวจที่ใด
 - บุ๊กมาร์ก ประวัติ ค้นหาในหน้า ซูม พิมพ์ และเต็มจอ
 - ดาวน์โหลดพร้อมวงแหวนความคืบหน้าบนปุ่ม เมนู 5 ไฟล์ล่าสุด และหน้ารวมที่ค้นหาได้ (Windows และ macOS)
+- ส่งไฟล์ที่ดาวน์โหลดต่อให้แอพอื่นของ IngUn ที่ติดตั้งในเครื่องได้จากหน้าดาวน์โหลด ปิดเป็นรายแอพได้ในการตั้งค่า: เปิดโฟลเดอร์ใน IngUn Explorer แตกไฟล์ บีบอัด หรือล็อกด้วย IngUn Compress และเล่นเพลงกับวิดีโอใน IngUn Media ส่วน IngUn Antivirus รองรับไว้แล้ว จะใช้ได้เมื่อแอพรุ่นแรกออก
 - เลือกให้ถามที่เก็บไฟล์ก่อนดาวน์โหลดได้ โดยเริ่มที่โฟลเดอร์ที่เลือกครั้งล่าสุด
 - ถามความยินยอมก่อนเก็บรหัสผ่านและกุญแจตั้งแต่เปิดใช้ครั้งแรก เมื่อปิดภายหลังจะลบข้อมูลที่เก็บไว้ทันทีหลังผู้ใช้อ่านและยินยอม
 - บัญชีในเครื่องสำหรับรหัสผ่านและกุญแจต่างๆ แบบเข้ารหัส พร้อมรหัสกู้คืนและไฟล์สำรองที่ใช้ข้ามเครื่องได้
@@ -114,6 +115,23 @@ WebKit's viewer, and Android uses the system's PDF reader in an isolated process
 the parts of addresses that give such a site away. `shared/crime.bin` holds 5-byte hashes of known scam, fraud and phishing
 hosts. `python3 shared/crime.py FOLDER` makes it again from the public domain lists of blocklistproject, without the million
 most visited sites. Run it before a release to bring the list up to date.
+
+### Other IngUn apps
+
+`desktop/src/addons.rs` and `Addons.java` know the other apps and which files each one takes. An app shows up by itself once it is
+installed, and the user can turn it off. Nothing is sent to an app before the user presses its button.
+
+| App | Offered for | Windows runs | macOS opens it with | Android sends |
+|---|---|---|---|---|
+| IngUn Explorer | every download | `IngUnExplorer.exe FOLDER` | the folder | `ingun.path`, the Download folder |
+| IngUn Compress | archives | `IngUnCompress.exe FILE` | the file | `VIEW` with the file |
+| | other files | `IngUnCompress.exe --compress FILE` | the file | `SEND` with the file |
+| IngUn Media | music and videos | `IngUnMedia.exe FILE` or an address | the file | `VIEW` with the file or address |
+| IngUn Antivirus | every download | `IngUnAntivirus.exe --scan FILE` | the file | `SEND` with the file |
+
+On Windows the app is found through the `InstallLocation` that its installer writes for uninstalling, on macOS through the bundle
+identifier `com.ingun.NAME`, and on Android through the package of the same name, whose `MainActivity` gets the file. IngUn Antivirus
+is not released yet, so its first version has to follow this table, with `AppId=IngUn Antivirus` in its Inno Setup script.
 
 ### The account file
 

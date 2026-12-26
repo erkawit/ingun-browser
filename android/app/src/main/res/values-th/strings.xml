@@ -198,4 +198,18 @@
     <string name="crime_note">มีรายงานว่าเว็บนี้ใช้หลอกเอาเงิน รหัสผ่าน หรือข้อมูลส่วนตัว IngUn ยังไม่ได้เปิดเว็บนี้</string>
     <string name="crime_leave">ออกจากหน้านี้</string>
     <string name="crime_pass">รายชื่ออาจผิดได้ เข้าเว็บนี้เฉพาะครั้งนี้</string>
+    <string name="more">ตัวเลือก</string>
+    <string name="downloads_all">ไฟล์ทั้งหมด</string>
+    <string name="download_active">กำลังดาวน์โหลด</string>
+    <string name="download_gone">ไม่พบไฟล์นี้แล้ว</string>
+    <string name="addon_scan">ตรวจไวรัสด้วย IngUn Antivirus</string>
+    <string name="addon_play">เล่นใน IngUn Media</string>
+    <string name="addon_extract">แตกไฟล์ด้วย IngUn Compress</string>
+    <string name="addon_pack">บีบอัดหรือล็อกด้วย IngUn Compress</string>
+    <string name="addon_show">เปิดโฟลเดอร์ดาวน์โหลดใน IngUn Explorer</string>
+    <string name="addon_antivirus">ตรวจไฟล์ที่ดาวน์โหลดก่อนเปิด</string>
+    <string name="addon_explorer">เปิดโฟลเดอร์ดาวน์โหลดในแอพจัดการไฟล์</string>
+    <string name="addon_compress">แตกไฟล์ที่ดาวน์โหลด หรือบีบอัดและล็อกก่อนส่งต่อ</string>
+    <string name="addon_media">เล่นเพลงและวิดีโอจากไฟล์ที่ดาวน์โหลดหรือลิงก์</string>
+    <string name="addon_missing">ยังไม่ได้ติดตั้ง แตะเพื่อไปที่เว็บไซต์</string>
 </resources>

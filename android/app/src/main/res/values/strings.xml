@@ -198,4 +198,18 @@
     <string name="crime_note">It was reported for taking money, passwords or personal data by deceit. IngUn did not open it.</string>
     <string name="crime_leave">Leave this page</string>
     <string name="crime_pass">The list can be wrong. Open the site this time</string>
+    <string name="more">More</string>
+    <string name="downloads_all">All files</string>
+    <string name="download_active">Downloading</string>
+    <string name="download_gone">This file is no longer there</string>
+    <string name="addon_scan">Scan with IngUn Antivirus</string>
+    <string name="addon_play">Play in IngUn Media</string>
+    <string name="addon_extract">Unpack with IngUn Compress</string>
+    <string name="addon_pack">Compress or lock with IngUn Compress</string>
+    <string name="addon_show">Show the Download folder in IngUn Explorer</string>
+    <string name="addon_antivirus">Scans a download before you open it</string>
+    <string name="addon_explorer">Shows the Download folder in the file manager</string>
+    <string name="addon_compress">Unpacks downloads, or compresses and locks them before you send them on</string>
+    <string name="addon_media">Plays music and videos from downloads or links</string>
+    <string name="addon_missing">Not installed. Tap for the website</string>
 </resources>

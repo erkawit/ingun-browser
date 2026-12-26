@@ -43,6 +43,8 @@ pub struct Settings {
     /// Ask where each file goes, starting in the folder that was chosen last.
     pub ask_where: bool,
     pub last_dir: String,
+    /// Other IngUn apps that the user does not want to use from the browser.
+    pub addons_off: Vec<String>,
     /// Where the encrypted copy of the account goes. Empty means there is none.
     pub backup_file: String,
     /// Zoom per site, 1.0 is not stored.
@@ -67,6 +69,7 @@ impl Default for Settings {
             download_dir: String::new(),
             ask_where: false,
             last_dir: String::new(),
+            addons_off: Vec::new(),
             backup_file: String::new(),
             zoom: HashMap::new(),
         }

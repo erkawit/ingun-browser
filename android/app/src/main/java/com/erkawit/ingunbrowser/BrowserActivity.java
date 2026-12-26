@@ -4,7 +4,6 @@ import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.app.DownloadManager;
 import android.app.SearchManager;
 import android.app.role.RoleManager;
 import android.content.ActivityNotFoundException;
@@ -875,11 +874,31 @@ public class BrowserActivity extends Activity {
             if (Consent.given(store)) Consent.stop(this, this::showSettings);
             else Consent.ask(this, this::showSettings);
         }).addView(keep);
+        for (Addons app : Addons.values()) addonSetting(content, app);
         setting(content, getString(R.string.clear_data), getString(R.string.clear_data_note), v -> confirm(R.string.clear_data, this::clearData));
         setting(content, getString(R.string.default_browser), null, v -> requestDefault());
         android.content.pm.PackageInfo engine = WebView.getCurrentWebViewPackage();
         setting(content, getString(R.string.app_name),
             getString(R.string.version, version(), engine == null ? "?" : engine.versionName), null);
+    }
+
+    /** Turns an installed app on or off. For the others it leads to the website. */
+    private void addonSetting(LinearLayout content, Addons app) {
+        if (!app.installed(this)) {
+            setting(content, app.label, getString(app.note) + " · " + getString(R.string.addon_missing), v -> {
+                closePanel();
+                openTab(app.site());
+            });
+            return;
+        }
+        android.widget.Switch box = new android.widget.Switch(this);
+        box.setChecked(session.store.on(app.key(), true));
+        box.setClickable(false);
+        box.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        setting(content, app.label, getString(app.note), v -> {
+            box.toggle();
+            session.store.settings.edit().putBoolean(app.key(), box.isChecked()).apply();
+        }).addView(box);
     }
 
     private String version() {
@@ -1129,6 +1148,7 @@ public class BrowserActivity extends Activity {
                 session.account.backupSoon();
             });
             add(menu, R.string.share, () -> share(tab.url));
+            if (canPlay(tab, tab.url)) add(menu, R.string.addon_play, () -> playInMedia(tab.url));
             // The app would open with the cookies of normal tabs.
             if (!tab.isPrivate && Address.isWeb(tab.url)) add(menu, R.string.pin, () -> WebApp.offer(this, tab));
         }
@@ -1136,7 +1156,7 @@ public class BrowserActivity extends Activity {
         add(menu, R.string.new_private, () -> openPrivate(""));
         add(menu, R.string.bookmarks, () -> showList(true));
         add(menu, R.string.history, () -> showList(false));
-        add(menu, R.string.downloads, () -> launch(new Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)));
+        add(menu, R.string.downloads, () -> new DownloadList(this).show());
         if (web) {
             add(menu, R.string.home, () -> {
                 tab.destroy();
@@ -1190,6 +1210,15 @@ public class BrowserActivity extends Activity {
         startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url), null));
     }
 
+    /** A private address stays out of the other app's list of recent files. */
+    private boolean canPlay(Tab tab, String url) {
+        return !tab.isPrivate && Addons.plays(url) && Addons.MEDIA.ready(this, session.store);
+    }
+
+    private void playInMedia(String url) {
+        if (!Addons.run(this, Addons.play(Uri.parse(url), null))) toast(R.string.no_app);
+    }
+
     private boolean longPress(Tab tab) {
         WebView.HitTestResult hit = tab.view.getHitTestResult();
         int type = hit.getType();
@@ -1225,6 +1254,10 @@ public class BrowserActivity extends Activity {
             if (!tab.isPrivate && hasTabs()) {
                 names.add(getString(R.string.open_private_tab));
                 runs.add(() -> openPrivate(link));
+            }
+            if (canPlay(tab, link)) {
+                names.add(getString(R.string.addon_play));
+                runs.add(() -> playInMedia(link));
             }
             names.add(getString(R.string.copy_link));
             runs.add(() -> {

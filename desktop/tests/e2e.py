@@ -112,6 +112,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.end_headers()
         elif path == "/file.bin":
             kind, body, extra = "application/octet-stream", "x" * 5000, {"Content-Disposition": 'attachment; filename="file.bin"'}
+        elif path.startswith("/files/"):
+            kind, body, extra = "application/octet-stream", "x" * 100, {"Content-Disposition": f'attachment; filename="{path[7:]}"'}
         elif path == "/slow.bin":
             # A megabyte in ten steps, each when the test asks for it.
             self.send_response(200)
@@ -147,7 +149,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
 class Browser:
     def __init__(self, binary, profile, *args):
-        env = {**os.environ, "INGUN_PROFILE": str(profile)}
+        env = {**os.environ, "INGUN_PROFILE": str(profile), "INGUN_ADDONS": str(profile.parent / "apps")}
         self.process = subprocess.Popen([binary, *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env)
         self.lines = queue.Queue()
         threading.Thread(target=lambda: [self.lines.put(l) for l in self.process.stdout], daemon=True).start()
@@ -248,6 +250,70 @@ def press(*keys):
         subprocess.run(["osascript", "-e", f'tell application "System Events" to {action}'], check=True, timeout=30, capture_output=True)
     else:
         subprocess.run(["xdotool", "key", "+".join({"enter": "Return", "escape": "Escape"}.get(k, k) for k in keys)], check=True)
+
+
+APPS = {
+    "antivirus": ("IngUnAntivirus.exe", "IngUn Antivirus_is1"),
+    "explorer": ("IngUnExplorer.exe", "{6E1E2B57-3C0C-4E0B-9C53-1A6E0F2D7A41}_is1"),
+    "compress": ("IngUnCompress.exe", "{2F0B6C1E-8D3A-4B57-9E43-7C51D0A9E6B2}_is1"),
+    "media": ("IngUnMedia.exe", "{199D62D2-1FC2-4553-AC06-5BADB55EDD5D}_is1"),
+}
+UNINSTALL = r"Software\Microsoft\Windows\CurrentVersion\Uninstall"
+REGISTER = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
+
+
+def stand_ins(folder):
+    """Installs a small program in the place of each IngUn app, the way the system knows them. They write down what they get."""
+    folder.mkdir()
+    log = folder / "log.txt"
+    if WINDOWS:
+        import winreg
+        source = folder / "log.cs"
+        source.write_text('class P { static void Main(string[] a) { System.IO.File.AppendAllText(@"%s", System.AppDomain.CurrentDomain.FriendlyName + " " + string.Join(" ", a) + "\\n"); } }' % log, "utf-8")
+        for name, (exe, key) in APPS.items():
+            place = folder / name
+            place.mkdir()
+            subprocess.run([r"C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe", "/nologo", f"/out:{place / exe}", str(source)], check=True)
+            with winreg.CreateKey(winreg.HKEY_CURRENT_USER, UNINSTALL + "\\" + key) as k:
+                winreg.SetValueEx(k, "InstallLocation", 0, winreg.REG_SZ, str(place) + "\\")
+        log = CaseBlind(log)
+    elif MAC:
+        for name in APPS:
+            app = folder / f"{name}.app"
+            script = f"""on open these
+                repeat with f in these
+                    do shell script "echo {name} " & quoted form of POSIX path of f & " >> " & quoted form of "{log}"
+                end repeat
+            end open"""
+            subprocess.run(["osacompile", "-o", str(app), "-e", script], check=True)
+            subprocess.run(["plutil", "-replace", "CFBundleIdentifier", "-string", f"com.ingun.{name}", str(app / "Contents/Info.plist")], check=True)
+            subprocess.run(["codesign", "--force", "--sign", "-", str(app)], check=True)
+            subprocess.run([REGISTER, "-f", str(app)], check=True)
+    else:
+        for name in APPS:
+            (folder / name).write_text(f'#!/bin/sh\necho {name} "$@" >> "{log}"\n')
+            (folder / name).chmod(0o755)
+    return log
+
+
+class CaseBlind(type(pathlib.Path())):
+    """On Windows the programs write their own names, such as IngUnMedia.exe."""
+
+    def read_text(self, *how):
+        return super().read_text(*how).replace("IngUn", "").lower()
+
+
+def remove_stand_ins(folder):
+    if WINDOWS:
+        import winreg
+        for _, key in APPS.values():
+            winreg.DeleteKey(winreg.HKEY_CURRENT_USER, UNINSTALL + "\\" + key)
+    elif MAC:
+        for name in APPS:
+            subprocess.run([REGISTER, "-u", str(folder / f"{name}.app")])
+    else:
+        for name in APPS:
+            (folder / name).unlink()
 
 
 def main():
@@ -567,6 +633,53 @@ def main():
         assert b.eval("document.getElementById('shelf').hidden", ui=True)
         time.sleep(0.4)
         screenshot(shots, "downloads")
+        for t in b.dump()["dump"]["tabs"][1:]:
+            b.send("close", id=t["id"])
+        b.wait("one tab", lambda d: len(d["dump"]["tabs"]) == 1)
+
+    def addons():
+        other = stand_ins(root / "apps")
+
+        def given(what, target):
+            end = time.time() + 30
+            while time.time() < end:
+                if other.exists() and any(target in line and what in line for line in other.read_text("utf-8").splitlines()):
+                    return
+                time.sleep(0.3)
+            raise AssertionError(f"{what} did not get {target}: {other.read_text('utf-8') if other.exists() else 'nothing started'}")
+
+        try:
+            b.send("open", url="ingun:settings")
+            b.wait_eval("the apps in the settings", "[...document.querySelectorAll('#set-apps .set')].map(r=>r.querySelector('input')?'here':'link').join()", "here,here,here,here", ui=True)
+            b.eval("$('set-apps').scrollIntoView(),1", ui=True)
+            time.sleep(0.5)
+            screenshot(shots, "addons-settings")
+            for name in ("song.mp3", "photos.zip"):
+                b.send("open", url=site + "/files/" + name)
+                b.wait(name, lambda d: any(x["path"].endswith(name) and x["state"] == "done" for x in d["downloads"]))
+            b.send("open", url="ingun:downloads")
+            row = lambda name: f"[...document.querySelectorAll('.group .file')].find(f=>f.textContent.includes('{name}'))"
+            uses = lambda name: f"[...{row(name)}.querySelectorAll('.act use')].map(u=>u.getAttribute('href').slice(3)).join()"
+            b.wait_eval("a song", uses("song.mp3"), "shield,play,pack,folder,x", ui=True)
+            b.wait_eval("an archive", uses("photos.zip"), "shield,unpack,folder,x", ui=True)
+            screenshot(shots, "addons-downloads")
+            press = lambda name, sign: b.eval(f"{row(name)}.querySelector('[href=\"#i-{sign}\"]').closest('button').click(),1", ui=True)
+            press("song.mp3", "play")
+            given("media", "song.mp3")
+            press("photos.zip", "unpack")
+            given("compress", "photos.zip")
+            press("photos.zip", "shield")
+            given("antivirus", "photos.zip")
+            press("song.mp3", "folder")
+            given("explorer", downloads.name)
+            # One that is turned off is no longer offered.
+            b.send("set", key="addons_off", value=["media"])
+            b.send("downloadRemove", id=next(x["id"] for x in b.dump()["downloads"] if x["path"].endswith("photos.zip")))
+            b.wait_eval("without IngUn Media", uses("song.mp3"), "shield,pack,folder,x", ui=True)
+            b.send("set", key="addons_off", value=[])
+        finally:
+            remove_stand_ins(root / "apps")
+        b.send("downloadRemove", id=next(x["id"] for x in b.dump()["downloads"] if x["path"].endswith("song.mp3")))
         for t in b.dump()["dump"]["tabs"][1:]:
             b.send("close", id=t["id"])
         b.wait("one tab", lambda d: len(d["dump"]["tabs"]) == 1)
@@ -936,7 +1049,7 @@ def main():
         b.open(site + "/two", "Two")
 
     def second_launch():
-        env = {**os.environ, "INGUN_PROFILE": str(profile)}
+        env = {**os.environ, "INGUN_PROFILE": str(profile), "INGUN_ADDONS": str(profile.parent / "apps")}
         assert subprocess.run([binary, site + "/tall"], env=env, timeout=15).returncode == 0
         b.wait("link from another app", lambda d: tab(d)["title"] == "Tall")
         # The same with a link that is sent on to a file: the file arrives and the menu says so.
@@ -951,7 +1064,7 @@ def main():
     for name, run in [
         ("ask before keeping passwords", consent), ("start page", start_page), ("navigate", navigate), ("in-page address", in_page_address), ("tabs", tabs),
         ("sleeping tabs", sleeping), ("popup blocking", popups), ("bookmarks", bookmarks), ("address bar", address_bar),
-        ("shortcuts", shortcuts), ("edit menu", edit_menu), ("printing", printing), ("find in page", find), ("zoom", zoom), ("downloads", download), ("ask where to save", ask_where), ("ad blocking", blocking), ("gambling advertisements", gambling), ("fraud sites", crime), ("capture", capture), ("pdf", pdf), ("account", account), ("stop keeping passwords", stop_keeping), ("theme", theme),
+        ("shortcuts", shortcuts), ("edit menu", edit_menu), ("printing", printing), ("find in page", find), ("zoom", zoom), ("downloads", download), ("other IngUn apps", addons), ("ask where to save", ask_where), ("ad blocking", blocking), ("gambling advertisements", gambling), ("fraud sites", crime), ("capture", capture), ("pdf", pdf), ("account", account), ("stop keeping passwords", stop_keeping), ("theme", theme),
         ("private window", private), ("history", history), ("dead link", dead_link), ("second launch", second_launch),
     ]:
         step(name, run)
