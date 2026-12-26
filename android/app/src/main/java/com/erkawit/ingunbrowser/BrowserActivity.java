@@ -91,6 +91,8 @@ public class BrowserActivity extends Activity {
     private TextView count;
     private ImageButton more;
     ImageButton key;
+    ImageButton home;
+    ImageButton reload;
     ProgressBar progress;
     FrameLayout page;
     private LinearLayout findBar;
@@ -203,7 +205,9 @@ public class BrowserActivity extends Activity {
         root.addView(column, Ui.cover());
 
         bar = ui.row();
-        bar.setPadding(ui.dp(8), ui.dp(4), 0, ui.dp(4));
+        bar.setPadding(ui.dp(4), ui.dp(4), 0, ui.dp(4));
+        home = ui.button(R.drawable.ic_home, R.string.home, v -> goHome());
+        bar.addView(home, new LinearLayout.LayoutParams(ui.dp(42), ui.dp(48)));
         field = ui.row();
         lock = new ImageView(this);
         lock.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
@@ -227,9 +231,8 @@ public class BrowserActivity extends Activity {
                 address.setText(session.active.url);
                 address.selectAll();
                 suggest();
-            } else {
-                refresh();
             }
+            refresh();
         });
         address.addTextChangedListener(new TextWatcher() {
             @Override
@@ -246,6 +249,8 @@ public class BrowserActivity extends Activity {
         field.addView(address, new LinearLayout.LayoutParams(0, Ui.MATCH, 1));
         key = ui.button(R.drawable.ic_key, R.string.account_fill, v -> account.fillIn(session.active));
         field.addView(key, new LinearLayout.LayoutParams(ui.dp(42), ui.dp(42)));
+        reload = ui.button(R.drawable.ic_reload, R.string.reload, v -> reload());
+        field.addView(reload, new LinearLayout.LayoutParams(ui.dp(42), ui.dp(42)));
         bar.addView(field, new LinearLayout.LayoutParams(0, ui.dp(42), 1));
 
         count = ui.text("1", 13, R.color.ink);
@@ -343,8 +348,24 @@ public class BrowserActivity extends Activity {
         int loaded = tab.view == null ? 100 : tab.view.getProgress();
         progress.setProgress(loaded);
         progress.setVisibility(loaded < 100 ? View.VISIBLE : View.INVISIBLE);
+        // While the address is typed, it gets all the room.
+        boolean typing = address.hasFocus();
+        home.setVisibility(hasTabs() && !typing ? View.VISIBLE : View.GONE);
+        tool(home, ink, !tab.url.isEmpty());
+        reload.setVisibility(typing ? View.GONE : View.VISIBLE);
+        tool(reload, ink, !tab.url.isEmpty() && tab.crime == null);
+        reload.setImageResource(loaded < 100 ? R.drawable.ic_close : R.drawable.ic_reload);
+        String label = getString(loaded < 100 ? R.string.stop : R.string.reload);
+        reload.setContentDescription(label);
+        reload.setTooltipText(label);
         // The page's process ended while the tab was showing.
         if (tab.view == null && !tab.url.isEmpty() && page.getChildCount() == 0) showCrash();
+    }
+
+    private static void tool(ImageButton button, int color, boolean on) {
+        button.setImageTintList(ColorStateList.valueOf(color));
+        button.setEnabled(on);
+        button.setAlpha(on ? 1 : 0.32f);
     }
 
     private boolean canFill(Tab tab) {
@@ -605,10 +626,31 @@ public class BrowserActivity extends Activity {
         boolean fresh = tab.view == null;
         tab.url = url;
         tab.state = fresh ? null : tab.state;
+        tab.left = null;
         if (fresh) show(tab);
         else tab.view.loadUrl(url);
         if (tab.view != null) tab.view.requestFocus();
         refresh();
+    }
+
+    /** Shows the start page in this tab. Back returns to the page that was open. */
+    void goHome() {
+        Tab tab = session.active;
+        if (tab.url.isEmpty()) return;
+        tab.sleep();
+        tab.left = tab.url;
+        tab.url = "";
+        tab.title = "";
+        show(tab);
+    }
+
+    /** Loads the page again, or stops it while it loads. */
+    void reload() {
+        Tab tab = session.active;
+        if (tab.url.isEmpty() || tab.crime != null) return;
+        if (tab.view == null) show(tab);
+        else if (tab.view.getProgress() < 100) tab.view.stopLoading();
+        else tab.view.reload();
     }
 
     private void openPrivate(String url) {
@@ -633,7 +675,11 @@ public class BrowserActivity extends Activity {
         else if (findBar != null) closeFind();
         else if (tab.crime != null) leaveCrime(tab);
         else if (tab.view != null && tab.view.canGoBack()) tab.view.goBack();
-        else if (tab.opener != null) close(tab);
+        else if (tab.left != null) {
+            tab.url = tab.left;
+            tab.left = null;
+            show(tab);
+        } else if (tab.opener != null) close(tab);
         else moveTaskToBack(true);
     }
 
@@ -943,6 +989,7 @@ public class BrowserActivity extends Activity {
         for (Tab tab : session.tabs) {
             if (tab.view != null) tab.view.clearCache(true);
             tab.state = null;
+            tab.left = null;
         }
         if (session.active.view == null) {
             WebView view = new WebView(this);
@@ -1120,8 +1167,7 @@ public class BrowserActivity extends Activity {
         Menu menu = popup.getMenu();
         if (web) {
             if (tab.view.canGoForward()) add(menu, R.string.forward, () -> tab.view.goForward());
-            if (tab.view.getProgress() < 100) add(menu, R.string.stop, () -> tab.view.stopLoading());
-            else add(menu, R.string.reload, () -> tab.view.reload());
+            add(menu, tab.view.getProgress() < 100 ? R.string.stop : R.string.reload, this::reload);
             boolean saved = session.store.isBookmarked(tab.url);
             add(menu, saved ? R.string.remove_bookmark : R.string.add_bookmark, () -> {
                 if (saved) session.store.remove(true, tab.url);
@@ -1138,13 +1184,7 @@ public class BrowserActivity extends Activity {
         add(menu, R.string.history, () -> showList(false));
         add(menu, R.string.downloads, () -> launch(new Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)));
         if (web) {
-            add(menu, R.string.home, () -> {
-                tab.destroy();
-                tab.state = null;
-                tab.url = "";
-                tab.title = "";
-                show(tab);
-            });
+            add(menu, R.string.home, this::goHome);
             add(menu, R.string.find, this::openFind);
             check(menu, R.string.desktop_site, tab.desktop, () -> {
                 tab.desktop = !tab.desktop;

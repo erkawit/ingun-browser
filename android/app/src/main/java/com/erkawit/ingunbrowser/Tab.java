@@ -13,6 +13,8 @@ final class Tab {
     WebView view;
     /** The view's history and scroll position while the tab sleeps. */
     Bundle state;
+    /** The page that was open when the start page was asked for. Its state is kept above. */
+    String left;
     boolean desktop;
     long used = SystemClock.elapsedRealtime();
     /** The tab that opened this one, to return to when it closes. */
