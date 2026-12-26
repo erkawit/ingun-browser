@@ -10,12 +10,9 @@ const STEP: Duration = Duration::from_millis(300);
 /// How many files the menu under the button shows.
 const RECENT: usize = 5;
 
-/// Kinds of files that the engine may hold back until the user agrees to keep them.
-const PROGRAMS: &[&str] = &[
-    "exe", "msi", "msix", "msixbundle", "appx", "appxbundle", "appinstaller", "msp", "mst", "com", "scr", "pif", "cpl", "dll", "sys", "ocx", "bat", "cmd", "ps1",
-    "psm1", "vb", "vbs", "vbe", "js", "jse", "wsf", "wsh", "wsc", "sct", "hta", "msc", "jar", "jnlp", "reg", "inf", "lnk", "url", "scf", "chm", "hlp", "gadget",
-    "application", "appref-ms", "iso", "img", "vhd", "vhdx",
-];
+/// Kinds of files that the engine holds back until the user agrees to keep them, unless SmartScreen knows them. It lets
+/// documents, archives, scripts and disk images through.
+const PROGRAMS: &[&str] = &["exe", "msi", "msp", "mst", "com", "scr", "pif", "cpl", "dll", "ocx", "sys"];
 
 fn is_program(path: &Path) -> bool {
     path.extension().is_some_and(|e| PROGRAMS.contains(&e.to_string_lossy().to_lowercase().as_str()))

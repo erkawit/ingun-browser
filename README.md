@@ -155,7 +155,7 @@ programs that it does not know or finds dangerous until someone answers, and Web
 to keep the file. It does not turn the check off, because that would also let known malware through.
 
 A tab that starts with a download is closed by the engine, which reports nothing more about that download, not even whether it holds
-the file back. The browser asks about every kind of file that it may hold back, also about safe ones. The engine deletes a held file by
+the file back. The browser asks about every program from such a tab, also about safe ones. The engine deletes a held file by
 its name when it ends, so a kept one gets another name, such as `tool (1).exe`.
 
 ### Signing the Android app
