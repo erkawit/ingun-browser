@@ -29,7 +29,8 @@ final class Antivirus {
     private static final Uri GUARD = Uri.parse("content://" + AUTHORITY);
     private static final long HOUR = 3_600_000;
     private static final int KEPT = 200;
-    private static long copied;
+    /** When, or 0 to try again at the next occasion. */
+    private static volatile long copied;
 
     private Antivirus() {}
 
@@ -60,9 +61,11 @@ final class Antivirus {
             if (in == null) throw new IOException("no list");
             PdfActivity.copy(in, out);
             if (part.length() % 5 != 0 || !part.renameTo(list)) throw new IOException("a broken list");
+            Log.i("IngUn", "IngUn Antivirus knows " + list.length() / 5 + " dangerous sites");
         } catch (IOException | RuntimeException e) {
             // The one of the last time is better than none.
             Log.w("IngUn", "no new list from IngUn Antivirus", e);
+            copied = 0;
         }
         if (list.length() < 5) return null;
         try (FileInputStream in = new FileInputStream(list)) {
