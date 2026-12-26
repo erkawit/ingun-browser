@@ -148,6 +148,16 @@ provider `com.ingun.antivirus.guard`: the browser copies `/sites` at most once a
 `desktop/src/vault.rs` and `Vault.java` read and write the same format. A random key encrypts the contents with AES-256-GCM.
 The password and the recovery code each unlock that key through Argon2id (64 MiB, 3 rounds). Nothing is sent anywhere.
 
+### Downloads on Windows
+
+WebView2 leaves some downloads without an end, so `desktop/src/app/downloads.rs` also looks at their files. SmartScreen holds back
+programs that it does not know or finds dangerous until someone answers, and WebView2 does not say so. The browser then asks whether
+to keep the file. It does not turn the check off, because that would also let known malware through.
+
+A tab that starts with a download is closed by the engine, which reports nothing more about that download, not even whether it holds
+the file back. The browser asks about every program from such a tab, also about safe ones. The engine deletes a held file by
+its name when it ends, so a kept one gets another name, such as `tool (1).exe`.
+
 ### Signing the Android app
 
 Without a key, each build is signed with a new debug key, and Android refuses to update an app signed with another key.

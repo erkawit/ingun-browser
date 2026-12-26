@@ -42,12 +42,14 @@ function drawFile(d, short) {
   const active = d.state === 'active';
   const node = el('div', { className: `file ${gone ? 'gone' : d.state}` }, drawKind(d.name),
     el('button', { className: 'about', title: `${d.name}\n${d.url}`, disabled: d.state !== 'done' || gone || ['checking', 'threat'].includes(verdict), onclick: () => { post('downloadOpen', { id: d.id }); closeShelf(); } },
-      el('b', {}, d.name), word && el('em', { className: verdict }, word), active && el('span', { className: 'meter unknown' }), el('i', {}, text)),
+      el('b', {}, d.name), word && el('em', { className: verdict }, word), d.state === 'held' && el('em', { className: 'suspicious long' }, t('heldNote')), active && el('span', { className: 'meter unknown' }), el('i', {}, text)),
     active && act('x', t('stopDownload'), () => post('downloadStop', { id: d.id })),
+    d.state === 'held' && el('button', { className: 'choice', onclick: () => post('downloadKeep', { id: d.id }) }, t('keepFile')),
+    d.state === 'held' && el('button', { className: 'choice', onclick: () => post('downloadStop', { id: d.id }) }, t('dropFile')),
     ['failed', 'stopped'].includes(d.state) && /^https?:/.test(d.url) && act('reload', t('retry'), () => { post('downloadRemove', { id: d.id }); post('open', { url: d.url, background: true }); }),
     ...(gone ? [] : d.tasks).filter(what => !short || what !== 'compress').map(what => act(GIVES[what], t(what), () => { post('downloadGive', { id: d.id, do: what }); closeShelf(); })),
     d.state === 'done' && !gone && act('folder', t('show'), () => { post('downloadShow', { id: d.id }); closeShelf(); }),
-    !active && act('x', t('unlist'), () => post('downloadRemove', { id: d.id })));
+    !active && d.state !== 'held' && act('x', t('unlist'), () => post('downloadRemove', { id: d.id })));
   if (active) { node.dataset.file = d.id; node.classList.toggle('short', short); drawAmount(node, d.got, d.all); }
   return node;
 }

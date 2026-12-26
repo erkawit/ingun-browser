@@ -1,38 +1,36 @@
 {
-  "version": "0.6.0",
+  "version": "0.6.1",
   "safe": "0.3.2",
   "notes": {
     "th": [
       {
-        "title": "แอพอื่นของ IngUn",
+        "title": "ดาวน์โหลดไฟล์สำเร็จ (Windows)",
         "items": [
-          "ส่งไฟล์ที่ดาวน์โหลดต่อให้แอพ IngUn ในเครื่องได้จากหน้าดาวน์โหลด: เปิดโฟลเดอร์ใน Explorer แตกไฟล์ บีบอัด หรือล็อกด้วย Compress และเล่นเพลงกับวิดีโอใน Media",
-          "เลือกเปิดหรือปิดเป็นรายแอพได้ในการตั้งค่า",
-          "หน้าดาวน์โหลดในแอพสำหรับ Android"
+          "ไฟล์ Word, Excel และไฟล์อื่นจากลิงก์ที่เปิดแท็บใหม่ไม่ค้างอีก รวมถึงลิงก์ที่ใช้ได้ครั้งเดียวและรายงานที่เว็บสร้างให้",
+          "ตัวติดตั้งที่ Windows ไม่รู้จักหรือเห็นว่าอันตรายจะถามว่าจะเก็บหรือลบ แทนที่จะค้างแล้วหายไป",
+          "ดาวน์โหลดที่เน็ตสะดุดกลางทางโหลดต่อในรายการเดิม"
         ]
       },
       {
-        "title": "ปุ่มโฮมและรีเฟรช",
+        "title": "พิมพ์ PDF",
         "items": [
-          "Android มีปุ่มโฮมและรีเฟรชข้างช่องที่อยู่ ปุ่มรีเฟรชเป็นปุ่มหยุดระหว่างโหลด และกดย้อนกลับจากหน้าแรกเพื่อกลับไปหน้าเดิมได้",
-          "Windows และ Mac แสดงปุ่มโฮมเสมอแม้หน้าต่างแคบ ส่วนปุ่มพิมพ์และจับภาพยังอยู่ในเมนู"
+          "ปุ่มพิมพ์ในตัวอย่าง PDF บนหน้าเว็บเปิดหน้าพิมพ์ของ IngUn Browser เหมือนกด Ctrl+P (Windows)"
         ]
       }
     ],
     "en": [
       {
-        "title": "Other IngUn apps",
+        "title": "Downloads that finish (Windows)",
         "items": [
-          "Hand a download to the IngUn apps on your device from the downloads page: open its folder in Explorer, unpack, compress or lock it with Compress, and play music and videos in Media",
-          "Turn each app on or off in the settings",
-          "A downloads page inside the app on Android"
+          "Word, Excel and other files from links that open a new tab no longer hang, including links that work only once and reports that a site makes for you",
+          "Installers that Windows does not know or finds dangerous ask whether to keep or delete them, instead of hanging and then disappearing",
+          "A download goes on in the same entry after the connection breaks"
         ]
       },
       {
-        "title": "Home and reload buttons",
+        "title": "Printing PDF files",
         "items": [
-          "Android has home and reload buttons beside the address. Reload turns into stop while a page loads, and back returns from the start page to the page you left",
-          "Windows and Mac keep the home button in narrow windows. Print and capture stay in the menu there"
+          "The print button in PDF previews on web pages opens IngUn Browser's own print page, as Ctrl+P does (Windows)"
         ]
       }
     ]

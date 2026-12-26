@@ -1,10 +1,11 @@
 use super::windows_pdf::{catch_pdf, hook_frames, hook_pdf, hook_viewer};
-use crate::{Msg, Proxy, Source, block, capture::{self, Piece, Sink}, keys, running::Transfer, store::Settings, view::Host};
+use crate::{Msg, Proxy, Source, block, capture::{self, Piece, Sink}, keys, running::{Look, Transfer}, store::Settings, view::Host};
 use muda::ContextMenu;
 use serde_json::json;
 use std::{
     cell::{Cell, RefCell},
     collections::VecDeque,
+    os::windows::fs::OpenOptionsExt,
     path::{Path, PathBuf},
     rc::Rc,
 };
@@ -16,7 +17,7 @@ use windows::{
         Cryptography::CryptographicBuffer,
     },
     Win32::{
-        Foundation::{E_ACCESSDENIED, HANDLE, HGLOBAL, HWND},
+        Foundation::{E_ACCESSDENIED, ERROR_SHARING_VIOLATION, HANDLE, HGLOBAL, HWND},
         Graphics::Gdi::{CombineRgn, CreateRectRgn, CreateRoundRectRgn, DeleteObject, RGN_DIFF, SetWindowRgn},
         System::{
             DataExchange::{CloseClipboard, EmptyClipboard, GetClipboardData, OpenClipboard, RegisterClipboardFormatW, SetClipboardData},
@@ -314,6 +315,22 @@ impl Transfer for Operation {
 
     fn stop(&self) {
         let _ = unsafe { self.Cancel() };
+    }
+
+    fn file(&self, alone: bool) -> Look {
+        let path = string(|p| unsafe { self.ResultFilePath(p) });
+        let (got, all) = self.bytes();
+        if alone {
+            // The engine keeps the file open while it writes, so nobody else gets it for themselves.
+            let opened = std::fs::OpenOptions::new().write(true).share_mode(0).open(&path);
+            if opened.is_err_and(|e| e.raw_os_error() == Some(ERROR_SHARING_VIOLATION.0 as i32)) {
+                return Look::Busy;
+            }
+        } else if all == 0 || got != all {
+            return Look::Busy;
+        }
+        let length = std::fs::metadata(&path).map_or(0, |m| m.len());
+        if length > 0 && (all == 0 || length == all) { Look::Whole } else { Look::Broken }
     }
 }
 

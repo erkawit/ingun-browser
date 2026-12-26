@@ -1,7 +1,7 @@
 //! The list of downloads and how far the running ones are.
 
 use super::{App, HOME, Tab, Win, now, platform};
-use crate::{Msg, TabId, WinId, addons, antivirus, running, store::{Download, File}, view};
+use crate::{Msg, TabId, WinId, addons, antivirus, running::{self, Look}, store::{Download, File, aside}, view};
 use serde_json::{Value, json};
 use std::{path::{Path, PathBuf}, time::{Duration, Instant}};
 
@@ -10,8 +10,19 @@ const STEP: Duration = Duration::from_millis(300);
 /// How many files the menu under the button shows.
 const RECENT: usize = 5;
 
+/// Kinds of files that the engine holds back until the user agrees to keep them, unless SmartScreen knows them. It lets
+/// documents, archives, scripts and disk images through.
+const PROGRAMS: &[&str] = &["exe", "msi", "msp", "mst", "com", "scr", "pif", "cpl", "dll", "ocx", "sys"];
+
+fn is_program(path: &Path) -> bool {
+    path.extension().is_some_and(|e| PROGRAMS.contains(&e.to_string_lossy().to_lowercase().as_str()))
+}
+
 impl App {
     pub(super) fn download_started(&mut self, tab: TabId, id: u64, url: String, path: PathBuf) {
+        if running::is_again(&url) {
+            return;
+        }
         running::claim(id, &url);
         let filled = platform::take_filled(&url);
         if let Some(path) = platform::take_pdf(&url) {
@@ -41,6 +52,7 @@ impl App {
         if wanted {
             self.active_downloads.insert(id, tab);
             self.progress.insert(id, (0, 0));
+            running::place(id, &path);
             self.store.add_download(Download { id, url, path, state: "active".into(), time: now(), private, verdict: String::new() });
         } else {
             running::forget(id);
@@ -120,6 +132,8 @@ impl App {
         running::forget(id);
         self.active_downloads.remove(&id);
         self.progress.remove(&id);
+        self.looks.remove(&id);
+        self.held.remove(&id);
         if let Some(download) = self.store.downloads.iter_mut().find(|d| d.id == id) {
             download.state = state.into();
             let private = download.private;
@@ -135,6 +149,7 @@ impl App {
         self.store.touch(File::Downloads);
         let active = &self.active_downloads;
         self.parked.retain(|(tab, _)| active.values().any(|t| t == tab));
+        self.orphans.retain(|tab| active.values().any(|t| t == tab));
         self.changed = true;
         self.refresh("downloads");
     }
@@ -173,6 +188,7 @@ impl App {
                     moved = true;
                 }
             }
+            self.look_at_files();
             if moved {
                 self.wins.iter().for_each(|w| self.send_progress(w));
             }
@@ -180,6 +196,105 @@ impl App {
         if self.last_tick.elapsed() >= Self::tick_length() {
             self.tick();
         }
+    }
+
+    /// Finds the downloads that the engine will not end by itself: those of tabs that it closed, and files that
+    /// SmartScreen does not know or takes for dangerous. The engine waits for an answer about those without a word.
+    fn look_at_files(&mut self) {
+        let mut over = Vec::new();
+        for (id, tab) in &self.active_downloads {
+            let alone = self.orphans.contains(tab);
+            let look = running::file(*id, alone);
+            let (last, since) = self.looks.entry(*id).or_insert((look, Instant::now()));
+            if *last != look {
+                (*last, *since) = (look, Instant::now());
+            }
+            let (next, wait) = match look {
+                Look::Whole if alone => (Self::arrived as fn(&mut Self, u64), 700),
+                Look::Broken if alone => (Self::fail_download as _, 20_000),
+                // A virus scanner may take a moment too. If it was only that, the end of the download takes the question back.
+                Look::Whole => (Self::hold as _, 5000),
+                _ => continue,
+            };
+            if since.elapsed() >= Duration::from_millis(wait) && !self.held.contains(id) && !self.trying.contains(id) {
+                over.push((*id, next));
+            }
+        }
+        for (id, next) in over {
+            next(self, id);
+        }
+    }
+
+    fn fail_download(&mut self, id: u64) {
+        self.finish(id, "failed");
+    }
+
+    /// The file of a tab that the engine closed is there. The engine does not tell whether it holds the file back, so
+    /// the user is asked about every kind that it may hold back.
+    fn arrived(&mut self, id: u64) {
+        let Some(path) = self.store.downloads.iter().find(|d| d.id == id).map(|d| d.path.clone()) else { return };
+        if !is_program(&path) {
+            return self.finish(id, "done");
+        }
+        running::avoid(path);
+        self.hold(id);
+    }
+
+    /// Asks the user whether to keep a file.
+    fn hold(&mut self, id: u64) {
+        self.held.insert(id);
+        let private = self.store.downloads.iter().any(|d| d.id == id && d.private);
+        for win in self.wins.iter_mut().filter(|w| w.host.private || !private) {
+            win.news = "failed";
+        }
+        let tab = self.active_downloads.get(&id).copied();
+        if let Some(w) = tab.and_then(|t| self.owner(t)).or(Some(self.focused)).and_then(|w| self.win_mut(w)) {
+            w.started = true;
+        }
+        self.changed = true;
+        self.refresh("downloads");
+    }
+
+    /// Takes a file away from the engine, which would delete it. The mark that makes Windows check it when it is opened stays.
+    fn keep(&mut self, id: u64) {
+        let Some(download) = self.store.downloads.iter().find(|d| d.id == id) else { return };
+        let (path, url) = (download.path.clone(), download.url.clone());
+        if self.active_downloads.get(&id).is_some_and(|tab| self.orphans.contains(tab)) {
+            // The engine no longer listens, and deletes what has this name when it ends. So the file gets another one.
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            let kept = view::free_path(path.parent().unwrap_or(Path::new("")), &name);
+            if let Err(e) = std::fs::rename(&path, &kept) {
+                eprintln!("could not keep the file: {e}");
+                return self.finish(id, "failed");
+            }
+            if let Some(download) = self.store.downloads.iter_mut().find(|d| d.id == id) {
+                download.path = kept;
+            }
+            return self.finish(id, "done");
+        }
+        if let Err(e) = std::fs::rename(&path, aside(&path)) {
+            return eprintln!("could not keep the file: {e}");
+        }
+        self.held.remove(&id);
+        self.trying.insert(id);
+        self.stopped.push((url, Instant::now()));
+        running::stop(id);
+        self.refresh("downloads");
+        let proxy = self.proxy.clone();
+        std::thread::spawn(move || {
+            // The engine deletes the file it knows a moment after it hears that the download is not wanted.
+            std::thread::sleep(Duration::from_millis(1200));
+            let ok = !path.exists() && std::fs::rename(aside(&path), &path).is_ok();
+            drop(proxy.send_event(Msg::Kept(id, ok)));
+        });
+    }
+
+    pub(super) fn download_kept(&mut self, id: u64, ok: bool) {
+        self.trying.remove(&id);
+        if !self.active_downloads.contains_key(&id) {
+            return;
+        }
+        self.finish(id, if ok { "done" } else { "failed" });
     }
 
     pub fn next_tick(&self) -> Instant {
@@ -192,12 +307,12 @@ impl App {
     }
 
     fn send_progress(&self, win: &Win) {
-        let items: Vec<_> = self.visible(win).filter_map(|d| self.progress.get(&d.id).map(|(got, all)| json!([d.id, got, all]))).collect();
+        let items: Vec<_> = self.visible(win).filter(|d| !self.held.contains(&d.id)).filter_map(|d| self.progress.get(&d.id).map(|(got, all)| json!([d.id, got, all]))).collect();
         win.send(&json!({"type": "progress", "items": items}));
     }
 
     pub(super) fn running_downloads(&self, win: &Win) -> usize {
-        self.visible(win).filter(|d| self.active_downloads.contains_key(&d.id)).count()
+        self.visible(win).filter(|d| self.active_downloads.contains_key(&d.id) && !self.held.contains(&d.id)).count()
     }
 
     pub(super) fn download_items(&self, win: &Win, most: usize) -> Value {
@@ -207,7 +322,7 @@ impl App {
             let file = d.path.metadata();
             let (got, all) = self.progress.get(&d.id).copied().unwrap_or_default();
             json!({
-                "id": d.id, "name": name, "url": d.url, "state": d.state, "time": d.time, "verdict": d.verdict,
+                "id": d.id, "name": name, "url": d.url, "state": if self.held.contains(&d.id) { "held" } else { &d.state }, "time": d.time, "verdict": d.verdict,
                 "exists": file.is_ok(), "size": file.map(|f| f.len()).unwrap_or(0), "got": got, "all": all,
                 "tasks": if d.state == "done" { addons::tasks(&name, &ready) } else { Vec::new() },
             })
@@ -246,11 +361,13 @@ impl App {
             "downloadGive" if download.state == "done" && !addons::run(command["do"].as_str().unwrap_or_default(), &path.to_string_lossy(), &self.store.settings.addons_off) => {
                 self.refresh("downloads");
             }
+            "downloadKeep" if self.held.contains(&id) => self.keep(id),
             "downloadStop" if self.active_downloads.contains_key(&id) => {
                 self.stopped.push((download.url.clone(), Instant::now()));
                 running::stop(id);
                 self.finish(id, "stopped");
                 // The name was free when the download began, so this can only be the unfinished file.
+                let _ = std::fs::remove_file(aside(&path));
                 let _ = std::fs::remove_file(path);
             }
             "downloadRemove" => {

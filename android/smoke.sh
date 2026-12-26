@@ -16,6 +16,9 @@ for try in 1 2 3 4 5 6 7 8 9 10; do
   adb shell uiautomator dump /sdcard/window.xml
   place=$(adb shell cat /sdcard/window.xml | tr '>' '\n' | grep -i 'text="do not keep them"' | sed 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\].*/\1 \2/' || true)
   test -z "$place" || break
+  # The system may say that its own launcher does not answer. That message covers the app until someone picks "Wait".
+  wait=$(adb shell cat /sdcard/window.xml | tr '>' '\n' | grep 'android:id/aerr_wait' | sed 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\].*/\1 \2/' || true)
+  test -z "$wait" || adb shell input tap $(echo "$wait" | awk '{print $1 + 30, $2 + 30}')
   sleep 3
 done
 if [ -z "$place" ]; then

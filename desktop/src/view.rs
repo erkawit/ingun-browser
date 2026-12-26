@@ -326,7 +326,7 @@ pub fn free_path(dir: &std::path::Path, name: &str) -> PathBuf {
     };
     (0..)
         .map(|n| dir.join(if n == 0 { name.to_owned() } else { format!("{stem} ({n}){ext}") }))
-        .find(|p| !p.exists())
+        .find(|p| !p.exists() && !running::is_avoided(p))
         .unwrap()
 }
 
