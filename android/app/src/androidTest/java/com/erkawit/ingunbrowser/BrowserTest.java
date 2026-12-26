@@ -280,6 +280,27 @@ public class BrowserTest {
     }
 
     @Test
+    public void homeAndReloadAreInTheToolbar() throws IOException {
+        assertFalse("nothing to reload on the start page", get(a -> a.reload.isEnabled() || a.home.isEnabled()));
+        open("one");
+        open("two");
+        waitFor("both buttons", a -> a.home.isShown() && a.home.isEnabled() && a.reload.isShown() && a.reload.isEnabled());
+        screen("toolbar");
+        eval("window.old=1");
+        app.onActivity(a -> a.reload.performClick());
+        waitForEval("typeof window.old", "\"undefined\"");
+        waitForPage("two");
+        app.onActivity(a -> a.address.requestFocus());
+        waitFor("room for typing", a -> !a.home.isShown() && !a.reload.isShown());
+        app.onActivity(BrowserActivity::closePanel);
+        app.onActivity(a -> a.home.performClick());
+        assertTrue("the start page in the same tab", get(a -> a.session.active.url.isEmpty() && a.session.active.view == null && a.session.tabs.size() == 1));
+        app.onActivity(BrowserActivity::back);
+        waitForPage("two");
+        assertTrue("the history is still there", get(a -> a.session.active.view.canGoBack()));
+    }
+
+    @Test
     public void unusedTabsSleepAndKeepTheirHistory() {
         open("one");
         open("two");

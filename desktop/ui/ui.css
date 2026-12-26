@@ -157,7 +157,7 @@ h2 { font-size: 15px; font-weight: 650; margin: 30px 0 6px; }
 .set input[type=checkbox]::after { content: ""; position: absolute; inset: 3px auto auto 3px; width: 17px; height: 17px; border-radius: 50%; background: #fff; transition: translate .12s; }
 .set input[type=checkbox]:checked { background: var(--accent); }
 .set input[type=checkbox]:checked::after { translate: 17px; }
-@media (max-width: 560px) { .set { flex-wrap: wrap; gap: 8px; } #home { display: none !important; } }
+@media (max-width: 560px) { .set { flex-wrap: wrap; gap: 8px; } #print, #capture { display: none !important; } }
 
 #page.pdf { padding: 0; background: var(--field); display: flex; flex-direction: column; overflow: hidden; }
 #page.busy { cursor: progress; }
