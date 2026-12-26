@@ -21,9 +21,11 @@ GROUPS: [G("start", "เริ่มต้น", "Getting started"), G("daily", "
 
 // [left %, top %, Thai name, English name, Thai text, English text]
 TOUR: { windows: desktop, mac: desktop, android: [
-  [8, 13.500, "แม่กุญแจ", "Padlock", "แตะเพื่อดูว่าการเชื่อมต่อเข้ารหัสหรือไม่", "Tap to see whether the connection is encrypted"],
-  [35, 7.700, "ช่องที่อยู่", "Address bar", "พิมพ์ที่อยู่เว็บหรือคำค้น", "Type an address or search words"],
-  [71.500, 13.500, "กุญแจ", "Key", "กรอกรหัสผ่านที่บันทึกไว้ เห็นเมื่อหน้านั้นมีช่องเข้าสู่ระบบ", "Fills in a saved password. Shows on pages with a sign-in form"],
+  [6.500, 13.500, "หน้าแรก", "Home", "กลับไปหน้าแรก", "Goes to your home page"],
+  [17.500, 13.500, "แม่กุญแจ", "Padlock", "แตะเพื่อดูว่าการเชื่อมต่อเข้ารหัสหรือไม่", "Tap to see whether the connection is encrypted"],
+  [40, 7.700, "ช่องที่อยู่", "Address bar", "พิมพ์ที่อยู่เว็บหรือคำค้น", "Type an address or search words"],
+  [60.300, 13.500, "กุญแจ", "Key", "กรอกรหัสผ่านที่บันทึกไว้ เห็นเมื่อหน้านั้นมีช่องเข้าสู่ระบบ", "Fills in a saved password. Shows on pages with a sign-in form"],
+  [71.500, 13.500, "โหลดใหม่", "Reload", "โหลดหน้านี้อีกครั้ง ระหว่างโหลดจะเป็นปุ่มหยุด", "Loads the page again. While it loads, this button stops it"],
   [83, 7.700, "จำนวนแท็บ", "Tab count", "แตะเพื่อดูทุกแท็บ แตะค้างเพื่อเปิดแท็บใหม่", "Tap to see all tabs, or hold to open a new one"],
   [94.500, 13.500, "เมนู", "Menu", "ทุกอย่างที่เหลืออยู่ในนี้", "Everything else is in here"]] },
 
