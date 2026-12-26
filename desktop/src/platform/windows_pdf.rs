@@ -181,6 +181,18 @@ pub fn hook_pdf(webview: &ICoreWebView2) -> Result<()> {
         unsafe {
             let download = args.DownloadOperation()?;
             crate::running::note(download.clone());
+            eprintln!("PROBE start {} kind={} cd={:?}", text(|p| download.Uri(p)), text(|p| download.MimeType(p)), text(|p| download.ContentDisposition(p)));
+            download.add_StateChanged(&StateChangedEventHandler::create(Box::new(|d, _| {
+                if let Some(d) = d {
+                    let (mut state, mut why, mut can, mut got) = (Default::default(), Default::default(), Default::default(), 0);
+                    d.State(&mut state)?;
+                    d.InterruptReason(&mut why)?;
+                    d.CanResume(&mut can)?;
+                    d.BytesReceived(&mut got)?;
+                    eprintln!("PROBE state={} why={} resume={} got={got} {} {}", state.0, why.0, can.as_bool(), text(|p| d.Uri(p)), text(|p| d.ResultFilePath(p)));
+                }
+                Ok(())
+            })), &mut 0)?;
             let kind = text(|p| download.MimeType(p));
             let disposition = text(|p| download.ContentDisposition(p));
             let saved_on_purpose = is_attachment(&disposition) && !disposition.contains(MARK);
