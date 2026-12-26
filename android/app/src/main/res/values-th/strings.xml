@@ -175,4 +175,27 @@
     <string name="account_never">ไม่บันทึกของเว็บนี้</string>
     <string name="account_not_now">ไม่ใช่ตอนนี้</string>
     <string name="account_saved">บันทึกในบัญชีแล้ว</string>
+    <string name="consent_title">ให้ IngUn เก็บรหัสผ่านและกุญแจของคุณไหม</string>
+    <string name="consent_text">IngUn จะเก็บชื่อผู้ใช้ รหัสผ่าน และกุญแจ (key) ก็ต่อเมื่อคุณอนุญาตเท่านั้น\n\n• เก็บไว้ในเครื่องนี้เท่านั้น ไม่ส่งไปที่เซิร์ฟเวอร์ใด\n• ถึงอนุญาตแล้ว ก็ยังถามก่อนบันทึกรหัสผ่านทุกครั้ง\n• เปลี่ยนใจได้ทุกเมื่อในหน้าตั้งค่า แต่เมื่อปิด ข้อมูลที่เก็บไว้จะถูกลบทันทีและกู้คืนไม่ได้\n\nถ้าไม่อนุญาต ยังใช้งานได้ครบทุกอย่าง เพียงแต่ต้องกรอกรหัสผ่านเองทุกครั้ง</string>
+    <string name="consent_yes">อนุญาตให้เก็บ</string>
+    <string name="consent_no">ไม่ให้เก็บ</string>
+    <string name="consent_first">ตอนนี้ IngUn ไม่เก็บรหัสผ่านหรือกุญแจใดๆ ถ้าต้องการใช้บัญชี ให้อนุญาตก่อน</string>
+    <string name="consent_setting">เก็บรหัสผ่านและกุญแจ</string>
+    <string name="consent_setting_note">เก็บในเครื่องนี้และถามก่อนบันทึกทุกครั้ง เมื่อปิดจะลบข้อมูลที่เก็บไว้ทันที</string>
+    <string name="stop_title">ปิดการเก็บและลบข้อมูลที่เก็บไว้</string>
+    <string name="stop_lead">อ่านให้ครบก่อนยืนยัน เมื่อกดลบ สิ่งเหล่านี้จะเกิดขึ้นทันที</string>
+    <string name="stop_account">บัญชี “%s” ถูกลบ พร้อมรหัสผ่าน กุญแจ และโน้ตทั้งหมดในบัญชี</string>
+    <string name="stop_later">จะไม่มีการเสนอให้บันทึกรหัสผ่านอีก จนกว่าคุณจะเปิดใหม่</string>
+    <string name="stop_forever">ข้อมูลที่ลบแล้วกู้คืนไม่ได้ แม้เปิดการเก็บใหม่ภายหลัง</string>
+    <string name="stop_backup">ไฟล์สำรองที่คุณสร้างไว้จะไม่ถูกลบ</string>
+    <string name="stop_no_backup">คุณยังไม่มีไฟล์สำรอง ถ้ายังต้องใช้รหัสเหล่านี้ ให้ยกเลิกแล้วสร้างไฟล์สำรองในหน้าบัญชีก่อน</string>
+    <string name="stop_keeps">บุ๊กมาร์ก ประวัติ และเว็บที่เข้าสู่ระบบค้างไว้ไม่ได้รับผลกระทบ</string>
+    <string name="stop_agree">ฉันอ่านครบแล้ว และยินยอมให้ลบข้อมูลเหล่านี้ทันที</string>
+    <string name="stop_yes">ปิดการเก็บและลบ</string>
+    <string name="stop_cancel">ยกเลิก เก็บไว้เหมือนเดิม</string>
+    <string name="stop_failed">ลบบัญชีไม่สำเร็จ จึงยังไม่ได้ปิดการเก็บ ลองใหม่อีกครั้ง</string>
+    <string name="crime_title">หยุดไว้ก่อน เว็บนี้อยู่ในรายชื่อเว็บหลอกลวง</string>
+    <string name="crime_note">มีรายงานว่าเว็บนี้ใช้หลอกเอาเงิน รหัสผ่าน หรือข้อมูลส่วนตัว IngUn ยังไม่ได้เปิดเว็บนี้</string>
+    <string name="crime_leave">ออกจากหน้านี้</string>
+    <string name="crime_pass">รายชื่ออาจผิดได้ เข้าเว็บนี้เฉพาะครั้งนี้</string>
 </resources>

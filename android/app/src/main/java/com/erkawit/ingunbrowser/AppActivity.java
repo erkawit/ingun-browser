@@ -80,6 +80,11 @@ public final class AppActivity extends BrowserActivity {
         setTaskDescription(new ActivityManager.TaskDescription(name, icon));
     }
 
+    @Override
+    void leaveSite(Tab tab) {
+        finish();
+    }
+
     // ---- Layout ----
 
     @Override

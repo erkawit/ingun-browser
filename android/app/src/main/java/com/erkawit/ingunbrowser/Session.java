@@ -26,10 +26,13 @@ final class Session {
 
     final Store store;
     final Blocker blocker;
+    final Crime crime;
     final Account account;
     /** Scripts shared with the desktop app. */
     final String loginScript;
     final String fillScript;
+    private final String gamblingScript;
+    private final String gamblingWords;
     final List<Tab> tabs = new ArrayList<>();
     Tab active;
     /** None for the window of a web app, whose tabs are not saved. */
@@ -43,9 +46,12 @@ final class Session {
     private Session(Context context) {
         store = new Store(context);
         blocker = new Blocker(context);
+        crime = Crime.open(context);
         account = new Account(context, store);
         loginScript = read(context, "login.js");
         fillScript = read(context, "fill.js");
+        gamblingScript = read(context, "gambling.js");
+        gamblingWords = read(context, "gambling.txt").replaceAll("(?m)^//.*$", "").trim().replaceAll("\\s+", " ");
         // PDF files that were left when the app ended. Newer ones may still be open.
         File[] old = PdfActivity.folder(context).listFiles((folder, name) -> new File(folder, name).lastModified() < System.currentTimeMillis() - 86_400_000);
         for (File pdf : old == null ? new File[0] : old) pdf.delete();
@@ -67,9 +73,12 @@ final class Session {
     private Session(Session browser) {
         store = browser.store;
         blocker = browser.blocker;
+        crime = browser.crime;
         account = browser.account;
         loginScript = browser.loginScript;
         fillScript = browser.fillScript;
+        gamblingScript = browser.gamblingScript;
+        gamblingWords = browser.gamblingWords;
         file = null;
     }
 
@@ -91,6 +100,13 @@ final class Session {
     void applySettings() {
         blocker.enabled = store.on("block", true);
         blocker.allowed = store.allowedSites();
+    }
+
+    /** Hides gambling advertisements in every page of a view. The property turns that on and off for a page. */
+    String gamblingScript() {
+        String settings = "{on:" + blocker.enabled + ",off:" + new JSONArray(blocker.allowed) + "}";
+        return "if(window===top){const s=" + settings + ",h=location.hostname;Object.defineProperty(window,'__ingunAds',{value:(" + gamblingScript + ")('"
+            + gamblingWords + "',s.on&&!s.off.some(d=>h===d||h.endsWith('.'+d)))})}";
     }
 
     static boolean hasPrivate() {

@@ -14,9 +14,12 @@
 - แท็บ เปิดแท็บที่ปิดไปแล้วกลับมา คืนแท็บเดิมเมื่อเปิดโปรแกรม และหน้าต่างส่วนตัว
 - พักแท็บที่ไม่ได้ใช้โดยอัตโนมัติเพื่อคืนหน่วยความจำ เลือกได้สามระดับ: ประหยัดสุด สมดุล หรือปิด
 - บล็อกตัวติดตามและโฆษณา ปิดเป็นรายเว็บไซต์ได้
+- ซ่อนโฆษณาเว็บพนันในเว็บต่างๆ และกันหน้าเว็บเปิดเว็บพนันเอง การเข้าเว็บด้วยตัวเองไม่ถูกปิดกั้น
+- หยุดก่อนเข้าเว็บที่อยู่ในรายชื่อเว็บหลอกลวงและฟิชชิงกว่า 280,000 เว็บ รายชื่ออยู่ในแอป จึงไม่มีการส่งที่อยู่เว็บไปตรวจที่ใด
 - บุ๊กมาร์ก ประวัติ ค้นหาในหน้า ซูม พิมพ์ และเต็มจอ
 - ดาวน์โหลดพร้อมวงแหวนความคืบหน้าบนปุ่ม เมนู 5 ไฟล์ล่าสุด และหน้ารวมที่ค้นหาได้ (Windows และ macOS)
 - เลือกให้ถามที่เก็บไฟล์ก่อนดาวน์โหลดได้ โดยเริ่มที่โฟลเดอร์ที่เลือกครั้งล่าสุด
+- ถามความยินยอมก่อนเก็บรหัสผ่านและกุญแจตั้งแต่เปิดใช้ครั้งแรก เมื่อปิดภายหลังจะลบข้อมูลที่เก็บไว้ทันทีหลังผู้ใช้อ่านและยินยอม
 - บัญชีในเครื่องสำหรับรหัสผ่านและกุญแจต่างๆ แบบเข้ารหัส พร้อมรหัสกู้คืนและไฟล์สำรองที่ใช้ข้ามเครื่องได้
 - นำเข้าบุ๊กมาร์กและประวัติจาก Chrome, Edge, Brave, Vivaldi, Opera และ Firefox และรหัสผ่านจากไฟล์ CSV
 - แท็บที่ปักหมุดโหลดไว้ล่วงหน้าและกลับมาทันที ปิดได้ในการตั้งค่า
@@ -61,7 +64,7 @@
 
 ## Development
 
-`desktop/` is a Rust app (wry and tao) and `android/` is a Java app. Both read the tracker list in `shared/blocklist.txt`.
+`desktop/` is a Rust app (wry and tao) and `android/` is a Java app. Both read the lists and scripts in `shared/`.
 The presentation website lives in `website/`.
 
 ```sh
@@ -104,6 +107,13 @@ bundle. `cargo run --features installer --bin ingun-setup` shows the window on L
 On Windows and Linux the app shows PDF files with PDFium, which `python3 package/pdfium.py` (in `desktop/`) downloads and
 checks before a build. It runs in a separate process with few rights. A Windows release build fails without it. macOS uses
 WebKit's viewer, and Android uses the system's PDF reader in an isolated process.
+
+### Gambling advertisements and fraud sites
+
+`shared/gambling.js` runs in each page and hides links, pictures and frames that lead to a gambling site. `gambling.txt` lists
+the parts of addresses that give such a site away. `shared/crime.bin` holds 5-byte hashes of known scam, fraud and phishing
+hosts. `python3 shared/crime.py FOLDER` makes it again from the public domain lists of blocklistproject, without the million
+most visited sites. Run it before a release to bring the list up to date.
 
 ### The account file
 

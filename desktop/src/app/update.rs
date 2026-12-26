@@ -102,8 +102,8 @@ impl App {
         }
     }
 
-    /// Hides or shows the pages after an urgent update appeared or was put off.
-    fn update_covers(&mut self) {
+    /// Hides or shows the pages after a question that covers them appeared or was answered.
+    pub(super) fn show_pages_again(&mut self) {
         let tabs: Vec<_> = self.wins.iter().map(|w| (w.host.id, w.active)).collect();
         for (win, tab) in tabs {
             self.select(win, tab);
@@ -149,7 +149,7 @@ impl App {
                     if self.updates.is_blocking() {
                         self.load_update();
                         if !was {
-                            self.update_covers();
+                            self.show_pages_again();
                             self.show_update(None);
                         }
                     }
@@ -200,7 +200,7 @@ impl App {
             "later" if self.updates.step == "failed" => {
                 self.updates.waived = true;
                 self.changed = true;
-                self.update_covers();
+                self.show_pages_again();
             }
             "install" if self.updates.step == "ready" => {
                 let Some(release) = self.updates.release.clone() else { return };

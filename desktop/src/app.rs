@@ -1,6 +1,7 @@
 //! Windows, tabs and the commands that act on them.
 
 pub mod account;
+mod consent;
 mod document;
 mod downloads;
 mod picture;
@@ -9,7 +10,7 @@ pub mod update;
 
 use account::Account;
 use crate::{
-    Msg, Proxy, Source, TabId, WinId, address, import, menu, pdf, platform, running,
+    Msg, Proxy, Source, TabId, WinId, address, crime, import, menu, pdf, platform, running,
     store::{Bookmark, File, SavedTab, SavedWindow, Store, now},
     view::{self, Host},
 };
@@ -55,8 +56,10 @@ struct Tab {
     frozen: bool,
     muted: bool,
     playing: bool,
-    /// "crash" or "error" when the interface shows a message in place of the page.
+    /// "crash", "error" or "crime" when the interface shows a message in place of the page.
     problem: &'static str,
+    /// An address known for crime that was stopped, until it is clear whether the page itself was going there.
+    stopped: String,
     /// The PDF file the interface shows for this tab.
     pdf: Option<document::Shown>,
     /// The print page covers this tab.
@@ -92,6 +95,7 @@ impl Tab {
             muted: false,
             playing: false,
             problem: "",
+            stopped: String::new(),
             pdf: None,
             print: None,
             started: String::new(),
@@ -360,6 +364,8 @@ impl App {
             proxy: self.proxy.clone(),
             context: self.context.clone(),
             save_passwords: Cell::new(self.engine_saves_passwords()),
+            keep_forms: Cell::new(self.store.settings.may_keep_secrets()),
+            blocking: RefCell::new(self.blocking()),
             dark: Cell::new(dark),
             download_dir: RefCell::new(view::download_dir(&self.store.settings)),
             area: Cell::new(view::rect(0.0, 84.0, 1200.0, 716.0)),
@@ -531,7 +537,7 @@ impl App {
 
     /// Shows a tab, waking it if it sleeps.
     fn select(&mut self, win: WinId, id: TabId) {
-        let blocking = self.updates.is_blocking();
+        let blocking = self.win(win).is_some_and(|w| self.is_covered(w.host.private));
         let Some(w) = self.win_mut(win) else { return };
         if w.tab(id).is_none() {
             return;
@@ -1006,6 +1012,15 @@ impl App {
                 }
             }
             Msg::Crashed(id) => self.fail(id, "crash"),
+            Msg::Crime { id, url, popup } => self.crime(id, url, popup),
+            Msg::CrimeFrame(id, url, is_frame) => {
+                if let Some(tab) = self.tab_mut(id).filter(|t| t.stopped == url) {
+                    tab.stopped.clear();
+                    if !is_frame {
+                        self.show_crime(id, url);
+                    }
+                }
+            }
             #[cfg(target_os = "macos")]
             Msg::LoadFailed(id) => {
                 if self.active_downloads.values().any(|t| *t == id) {
@@ -1100,6 +1115,7 @@ impl App {
             tab.used = Instant::now();
             tab.frozen = false;
             tab.has_login = false;
+            tab.stopped.clear();
             tab.started = url.into();
             if !url.is_empty() && address::host(url) != address::host(&tab.url) {
                 tab.icon.clear();
@@ -1126,12 +1142,21 @@ impl App {
             }
             self.warm_pins();
         }
+        // The script knows the setting from when the view was made.
+        let blocks = self.blocks_on(url);
+        if let Some(tab) = self.tab_mut(id) {
+            tab.run(&view::ads(blocks));
+        }
         self.changed = true;
         self.session_changed = true;
     }
 
     fn fail(&mut self, id: TabId, problem: &'static str) {
         let Some(tab) = self.tab_mut(id) else { return };
+        if !tab.stopped.is_empty() {
+            let url = std::mem::take(&mut tab.stopped);
+            return self.show_crime(id, url);
+        }
         tab.drop_view();
         if std::mem::take(&mut tab.quiet) {
             // It gets another chance when the user opens it.
@@ -1140,6 +1165,47 @@ impl App {
             tab.problem = problem;
         }
         self.changed = true;
+    }
+
+    /// The engines of macOS and Linux do not say whether a frame inside the page was going there. The page itself
+    /// is not to blame for that, and the frame just stays empty.
+    fn crime(&mut self, id: TabId, url: String, popup: bool) {
+        if popup {
+            let Some(win) = self.owner(id) else { return };
+            if let Some(new) = self.add_tab(win, HOME, Some(id), true) {
+                self.show_crime(new, url);
+            }
+            return;
+        }
+        let proxy = self.proxy.clone();
+        let Some(tab) = self.tab_mut(id) else { return };
+        if cfg!(windows) {
+            return self.show_crime(id, url);
+        }
+        let Some(view) = &tab.view else { return };
+        let script = format!("[...document.querySelectorAll('iframe,frame')].some(f=>f.src==={})", json!(url));
+        tab.stopped.clone_from(&url);
+        let _ = view.evaluate_script_with_callback(&script, move |found| {
+            let _ = proxy.send_event(Msg::CrimeFrame(id, url.clone(), found == "true"));
+        });
+    }
+
+    fn show_crime(&mut self, id: TabId, url: String) {
+        let Some(tab) = self.tab_mut(id) else { return };
+        let before = std::mem::replace(&mut tab.url, url);
+        tab.drop_view();
+        if before != tab.url && before != HOME {
+            tab.earlier.push(before);
+        }
+        tab.title.clear();
+        tab.icon.clear();
+        tab.quiet = false;
+        tab.problem = "crime";
+        self.changed = true;
+        self.session_changed = true;
+        if let Some(win) = self.owner(id) {
+            self.show_again(win, id);
+        }
     }
 
     fn adopt(&mut self, opener: TabId, id: TabId, url: &str, background: bool) {
@@ -1177,6 +1243,7 @@ impl App {
             "thumbs": self.store.settings.pdf_thumbs,
         });
         let update = self.updates.state();
+        let consent = [false, true].map(|private| self.consent_state(private));
         for (win, downloads) in self.wins.iter_mut().zip(downloads) {
             let Some(tab) = win.tab(win.active) else { continue };
             let host = address::host(&tab.url).unwrap_or_default();
@@ -1205,6 +1272,7 @@ impl App {
                 "news": win.news,
                 "overlay": platform::OVERLAY,
                 "update": update,
+                "consent": consent[usize::from(win.host.private)],
                 "settings": settings,
             });
             let title = if tab.title.is_empty() { "IngUn Browser".into() } else { format!("{} - IngUn Browser", tab.title) };
@@ -1413,6 +1481,15 @@ impl App {
                 self.go(win, id, &url);
             }
             "reload" => self.reload(win, id, false),
+            // Back from the warning, wherever that is, or past it.
+            "leaveCrime" if w.tab(id).is_some_and(|t| t.can_go_back()) => self.back(win, id),
+            "leaveCrime" => self.go(win, id, HOME),
+            "passCrime" => {
+                if let Some(url) = w.tab(id).filter(|t| t.problem == "crime").map(|t| t.url.clone()) {
+                    crime::allow(&url);
+                    self.reload(win, id, false);
+                }
+            }
             "hardReload" => self.reload(win, id, true),
             "stop" => {
                 if let Some(tab) = w.tab_mut(id) {
@@ -1585,8 +1662,10 @@ impl App {
                     self.settings_changed();
                     self.reload_when_filtered = Some((win, active));
                     platform::prepare_filter(&self.store.settings, &self.proxy);
+                    self.blocking_changed();
                 }
             }
+            "consent" => self.consent_command(win, command),
             "update" => self.update_command(win, command),
             "defaultBrowser" => platform::default_browser_settings(),
             _ => {}
@@ -1617,7 +1696,8 @@ impl App {
 
     fn set(&mut self, key: &str, value: &Value) {
         let mut all = serde_json::to_value(&self.store.settings).unwrap_or_default();
-        if key == "zoom" || key == "block_off" && !value.is_array() || all.get(key).is_none() {
+        // What the user agreed to only changes through the question about it.
+        if matches!(key, "zoom" | "consent") || key == "block_off" && !value.is_array() || all.get(key).is_none() {
             return;
         }
         all[key] = value.clone();
@@ -1632,8 +1712,10 @@ impl App {
                 self.apply_theme();
             }
             "lang" => self.rebuild_menu_bar(),
-            "block" | "block_off" => platform::prepare_filter(&self.store.settings, &self.proxy),
-            "save_passwords" => self.password_setting_changed(),
+            "block" | "block_off" => {
+                platform::prepare_filter(&self.store.settings, &self.proxy);
+                self.blocking_changed();
+            }
             "download_dir" => {
                 for win in &self.wins {
                     win.host.download_dir.replace(view::download_dir(&self.store.settings));

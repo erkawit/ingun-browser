@@ -83,6 +83,7 @@ HIDDEN = "document.getElementById('update').hidden"
 def start(app, profile, *more):
     b = Browser(str(app), profile, *more)
     b.wait("start", lambda d: True)
+    b.send("consent", do="no")
     b.send("set", key="lang", value="th")
     b.wait("Thai", lambda d: d["dump"]["settings"]["thai"])
     return b

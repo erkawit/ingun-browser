@@ -20,7 +20,7 @@ function closeUpdate() {
   if (!update || state.update?.blocking) return;
   update = null;
   $('update').hidden = true;
-  $('update').className = '';
+  $('update').className = 'window';
   document.body.classList.remove('over');
   if (updatePlaced) post('update', { do: 'place', place: null });
   updatePlaced = '';
@@ -30,8 +30,6 @@ function closeUpdate() {
 function drawUpdate() {
   const now = state?.update, button = $('renew');
   button.hidden = !now;
-  // Nothing behind an urgent update can be used, not even by keyboard.
-  $('chrome').inert = $('page').inert = !!now?.blocking;
   if (!now) return closeUpdate();
   const loading = now.step === 'loading';
   button.querySelector('b').textContent = loading ? updatePercent + '%' : t('updateNow');
@@ -49,8 +47,8 @@ function drawUpdate() {
   if (updateTab !== state.active) { if (!now.blocking) return closeUpdate(); updateTab = state.active; }
   const box = $('update'), key = [now.step, now.blocking, thai].join();
   if (box.dataset.step !== key) { box.dataset.step = key; fillUpdate(box, now); }
-  box.className = now.blocking ? 'blocking' : state.overlay || covered() ? '' : 'flow';
-  box.style.top = box.className ? '' : $('chrome').offsetHeight + 'px';
+  box.className = 'window' + (now.blocking ? ' blocking' : state.overlay || covered() ? '' : ' flow');
+  box.style.top = box.className !== 'window' ? '' : $('chrome').offsetHeight + 'px';
   box.hidden = false;
   layout();
   placeUpdate();
@@ -79,7 +77,7 @@ function fillUpdate(box, now) {
 }
 // Asks the app to let the page make room for the window.
 function placeUpdate() {
-  if ($('update').className || covered()) {
+  if ($('update').className !== 'window' || covered()) {
     if (updatePlaced) { updatePlaced = ''; document.body.classList.remove('over'); post('update', { do: 'place', place: null }); }
     return;
   }

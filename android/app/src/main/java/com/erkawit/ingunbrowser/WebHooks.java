@@ -44,8 +44,12 @@ final class WebHooks {
 
         @Override
         public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-            if (request.isForMainFrame()) return null;
             String host = Address.host(request.getUrl().toString());
+            if (browser.session.crime.stops(host)) {
+                if (request.isForMainFrame()) view.post(() -> browser.stopped(tab, request.getUrl().toString()));
+                return Blocker.empty();
+            }
+            if (request.isForMainFrame()) return null;
             return browser.session.blocker.blocks(host, Address.host(tab.url)) ? Blocker.empty() : null;
         }
 
@@ -53,6 +57,11 @@ final class WebHooks {
         public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
             Uri uri = request.getUrl();
             String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(java.util.Locale.ROOT);
+            // Asked here too, because an address that a site sends on to is not asked about above.
+            if (request.isForMainFrame() && browser.session.crime.stops(Address.host(uri.toString()))) {
+                browser.stopped(tab, uri.toString());
+                return true;
+            }
             if (Arrays.asList("http", "https", "about", "data", "blob", "javascript").contains(scheme)) return false;
             if (request.isForMainFrame() && (request.hasGesture() || request.isRedirect())) openApp(view, uri.toString(), scheme);
             return true;
@@ -93,6 +102,7 @@ final class WebHooks {
         public void onPageStarted(WebView view, String url, Bitmap icon) {
             tab.url = url;
             tab.hasLogin = false;
+            if (tab.crime != null && !browser.session.crime.stops(Address.host(url))) browser.stopped(tab, null);
             browser.started(tab);
             browser.changed(tab);
         }
@@ -100,17 +110,19 @@ final class WebHooks {
         @Override
         public void doUpdateVisitedHistory(WebView view, String url, boolean reload) {
             tab.url = url;
-            if (!tab.isPrivate && !reload && Address.isWeb(url)) browser.session.store.visit(url, view.getTitle());
+            if (!tab.isPrivate && !reload && Address.isWeb(url) && !browser.session.crime.stops(Address.host(url))) browser.session.store.visit(url, view.getTitle());
             browser.changed(tab);
         }
 
         @Override
         public void onPageFinished(WebView view, String url) {
+            browser.block(tab);
             browser.changed(tab);
         }
 
         @Override
         public void onPageCommitVisible(WebView view, String url) {
+            browser.block(tab);
             browser.visible(tab);
         }
 
