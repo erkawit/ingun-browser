@@ -1,0 +1,21 @@
+name: Download probe
+on:
+  push:
+    branches: ["claude/project-thread-1zz6ar"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - run: python desktop/package/pdfium.py
+      - run: cargo build --locked --features testing
+        working-directory: desktop
+      - run: |
+          python tests/probe.py target/debug/ingun-browser.exe
+        working-directory: desktop
+        timeout-minutes: 25
+        env:
+          PYTHONIOENCODING: utf-8

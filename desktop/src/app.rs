@@ -1683,7 +1683,7 @@ impl App {
                 self.refresh("history");
             }
             "clear" => self.clear(command),
-            "shelf" | "downloadOpen" | "downloadShow" | "downloadGive" | "downloadStop" | "downloadRemove" => self.download_command(win, command),
+            "shelf" | "downloadOpen" | "downloadShow" | "downloadGive" | "downloadStop" | "downloadKeep" | "probeCancel" | "downloadRemove" => self.download_command(win, command),
             "pickFolder" => {
                 let host = w.host.clone();
                 if let Some(folder) = platform::pick_folder(&host.window, &view::download_dir(&self.store.settings)) {

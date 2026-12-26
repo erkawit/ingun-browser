@@ -215,6 +215,7 @@ impl App {
                 Look::Unmarked if alone => ("done", 2000),
                 _ => continue,
             };
+            eprintln!("PROBE look {id} {state} alone={alone} {:?}", since.elapsed());
             if since.elapsed() >= Duration::from_millis(wait) && !self.held.contains(id) {
                 over.push((*id, state));
             }
@@ -335,6 +336,7 @@ impl App {
                 self.refresh("downloads");
             }
             "downloadKeep" if self.held.contains(&id) => self.keep(id),
+            "probeCancel" => running::stop(id),
             "downloadStop" if self.active_downloads.contains_key(&id) => {
                 self.stopped.push((download.url.clone(), Instant::now()));
                 running::stop(id);
