@@ -231,9 +231,8 @@ public class BrowserActivity extends Activity {
                 address.setText(session.active.url);
                 address.selectAll();
                 suggest();
-            } else {
-                refresh();
             }
+            refresh();
         });
         address.addTextChangedListener(new TextWatcher() {
             @Override
