@@ -765,18 +765,25 @@ def main():
         """Documents from links that open a tab, a connection that breaks and a program that SmartScreen does not know."""
         if not (WINDOWS or MAC):
             return
-        b.open(site + "/two", "Two")
+
+        def fresh(n):
+            # The engine asks before a page saves a second file without a click of a person.
+            b.send("go", text=f"{site}/two?{n}")
+            b.wait("a new page", lambda d: tab(d)["url"].endswith(f"/two?{n}") and tab(d)["title"] == "Two" and not tab(d)["loading"])
+
         entries = lambda d, name: [x for x in d["downloads"] if pathlib.Path(x["path"]).name == name]
         done = lambda name: b.wait(name, lambda d: [x["state"] for x in entries(d, name)] == ["done"])
         link = lambda path, more="": b.eval(f"(()=>{{const a=document.createElement('a');a.href='{path}';{more}document.body.append(a);a.click()}})(),1")
         form = lambda path: b.eval(f"(()=>{{const f=document.createElement('form');f.method='post';f.target='_blank';f.action='{path}';document.body.append(f);f.submit()}})(),1")
         for name, get in (("letter.docx", lambda p: link(p, "a.target='_blank';")), ("sheet.xlsx", link), ("old.xls", lambda p: link(p, "a.target='_blank';")), ("report.xlsx", form)):
+            fresh(name)
             get("/once/" + name)
             done(name)
             assert (downloads / name).stat().st_size == 5000
             b.wait("back at the page", lambda d: len(d["dump"]["tabs"]) == 1 and tab(d)["title"] == "Two" and d["dump"]["downloads"] == 0)
         if MAC:
             return
+        fresh("broken")
         link("/broken.xlsx")
         done("broken.xlsx")
         assert (downloads / "broken.xlsx").stat().st_size == 4 * STEP
@@ -787,6 +794,7 @@ def main():
         for name, more in (("setup.exe", ""), ("tool.exe", "a.target='_blank';"), ("bad.exe", "")):
             b.send("select", id=page)
             b.wait("the page", lambda d: d["dump"]["active"] == page)
+            fresh(name)
             link("/files/" + name, more)
             time.sleep(1.5)
             b.send("select", id=files)
