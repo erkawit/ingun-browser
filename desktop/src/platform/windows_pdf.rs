@@ -222,6 +222,20 @@ pub fn hook_pdf(webview: &ICoreWebView2) -> Result<()> {
         }
         Ok(())
     }));
+    if let Ok(v) = webview.cast::<ICoreWebView2_26>() {
+        let check = SaveFileSecurityCheckStartingEventHandler::create(Box::new(|_, args| {
+            if let Some(args) = args {
+                eprintln!("PROBE security check ext={} path={}", text(|p| unsafe { args.FileExtension(p) }), text(|p| unsafe { args.FilePath(p) }));
+                if std::env::var("INGUN_SUPPRESS").is_ok() {
+                    unsafe { args.SetSuppressDefaultPolicy(true)? };
+                }
+            }
+            Ok(())
+        }));
+        unsafe { v.add_SaveFileSecurityCheckStarting(&check, &mut 0)? };
+    } else {
+        eprintln!("PROBE no _26");
+    }
     unsafe { webview.cast::<ICoreWebView2_4>()?.add_DownloadStarting(&handler, &mut 0) }
 }
 

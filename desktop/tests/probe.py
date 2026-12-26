@@ -30,6 +30,10 @@ class H(http.server.BaseHTTPRequestHandler):
         if path.startswith("/ref/"):
             if "/page" not in (self.headers.get("Referer") or ""): return out(403,"text/html",b"<title>NoRef</title>")
             return out(200,kind,body,Content_Disposition=f'attachment; filename="{name}"')
+        if path.startswith("/slow/"):
+            self.send_response(200); self.send_header("Content-Type",kind); self.send_header("Content-Length","500000"); self.send_header("Content-Disposition",f'attachment; filename="{name}"'); self.end_headers()
+            for _ in range(5): self.wfile.write(b"x"*100000); self.wfile.flush(); time.sleep(1)
+            return
         if path.startswith("/cut/"):
             r=self.headers.get("Range"); data=b"x"*400000
             if r:
@@ -63,24 +67,20 @@ def main():
         time.sleep(.5)
     link=lambda u,t="":f"(()=>{{const a=document.createElement('a');a.href='{u}';{t}document.body.append(a);a.click()}})()"
     new="a.target='_blank';"
-    for e in ("docx","xlsx","doc","xls","exe","msi","zip","csv"):
-        case(f"plain {e}",link(f"/plain/p.{e}"))
-        case(f"attachment {e}",link(f"/att/a.{e}"))
-        case(f"new tab {e}",link(f"/att/n.{e}",new))
-    for e in ("xlsx","exe"):
-        case(f"one time, same tab {e}",link(f"/once/s.{e}"))
-        case(f"one time, new tab {e}",link(f"/once/n.{e}",new))
-        case(f"referer, new tab {e}",link(f"/ref/n.{e}",new))
-        case(f"cut {e}",link(f"/cut/c.{e}"),25)
     form=lambda t,u:f"(()=>{{const f=document.createElement('form');f.method='post';f.action='{u}';f.target='{t}';document.body.append(f);f.submit()}})()"
-    case("post same",form("","/att/post.xlsx")); case("post new tab",form("_blank","/att/post2.xlsx"))
-    case("iframe",f"(()=>{{const f=document.createElement('iframe');f.src='/att/frame.xlsx';document.body.append(f)}})()")
-    case("blob",link("x","a.href=URL.createObjectURL(new Blob(['x'.repeat(5000)],{type:'"+XLSX+"'}));a.download='blob.xlsx';"))
-    case("blob revoked",link("x","const u=a.href=URL.createObjectURL(new Blob(['x'.repeat(5000)]));a.download='blob2.xlsx';setTimeout(()=>URL.revokeObjectURL(u),0);"))
-    case("data",link("data:application/octet-stream;base64,AAAA","a.download='data.xlsx';"))
-    case("download attr",link("/plain/attr.docx","a.download='';"))
-    case("two of one name","fetch('/page');"+link("/att/same.xlsx")+";setTimeout(()=>"+link("/att/same.xlsx")+",30)")
-    for u in ("https://www.7-zip.org/a/7z2408-x64.exe","https://github.com/notepad-plus-plus/notepad-plus-plus/releases/download/v8.7.1/npp.8.7.1.Installer.x64.exe","https://www.python.org/ftp/python/3.13.1/python-3.13.1-amd64.exe","https://the.earth.li/~sgtatham/putty/latest/w64/putty-64bit-0.83-installer.msi","https://calibre-ebook.com/downloads/demos/demo.docx","https://go.microsoft.com/fwlink/?LinkID=521962"):
-        case("real "+u,link(u),60); case("real new tab "+u,link(u,new),60)
+    shots=os.path.abspath("../shots"); os.makedirs(shots,exist_ok=True); tag=sys.argv[2]
+    case("exe same",link("/att/a.exe"),25); e2e.screenshot(shots,tag+"-exe")
+    case("exe plain octet",link("/att/a2.exe"),12)
+    case("msi same",link("/att/a.msi"),12)
+    case("exe new tab",link("/att/n.exe",new),12)
+    case("bat",link("/att/x.bat"),12); case("docm",link("/att/x.docm"),12); case("xlsm",link("/att/x.xlsm"),12); case("jar",link("/att/x.jar"),12)
+    case("slow",link("/slow/s.xlsx"),12)
+    case("post new tab",form("_blank","/att/post2.xlsx"),12)
+    case("cut",link("/cut/c.xlsx"),15)
+    for i in range(6):
+        case("plain new tab docx %d"%i,link("https://calibre-ebook.com/downloads/demos/demo.docx",new),12)
+        case("local plain new tab %d"%i,link(f"/plain/t{i}.docx",new),12)
+    for u in ("https://github.com/erkawit/ingun-browser/releases/download/v0.5.0/IngUn-Browser-Setup-x64.exe","https://github.com/upx/upx/releases/download/v4.2.4/upx-4.2.4-win64.zip","https://github.com/jqlang/jq/releases/download/jq-1.7.1/jq-windows-i386.exe","https://github.com/BurntSushi/ripgrep/releases/download/14.1.1/ripgrep_14.1.1-1_amd64.deb"):
+        case("real "+u,link(u),45); e2e.screenshot(shots,tag+"-real")
     b.quit()
 main()

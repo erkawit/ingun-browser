@@ -306,6 +306,15 @@ impl Transfer for Operation {
     fn bytes(&self) -> (u64, u64) {
         let (mut got, mut all) = (0, 0);
         let _ = unsafe { self.BytesReceived(&mut got).and_then(|()| self.TotalBytesToReceive(&mut all)) };
+        thread_local! { static LAST: RefCell<std::collections::HashMap<String, String>> = RefCell::new(Default::default()); }
+        let mut state = Default::default();
+        let read = unsafe { self.State(&mut state) };
+        let path = string(|p| unsafe { self.ResultFilePath(p) });
+        let folder = Path::new(&path).parent().and_then(|d| std::fs::read_dir(d).ok()).map(|d| d.flatten().filter(|f| f.metadata().is_ok_and(|m| m.modified().is_ok_and(|t| t.elapsed().unwrap_or_default().as_secs() < 90))).map(|f| (f.file_name(), f.metadata().map(|m| m.len()).unwrap_or(0))).collect::<Vec<_>>());
+        let now = format!("PROBE poll state={} {read:?} got={got} all={all} {path} folder={folder:?}", state.0);
+        if LAST.with_borrow_mut(|l| l.insert(path, now.clone())) != Some(now.clone()) {
+            eprintln!("{now}");
+        }
         (got.max(0) as u64, all.max(0) as u64)
     }
 
