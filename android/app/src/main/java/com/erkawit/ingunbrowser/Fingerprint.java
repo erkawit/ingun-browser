@@ -31,6 +31,16 @@ final class Fingerprint {
 
     private Fingerprint() {}
 
+    static void forget() {
+        try {
+            java.security.KeyStore keys = java.security.KeyStore.getInstance("AndroidKeyStore");
+            keys.load(null);
+            keys.deleteEntry(KEY);
+        } catch (java.security.GeneralSecurityException | java.io.IOException e) {
+            android.util.Log.w("IngUn", "could not delete the fingerprint key", e);
+        }
+    }
+
     static boolean available(Activity activity) {
         return Build.VERSION.SDK_INT >= 30
             && activity.getSystemService(BiometricManager.class).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS;

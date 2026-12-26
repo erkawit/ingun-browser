@@ -118,6 +118,11 @@ final class AccountPage {
     // ---- Without an account ----
 
     private void showStart(LinearLayout content) {
+        if (!Consent.given(browser.session.store)) {
+            note(content, browser.getString(R.string.consent_first));
+            button(content, R.string.consent_yes, () -> Consent.ask(browser, this::show));
+            return;
+        }
         note(content, browser.getString(R.string.account_lead));
         EditText name = field(content, R.string.account_name, false);
         EditText password = field(content, R.string.account_password, true);

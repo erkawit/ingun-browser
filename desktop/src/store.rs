@@ -36,7 +36,8 @@ pub struct Settings {
     pub bookmark_bar: bool,
     /// Small pictures of the pages next to a PDF.
     pub pdf_thumbs: bool,
-    pub save_passwords: bool,
+    /// Whether the user lets the browser keep passwords and keys: "yes", "no" or empty until they were asked.
+    pub consent: String,
     /// Empty means the system download folder.
     pub download_dir: String,
     /// Ask where each file goes, starting in the folder that was chosen last.
@@ -62,7 +63,7 @@ impl Default for Settings {
             block_off: Vec::new(),
             bookmark_bar: true,
             pdf_thumbs: true,
-            save_passwords: true,
+            consent: String::new(),
             download_dir: String::new(),
             ask_where: false,
             last_dir: String::new(),
@@ -123,6 +124,22 @@ pub struct SavedTab {
 pub struct SavedWindow {
     pub tabs: Vec<SavedTab>,
     pub active: usize,
+}
+
+impl SavedWindow {
+    /// Adds addresses as tabs, in front of the ones that are there. They take the place of a start page.
+    pub fn show(&mut self, urls: impl Iterator<Item = String>) {
+        for url in urls {
+            let tab = SavedTab { url, ..SavedTab::default() };
+            match self.tabs.get_mut(self.active) {
+                Some(now) if now.url == crate::app::HOME && !now.pinned => *now = tab,
+                _ => {
+                    self.tabs.push(tab);
+                    self.active = self.tabs.len() - 1;
+                }
+            }
+        }
+    }
 }
 
 #[derive(Clone, Copy)]

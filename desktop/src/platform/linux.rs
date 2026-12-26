@@ -245,6 +245,11 @@ pub fn write_secret(text: &str) {
     write_clipboard(text);
 }
 
+/// WebKit keeps no passwords of its own here.
+pub fn forget_passwords(_view: &WebView) {}
+
+pub fn forget_device_key() {}
+
 pub fn has_device_key() -> bool {
     false
 }

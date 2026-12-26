@@ -1,50 +1,36 @@
 {
-  "version": "0.4.0",
+  "version": "0.5.0",
   "safe": "0.3.2",
   "notes": {
     "th": [
       {
-        "title": "การอัปเดต",
+        "title": "ความปลอดภัย",
         "items": [
-          "แจ้งเมื่อมีรุ่นใหม่ด้วยปุ่มที่มุมขวาบน พร้อมรายละเอียดของรุ่น",
-          "ดาวน์โหลดและอัปเดตได้ในโปรแกรม หรือเก็บไว้อัปเดตภายหลัง",
-          "แพตช์ความปลอดภัยติดตั้งก่อนใช้งานต่อ"
+          "หยุดก่อนเข้าเว็บที่อยู่ในรายชื่อเว็บหลอกลวงและฟิชชิง พร้อมหน้าเตือน",
+          "ซ่อนโฆษณาเว็บพนันในเว็บต่างๆ และกันหน้าเว็บเปิดเว็บพนันเอง"
         ]
       },
       {
-        "title": "การดาวน์โหลด",
+        "title": "รหัสผ่านและกุญแจ",
         "items": [
-          "เมนูดาวน์โหลดเปิดขึ้นเองเมื่อเริ่มดาวน์โหลด รวมถึงลิงก์ไฟล์ที่กดจากโปรแกรมอื่น",
-          "เลือกให้ถามที่เก็บไฟล์ก่อนดาวน์โหลดได้ในการตั้งค่า โดยเริ่มที่โฟลเดอร์ล่าสุด"
-        ]
-      },
-      {
-        "title": "การตั้งค่า",
-        "items": [
-          "หน้าตั้งค่าแบบใหม่ แบ่งหมวดด้านซ้าย และเลือกธีมจากภาพตัวอย่าง"
+          "ถามความยินยอมตั้งแต่เปิดใช้ครั้งแรก ก่อนเก็บรหัสผ่าน กุญแจ หรือข้อมูลแบบฟอร์ม",
+          "เปลี่ยนใจได้ทุกเมื่อในการตั้งค่า เมื่อปิดจะลบข้อมูลที่เก็บไว้ทันที หลังจากคุณอ่านและยินยอม"
         ]
       }
     ],
     "en": [
       {
-        "title": "Updates",
+        "title": "Safety",
         "items": [
-          "A button at the top right tells you about new versions and what changed",
-          "Download and update inside the app, or keep it for later",
-          "Security patches are installed before you carry on"
+          "Stops before sites on a list of fraud and phishing sites, with a warning page",
+          "Hides gambling advertisements on websites and stops pages from opening gambling sites by themselves"
         ]
       },
       {
-        "title": "Downloads",
+        "title": "Passwords and keys",
         "items": [
-          "The download menu opens by itself when a download starts, also for file links from other apps",
-          "A setting asks where to save each file, starting in the folder you chose last"
-        ]
-      },
-      {
-        "title": "Settings",
-        "items": [
-          "A new settings page with sections on the left and theme previews"
+          "Asks for your consent at the first start, before it keeps passwords, keys or form entries",
+          "You can change this at any time in the settings. Turning it off deletes what was kept at once, after you read and agree"
         ]
       }
     ]

@@ -9,7 +9,13 @@ shot() { sleep "${2:-3}"; adb exec-out screencap -p > "$out/$1.png"; }
 adb install -r "$apk"
 adb logcat -c
 adb shell am start -W -n $app/.BrowserActivity
-shot home-light 5
+shot first-question 5
+# The question about keeping passwords stays until it is answered.
+adb shell uiautomator dump /sdcard/window.xml
+place=$(adb shell cat /sdcard/window.xml | tr '>' '\n' | grep -i 'text="do not keep them"' | sed 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\].*/\1 \2/')
+test -n "$place"
+adb shell input tap $(echo "$place" | awk '{print $1 + 30, $2 + 30}')
+shot home-light 2
 adb shell am start -W -a android.intent.action.VIEW -d https://example.com/ $app
 shot page 8
 adb shell cmd uimode night yes

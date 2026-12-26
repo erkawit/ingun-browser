@@ -35,11 +35,10 @@ const TEXT = {
   memoryNote: ['แท็บที่พักจะคืน RAM และโหลดใหม่เมื่อคลิก แท็บที่กำลังเล่นเสียงหรือมีข้อความที่พิมพ์ค้างไว้จะไม่ถูกพัก', 'A sleeping tab gives its memory back and reloads when you click it. Tabs that play sound or hold text you typed stay awake.'],
   readyPins: ['เตรียมแท็บที่ปักหมุดไว้ให้พร้อม', 'Keep pinned tabs ready'], readyPinsNote: ['โหลดแท็บที่ปักหมุดตั้งแต่เปิดโปรแกรม แล้วหยุดไว้ใน RAM เมื่อไม่ได้ใช้ คลิกแล้วขึ้นทันที แต่ใช้ RAM เพิ่มตามจำนวนแท็บ', 'Loads pinned tabs at the start and pauses them in memory while unused. They open at once, but each one uses memory.'],
   max: ['ประหยัดที่สุด', 'Save the most'], maxNote: ['พักหลังไม่ใช้ 1 นาที', 'After 1 minute unused'], balanced: ['สมดุล', 'Balanced'], balancedNote: ['พักหลังไม่ใช้ 5 นาที', 'After 5 minutes unused'], off: ['ไม่พักแท็บ', 'Never'], offNote: ['ทุกแท็บทำงานตลอด', 'Every tab keeps working'],
-  barNote: ['แสดงบุ๊กมาร์กใต้ช่องที่อยู่', 'Shows bookmarks under the address bar'], restoreNote: ['กลับมาทำงานต่อจากครั้งก่อน', 'Carry on where you left off'], passwordsNote: ['ถามก่อนบันทึกทุกครั้ง', 'Always asks before it saves'], tagline: ['เบราว์เซอร์ที่เบา ลื่น และเก็บข้อมูลไว้ในเครื่องของคุณ', 'A light, smooth browser that keeps your data on your own device'], defaultNote: ['เปิดลิงก์จากโปรแกรมอื่นใน IngUn เสมอ', 'Open links from other apps in IngUn'],
+  barNote: ['แสดงบุ๊กมาร์กใต้ช่องที่อยู่', 'Shows bookmarks under the address bar'], restoreNote: ['กลับมาทำงานต่อจากครั้งก่อน', 'Carry on where you left off'], tagline: ['เบราว์เซอร์ที่เบา ลื่น และเก็บข้อมูลไว้ในเครื่องของคุณ', 'A light, smooth browser that keeps your data on your own device'], defaultNote: ['เปิดลิงก์จากโปรแกรมอื่นใน IngUn เสมอ', 'Open links from other apps in IngUn'],
   browsing: ['การใช้งาน', 'Browsing'], engine: ['เครื่องมือค้นหา', 'Search engine'], homepage: ['หน้าแรก', 'Home page'], homepageNote: ['เว้นว่างเพื่อใช้หน้าเริ่มต้นของ IngUn', 'Leave empty for the IngUn start page'],
   restore: ['เปิดแท็บเดิมเมื่อเริ่มโปรแกรม', 'Reopen my tabs on start'], downloadDir: ['โฟลเดอร์ดาวน์โหลด', 'Download folder'], askWhere: ['ถามที่เก็บไฟล์ก่อนดาวน์โหลด', 'Ask where to save each file'], askWhereNote: ['เริ่มที่โฟลเดอร์ที่เลือกครั้งล่าสุด โฟลเดอร์ดาวน์โหลดด้านบนไม่เปลี่ยนตาม', 'Starts in the folder you chose last. The download folder above stays the same'], choose: ['เลือก…', 'Choose…'],
   privacy: ['ความเป็นส่วนตัว', 'Privacy'], block: ['บล็อกโฆษณาและตัวติดตาม', 'Block ads and trackers'], blockNote: ['ช่วยให้เว็บโหลดเร็วขึ้นและใช้ RAM น้อยลง ปิดเฉพาะบางเว็บได้ที่รูปโล่', 'Pages load faster and use less memory. Use the shield button to turn it off for one site.'],
-  passwords: ['เสนอให้จำรหัสผ่าน', 'Offer to save passwords'],
   account: ['บัญชีและรหัสผ่าน', 'Account and passwords'], fillLogin: ['กรอกรหัสผ่านที่บันทึกไว้', 'Fill in a saved password'], openAccount: ['เปิดหน้าบัญชี', 'Open account'],
   accountLead: ['บัญชีนี้อยู่ในเครื่องนี้เท่านั้น ใช้เก็บรหัสผ่านและกุญแจต่างๆ แบบเข้ารหัส ไม่มีการส่งไปที่เซิร์ฟเวอร์ใด', 'This account exists only on this computer. It keeps passwords and keys encrypted and sends nothing to any server.'],
   create: ['สร้างบัญชี', 'Create account'], restoreAccount: ['กู้คืนจากไฟล์สำรอง', 'Restore from a backup'], accountName: ['ชื่อบัญชี', 'Account name'],
@@ -66,6 +65,29 @@ const TEXT = {
   askSave: ['บันทึกรหัสผ่านของ', 'Save the password for'], askUpdate: ['อัปเดตรหัสผ่านของ', 'Update the password for'], askUnlock: ['ปลดล็อกบัญชีเพื่อกรอกรหัสผ่าน', 'Unlock the account to fill in the password'], askWhich: ['เลือกบัญชีที่จะกรอก', 'Choose a login to fill in'], askNone: ['ยังไม่มีรหัสผ่านของเว็บนี้', 'No password saved for this site'], never: ['ไม่บันทึกของเว็บนี้', 'Never for this site'], notNow: ['ไม่ใช่ตอนนี้', 'Not now'],
   importFrom: ['นำเข้าจากเบราว์เซอร์อื่น', 'Import from another browser'], importNote: ['บุ๊กมาร์กและประวัติ', 'Bookmarks and history'], importNone: ['ไม่พบเบราว์เซอร์อื่นในเครื่องนี้ นำเข้าไฟล์บุ๊กมาร์กได้ในหน้าบุ๊กมาร์ก', 'No other browser found on this computer. You can import a bookmarks file on the bookmarks page.'], importStart: ['ย้ายมาจากเบราว์เซอร์อื่น? นำเข้าบุ๊กมาร์กและประวัติได้เลย', 'Coming from another browser? Bring your bookmarks and history along.'], importPass: ['นำเข้ารหัสผ่าน', 'Import passwords'], imported: ['นำเข้าแล้ว', 'Imported'],
   clearAll: ['ล้างข้อมูลการท่องเว็บ', 'Clear browsing data'], clearNote: ['ลบประวัติ รายการดาวน์โหลด คุกกี้ และแคช คุณจะออกจากระบบทุกเว็บ', 'Deletes history, the download list, cookies and cache. You will be signed out of all sites.'], clearNow: ['ล้างข้อมูล', 'Clear data'], sure: ['กดอีกครั้งเพื่อยืนยัน', 'Click again to confirm'], cleared: ['ล้างแล้ว', 'Cleared'],
+  crime: ['หยุดไว้ก่อน เว็บนี้อยู่ในรายชื่อเว็บหลอกลวง', 'Stopped. This site is on a list of fraud sites'],
+  crimeNote: ['มีรายงานว่าเว็บนี้ใช้หลอกเอาเงิน รหัสผ่าน หรือข้อมูลส่วนตัว IngUn ยังไม่ได้เปิดเว็บและไม่ได้ส่งข้อมูลใดไป', 'It was reported for taking money, passwords or personal data by deceit. IngUn did not open it and sent nothing to it.'],
+  leaveCrime: ['ออกจากหน้านี้', 'Leave this page'], passCrime: ['รายชื่ออาจผิดได้ เข้าเว็บนี้เฉพาะครั้งนี้', 'The list can be wrong. Open the site this time'],
+  consentTitle: ['ให้ IngUn เก็บรหัสผ่านและกุญแจของคุณไหม', 'May IngUn keep your passwords and keys?'],
+  consentLead: ['IngUn จะเก็บชื่อผู้ใช้ รหัสผ่าน กุญแจ (key) และข้อมูลที่กรอกในแบบฟอร์ม ก็ต่อเมื่อคุณอนุญาตเท่านั้น', 'IngUn keeps user names, passwords, keys and what you type in forms only if you allow it.'],
+  consentWhere: ['เก็บไว้ในเครื่องนี้เท่านั้น ไม่ส่งไปที่เซิร์ฟเวอร์ใด', 'They stay on this computer and are not sent to any server.'],
+  consentEach: ['ถึงอนุญาตแล้ว ก็ยังถามก่อนบันทึกรหัสผ่านทุกครั้ง', 'Even then, it asks before it saves each password.'],
+  consentStop: ['เปลี่ยนใจได้ทุกเมื่อในหน้าตั้งค่า แต่เมื่อปิด ข้อมูลที่เก็บไว้จะถูกลบทันทีและกู้คืนไม่ได้', 'You can change this at any time in the settings. Turning it off deletes everything kept, at once and for good.'],
+  consentNo: ['ถ้าไม่อนุญาต ยังใช้งานได้ครบทุกอย่าง เพียงแต่ต้องกรอกรหัสผ่านเองทุกครั้ง', 'Without it everything else works. You just type your passwords yourself.'],
+  consentRefuse: ['ไม่ให้เก็บ', 'Do not keep them'], consentAllow: ['อนุญาตให้เก็บ', 'Allow'],
+  consentSetting: ['เก็บรหัสผ่านและกุญแจ', 'Keep passwords and keys'], consentSettingNote: ['เก็บในเครื่องนี้และถามก่อนบันทึกทุกครั้ง เมื่อปิดจะลบข้อมูลที่เก็บไว้ทันที', 'On this computer only, and asks before each one. Turning it off deletes what was kept at once.'],
+  consentFirst: ['ตอนนี้ IngUn ไม่เก็บรหัสผ่านหรือกุญแจใดๆ ถ้าต้องการใช้บัญชี ให้อนุญาตก่อน', 'IngUn does not keep any passwords or keys now. Allow it first to use an account.'],
+  consentFailed: ['ลบบัญชีไม่สำเร็จ จึงยังไม่ได้ปิดการเก็บ ลองใหม่อีกครั้ง', 'The account could not be deleted, so nothing was turned off. Try again.'],
+  stopTitle: ['ปิดการเก็บและลบข้อมูลที่เก็บไว้', 'Stop keeping and delete what was kept'],
+  stopLead: ['อ่านให้ครบก่อนยืนยัน เมื่อกดลบ สิ่งเหล่านี้จะเกิดขึ้นทันที', 'Read all of this first. When you confirm, this happens at once:'],
+  stopAccount: ['บัญชี “{}” ถูกลบ พร้อมรหัสผ่าน กุญแจ และโน้ตทั้งหมดในบัญชี', 'The account “{}” is deleted, with all passwords, keys and notes in it.'],
+  stopEngine: ['รหัสผ่านและข้อมูลแบบฟอร์มที่เบราว์เซอร์จำไว้ถูกลบ', 'Passwords and form entries that the browser remembered are deleted.'],
+  stopLater: ['จะไม่มีการเสนอให้บันทึกรหัสผ่านอีก จนกว่าคุณจะเปิดใหม่', 'Saving passwords is not offered again until you turn it back on.'],
+  stopForever: ['ข้อมูลที่ลบแล้วกู้คืนไม่ได้ แม้เปิดการเก็บใหม่ภายหลัง', 'What is deleted cannot be brought back, not even by turning this on again.'],
+  stopBackup: ['ไฟล์สำรองที่คุณสร้างไว้จะไม่ถูกลบ อยู่ที่ {}', 'The backup file you made is not deleted. It is at {}'],
+  stopNoBackup: ['คุณยังไม่มีไฟล์สำรอง ถ้ายังต้องใช้รหัสเหล่านี้ ให้ยกเลิกแล้วสร้างไฟล์สำรองในหน้าบัญชีก่อน', 'You have no backup. If you still need these passwords, cancel and make one on the account page first.'],
+  stopKeeps: ['บุ๊กมาร์ก ประวัติ และเว็บที่เข้าสู่ระบบค้างไว้ไม่ได้รับผลกระทบ', 'Bookmarks, history and the sites you are signed in to are not affected.'],
+  stopAgree: ['ฉันอ่านครบแล้ว และยินยอมให้ลบข้อมูลเหล่านี้ทันที', 'I have read this and agree that these are deleted now'], stopNow: ['ปิดการเก็บและลบ', 'Turn off and delete'], stopCancel: ['ยกเลิก เก็บไว้เหมือนเดิม', 'Cancel and keep them'],
   updates: ['การอัปเดต', 'Updates'], updatesNote: ['ตรวจหารุ่นใหม่ให้เองทุก 6 ชั่วโมง', 'Looks for new versions every 6 hours'], checkUpdate: ['ตรวจหาอัปเดต', 'Check for updates'], checkingUpdate: ['กำลังตรวจ…', 'Checking…'],
   updateNone: ['ใช้รุ่นล่าสุดอยู่แล้ว', 'You have the latest version'], updateFound: ['มีรุ่นใหม่', 'A new version is available'], updateOffline: ['ตรวจไม่ได้ ลองใหม่ภายหลัง', 'Could not check. Try again later'],
   newVersion: ['มีรุ่นใหม่พร้อมใช้งาน', 'A new version is here'], urgentVersion: ['ต้องอัปเดตเพื่อความปลอดภัย', 'A security update is required'], readyVersion: ['พร้อมอัปเดตแล้ว', 'Ready to update'],
@@ -111,7 +133,7 @@ const label = tab => tab.title || pageName(tab.url).replace(/^https?:\/\/(www\.)
 // ---- Layout: the app places the web page under the toolbar ----
 let sent = '';
 function layout() {
-  const top = $('chrome').offsetHeight, shift = $('suggest').offsetHeight + ($('shelf').className === 'flow' ? $('shelf').offsetHeight : 0) + ($('update').className === 'flow' ? $('update').offsetHeight : 0);
+  const top = $('chrome').offsetHeight, shift = $('suggest').offsetHeight + ($('shelf').className === 'flow' ? $('shelf').offsetHeight : 0) + ($('update').classList.contains('flow') ? $('update').offsetHeight : 0);
   const now = top + ',' + shift;
   if (now !== sent) { sent = now; post('layout', { top, shift }); }
 }
@@ -378,6 +400,14 @@ function drawPage() {
   shown = key;
   leavePdf();
   leavePrint();
+  if (state.problem === 'crime') {
+    section(el('div', { className: 'start crime' }, icon('shield'), el('h1', {}, t('crime')), el('p', { className: 'where' }, state.url), el('p', { className: 'note' }, t('crimeNote')),
+      el('p', {}, el('button', { className: 'btn go', id: 'leaveCrime', onclick: () => post('leaveCrime') }, t('leaveCrime'))), el('button', { className: 'pass', id: 'passCrime', onclick: () => post('passCrime') }, t('passCrime'))));
+    // The address that was typed or left behind must not look like that of this page.
+    $('url').value = state.url;
+    $('leaveCrime').focus();
+    return;
+  }
   if (state.problem) {
     section(el('div', { className: 'start' }, el('h1', {}, t(state.problem)), el('p', { className: 'note' }, pretty(state.url)), el('p', { className: 'note' }, t(state.problem + 'Note')), el('p', { style: 'margin-top:22px' }, el('button', { className: 'btn go', onclick: () => post('reload') }, t('retry')))));
     return;
@@ -518,7 +548,7 @@ function drawAccount(data) {
   if (!account || account.state !== at) form = '';
   account = data;
   // A half-filled form stays as it is when the account only reports that it is busy.
-  const now = JSON.stringify([at, form, code, thai, data.entries, data.backup, data.backupError, data.deviceOn, data.never]);
+  const now = JSON.stringify([at, data.consent, form, code, thai, data.entries, data.backup, data.backupError, data.deviceOn, data.never]);
   if (now === mark && $('page').firstChild) { document.querySelectorAll('#page .form button.go').forEach(b => { b.disabled = busy; }); return; }
   mark = now;
   const title = el('h1', {}, at === 'open' ? name : t('account'));
@@ -527,6 +557,7 @@ function drawAccount(data) {
     return section(el('h1', {}, t('codeTitle')), el('p', { className: 'lead' }, t('codeLead')), el('p', { className: 'code' }, code),
       el('p', { style: 'margin:12px 0 24px' }, el('button', { className: 'btn', onclick: () => { ask('copyCode'); note(t('copied')); } }, t('copy'))), check);
   }
+  if (at === 'none' && !data.consent) return section(title, el('p', { className: 'lead' }, t('consentFirst')), el('button', { className: 'btn go', onclick: () => askConsent('ask') }, t('consentAllow')));
   if (at === 'none') {
     const choose = el('div', { className: 'head' }, el('button', { className: form ? 'btn' : 'btn go', onclick: () => openForm('') }, t('create')), el('button', { className: form ? 'btn go' : 'btn', onclick: () => openForm('restore') }, t('restoreAccount')));
     let file = '';
@@ -653,7 +684,7 @@ function drawSettings({ values, engines, downloadDir, version, engine, system, a
     part('privacy', 'shield',
       row(t('account'), t('accountLead'), el('button', { className: 'btn', onclick: () => post('open', { url: 'ingun:account' }) }, t(has ? 'openAccount' : 'create'))),
       row(t('block'), t('blockNote'), toggle('block')),
-      has || system === 'windows' ? row(t('passwords'), t('passwordsNote'), toggle('save_passwords')) : null,
+      row(t('consentSetting'), t('consentSettingNote'), el('input', { id: 'consentSetting', type: 'checkbox', checked: values.consent === 'yes', onclick: e => { e.preventDefault(); askConsent(values.consent === 'yes' ? 'stop' : 'ask'); } })),
       row(t('clearAll'), t('clearNote'), confirmButton(t('clearNow'), () => post('clear', { history: true, downloads: true, site: true })))),
     part('about', 'info',
       el('div', { className: 'app' }, el('img', { src: 'logo.png', alt: '' }), el('div', {}, el('b', {}, 'IngUn Browser'), el('span', {}, t('tagline')),
@@ -688,7 +719,7 @@ function receive(message) {
       // A question about filling in belongs to the tab it was asked in.
       if (asking && asking.tab !== state.active && asking.kind !== 'save') drawAsk({});
       if (shelf && shelf !== state.active) closeShelf();
-      drawTabs(); drawBar(); drawPage(); layout(); drawUpdate();
+      drawTabs(); drawBar(); drawPage(); layout(); drawUpdate(); drawConsent();
       break;
     }
     case 'data':
@@ -698,6 +729,7 @@ function receive(message) {
     case 'started': showStarted(); break;
     case 'update': showUpdate(message); break;
     case 'updateProgress': drawUpdateProgress(message.percent); break;
+    case 'consentFailed': consentFailed(); break;
     case 'updateChecked': updateChecked(message.result); break;
     case 'progress': drawProgress(message.items); break;
     case 'ask': drawAsk(message); break;

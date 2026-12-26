@@ -175,4 +175,27 @@
     <string name="account_never">Never for this site</string>
     <string name="account_not_now">Not now</string>
     <string name="account_saved">Saved in the account</string>
+    <string name="consent_title">May IngUn keep your passwords and keys?</string>
+    <string name="consent_text">IngUn keeps user names, passwords and keys only if you allow it.\n\n• They stay on this device and are not sent to any server.\n• Even then, it asks before it saves each password.\n• You can change this at any time in the settings. Turning it off deletes everything kept, at once and for good.\n\nWithout it everything else works. You just type your passwords yourself.</string>
+    <string name="consent_yes">Allow</string>
+    <string name="consent_no">Do not keep them</string>
+    <string name="consent_first">IngUn does not keep any passwords or keys now. Allow it first to use an account.</string>
+    <string name="consent_setting">Keep passwords and keys</string>
+    <string name="consent_setting_note">On this device only, and asks before each one. Turning it off deletes what was kept at once.</string>
+    <string name="stop_title">Stop keeping and delete what was kept</string>
+    <string name="stop_lead">Read all of this first. When you confirm, this happens at once:</string>
+    <string name="stop_account">The account “%s” is deleted, with all passwords, keys and notes in it.</string>
+    <string name="stop_later">Saving passwords is not offered again until you turn it back on.</string>
+    <string name="stop_forever">What is deleted cannot be brought back, not even by turning this on again.</string>
+    <string name="stop_backup">The backup file you made is not deleted.</string>
+    <string name="stop_no_backup">You have no backup. If you still need these passwords, cancel and make one on the account page first.</string>
+    <string name="stop_keeps">Bookmarks, history and the sites you are signed in to are not affected.</string>
+    <string name="stop_agree">I have read this and agree that these are deleted now</string>
+    <string name="stop_yes">Turn off and delete</string>
+    <string name="stop_cancel">Cancel and keep them</string>
+    <string name="stop_failed">The account could not be deleted, so nothing was turned off. Try again.</string>
+    <string name="crime_title">Stopped. This site is on a list of fraud sites</string>
+    <string name="crime_note">It was reported for taking money, passwords or personal data by deceit. IngUn did not open it.</string>
+    <string name="crime_leave">Leave this page</string>
+    <string name="crime_pass">The list can be wrong. Open the site this time</string>
 </resources>

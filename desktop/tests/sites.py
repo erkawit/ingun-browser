@@ -30,6 +30,7 @@ def main():
         os.makedirs(shots, exist_ok=True)
     b = Browser(binary, pathlib.Path(tempfile.mkdtemp(prefix="ingun-sites-")) / "profile")
     b.wait("start", lambda d: True)
+    b.send("consent", do="no")
     b.send("set", key="lang", value="en")
     for i, url in enumerate(sys.argv[3:] or SITES):
         b.send("go", text=url)

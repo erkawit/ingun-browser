@@ -326,28 +326,49 @@ h2.when { margin: 0 0 8px 2px; font-size: 12.5px; font-weight: 600; color: var(-
 #renew b { font-weight: 650; font-variant-numeric: tabular-nums; }
 
 /* The window about a new version. Only its card shows over the page, so the page stays usable around it. */
-#update { position: absolute; z-index: 6; inset: 84px 0 0; display: grid; place-items: center; padding: 16px; pointer-events: none; }
-#update[hidden] { display: none; }
-#update.flow { position: static; padding: 0 16px; flex: none; }
-#update.blocking { position: fixed; inset: 0; z-index: 20; pointer-events: auto; background: color-mix(in srgb, var(--page) 88%, transparent); }
-#update .release { pointer-events: auto; width: min(480px, 100%); max-height: 100%; display: flex; flex-direction: column; overflow: hidden; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
-#update.blocking .release { box-shadow: 0 18px 60px #0004; }
-#update header { display: flex; align-items: center; gap: 16px; padding: 20px 22px; background: linear-gradient(100deg, #ff7a0024, #f5147a24 50%, #7a14ff24); }
-#update header img { width: 56px; height: 56px; }
-#update header div { display: grid; gap: 1px; min-width: 0; }
-#update h2 { margin: 0; font-size: 18px; }
-#update header b { font-weight: 650; color: var(--accent); }
-#update header small { color: var(--dim); font-size: 12px; }
-#update .notes { flex: 0 1 auto; min-height: 0; overflow-y: auto; padding: 4px 22px 8px; line-height: 1.6; }
-#update h3 { margin: 14px 0 4px; font-size: 13px; }
-#update ul { margin: 0; padding-left: 18px; }
-#update li::marker { color: var(--accent); }
-#update p { flex: none; margin: 8px 22px 0; padding: 10px 14px; border-radius: 9px; background: var(--field); font-size: 12.5px; line-height: 1.6; }
-#update p.urgent, #update p.bad { background: color-mix(in srgb, #d92d20 14%, transparent); }
-#update p.bad { color: inherit; }
-#update .load { flex: none; padding: 12px 22px 0; }
-#update .load .meter { height: 8px; border-radius: 4px; }
-#update .load b { font-weight: 600; font-variant-numeric: tabular-nums; }
-#update footer { flex: none; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; min-height: 70px; padding: 16px 22px 18px; }
-#update footer .go { background: var(--brand); color: #fff; min-width: 110px; }
+.window { position: absolute; z-index: 6; inset: 84px 0 0; display: grid; place-items: center; padding: 16px; pointer-events: none; }
+.window[hidden] { display: none; }
+.window.flow { position: static; padding: 0 16px; flex: none; }
+.window.blocking { position: fixed; inset: 0; z-index: 20; pointer-events: auto; background: color-mix(in srgb, var(--page) 88%, transparent); }
+.window .release { pointer-events: auto; width: min(480px, 100%); max-height: 100%; display: flex; flex-direction: column; overflow: hidden; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+.window.blocking .release { box-shadow: 0 18px 60px #0004; }
+.window header { display: flex; align-items: center; gap: 16px; padding: 20px 22px; background: linear-gradient(100deg, #ff7a0024, #f5147a24 50%, #7a14ff24); }
+.window header img { width: 56px; height: 56px; }
+.window header div { display: grid; gap: 1px; min-width: 0; }
+.window h2 { margin: 0; font-size: 18px; }
+.window header b { font-weight: 650; color: var(--accent); }
+.window header small { color: var(--dim); font-size: 12px; }
+.window .notes { flex: 0 1 auto; min-height: 0; overflow-y: auto; padding: 4px 22px 8px; line-height: 1.6; }
+.window h3 { margin: 14px 0 4px; font-size: 13px; }
+.window ul { margin: 0; padding-left: 18px; }
+.window li::marker { color: var(--accent); }
+.window p { flex: none; margin: 8px 22px 0; padding: 10px 14px; border-radius: 9px; background: var(--field); font-size: 12.5px; line-height: 1.6; }
+.window p.urgent, .window p.bad { background: color-mix(in srgb, #d92d20 14%, transparent); }
+.window p.bad { color: inherit; }
+.window .load { flex: none; padding: 12px 22px 0; }
+.window .load .meter { height: 8px; border-radius: 4px; }
+.window .load b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.window footer { flex: none; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; min-height: 70px; padding: 16px 22px 18px; }
+.window footer .go { background: var(--brand); color: #fff; min-width: 110px; }
 #checked { font-weight: 400; font-size: 12px; color: var(--dim); }
+
+/* The question about keeping passwords, and the warning before they are deleted. */
+#consent { z-index: 21; background: color-mix(in srgb, var(--page) 94%, transparent); }
+#consent .release { width: min(540px, 100%); }
+#consent h2:focus { outline: 0; }
+#consent .notes { padding-bottom: 12px; }
+#consent .notes p { margin: 10px 0; padding: 0; background: none; font-size: 13.5px; }
+#consent .notes li { margin: 5px 0; }
+#consent .notes p.urgent, #consent .notes p.bad { padding: 10px 14px; background: color-mix(in srgb, #d92d20 14%, transparent); overflow-wrap: anywhere; }
+#consent .agree { display: flex; gap: 10px; align-items: flex-start; margin-top: 14px; font-weight: 600; cursor: pointer; }
+#consent .agree input { flex: none; margin-top: 3px; }
+#consent footer .btn { min-width: 130px; height: 38px; }
+#consent footer .danger { background: #c4281c; border-color: transparent; color: #fff; font-weight: 600; }
+#consent footer .danger:disabled { opacity: .45; }
+
+/* The warning in front of a site known for crime. */
+.crime > svg { width: 64px; height: 64px; color: #d92d20; }
+.crime h1 { margin: 14px 0 10px; }
+.crime .where { margin: 0 auto 14px; max-width: 520px; font-weight: 600; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+.crime .btn { margin: 24px 0 18px; height: 42px; padding: 0 26px; }
+.crime .pass { color: var(--dim); font-size: 12.5px; text-decoration: underline; text-underline-offset: 3px; }

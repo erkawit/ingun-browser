@@ -52,4 +52,17 @@ public class RulesTest {
         blocker.allowed = Collections.singleton("news.example");
         assertFalse(blocker.blocks("doubleclick.net", "www.news.example"));
     }
+
+    @Test
+    public void crimeSites() throws java.io.IOException {
+        Crime crime = new Crime(java.nio.ByteBuffer.wrap(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("../../shared/crime.bin"))));
+        assertTrue(crime.stops("crime.ingun.example"));
+        assertTrue(crime.stops("www.crime.ingun.example"));
+        for (String fine : new String[] {"ingun.example", "notcrime.ingun.example", "google.com", "github.com", "kasikornbank.com", "10.0.0.1", ""}) {
+            assertFalse(fine, crime.stops(fine));
+        }
+        crime.allow("crime.ingun.example");
+        assertFalse(crime.stops("crime.ingun.example"));
+        assertTrue(crime.stops("www.crime.ingun.example"));
+    }
 }

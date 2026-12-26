@@ -200,11 +200,18 @@ final class Account {
         return true;
     }
 
-    void delete() {
+    boolean hasBackup() {
+        return !store.text("backup", "").isEmpty();
+    }
+
+    /** False if the file is still there, in which case nothing changed. */
+    boolean delete() {
+        if (file.exists() && !file.delete()) return false;
         lock();
         vault = null;
-        file.delete();
         store.settings.edit().remove("backup").remove(Fingerprint.SETTING).apply();
+        Fingerprint.forget();
+        return true;
     }
 
     /** Replaces the file in one step, so a crash leaves either the old or the new one. */

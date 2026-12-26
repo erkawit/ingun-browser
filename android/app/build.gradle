@@ -10,12 +10,12 @@ android {
         applicationId 'com.erkawit.ingunbrowser'
         minSdk 26
         targetSdk 36
-        versionCode 6
-        versionName '0.4.0'
+        versionCode 7
+        versionName '0.5.0'
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
     }
 
-    // The block list is shared with the desktop app.
+    // The lists and scripts are shared with the desktop app.
     sourceSets.main.assets.srcDirs += '../../shared'
 
     signingConfigs {
@@ -43,7 +43,9 @@ android {
 
     androidResources {
         generateLocaleConfig true
-        ignoreAssetsPattern '!vault-sample.json'
+        ignoreAssetsPattern '!vault-sample.json:!crime.py:!__pycache__'
+        // It is searched inside the app's file.
+        noCompress += 'bin'
     }
 
     packaging {

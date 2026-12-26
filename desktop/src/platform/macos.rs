@@ -428,6 +428,11 @@ pub fn write_secret(text: &str) {
 }
 
 /// The keychain keeps items behind Touch ID only for signed apps.
+/// WebKit keeps no passwords of its own here.
+pub fn forget_passwords(_view: &WebView) {}
+
+pub fn forget_device_key() {}
+
 pub fn has_device_key() -> bool {
     false
 }

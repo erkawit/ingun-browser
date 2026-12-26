@@ -270,6 +270,7 @@ pub fn tune_tab(view: &WebView, host: &Host) {
     unsafe {
         if let Ok(settings) = view.webview().Settings().and_then(|s| s.cast::<ICoreWebView2Settings4>()) {
             let _ = settings.SetIsPasswordAutosaveEnabled(host.save_passwords.get() && !host.private);
+            let _ = settings.SetIsGeneralAutofillEnabled(host.keep_forms.get() && !host.private);
             let _ = settings.SetIsStatusBarEnabled(true);
         }
     }
@@ -497,6 +498,22 @@ fn put_on_clipboard(text: &str, secret: bool) {
 const DEVICE_KEY: &HSTRING = h!("IngUn Browser");
 
 /// Windows Hello: face, fingerprint or PIN.
+/// Deletes the logins and form entries that the engine saved for the whole profile.
+pub fn forget_passwords(view: &WebView) {
+    let kinds = COREWEBVIEW2_BROWSING_DATA_KINDS_PASSWORD_AUTOSAVE | COREWEBVIEW2_BROWSING_DATA_KINDS_GENERAL_AUTOFILL;
+    let done = ClearBrowsingDataCompletedHandler::create(Box::new(|result| result));
+    let clear = || unsafe { view.webview().cast::<ICoreWebView2_13>()?.Profile()?.cast::<ICoreWebView2Profile2>()?.ClearBrowsingData(kinds, &done) };
+    if let Err(e) = clear() {
+        eprintln!("could not delete the engine's passwords: {e}");
+    }
+}
+
+pub fn forget_device_key() {
+    if let Err(e) = KeyCredentialManager::DeleteAsync(DEVICE_KEY).and_then(|a| a.join()) {
+        eprintln!("could not delete the Windows Hello key: {e}");
+    }
+}
+
 pub fn has_device_key() -> bool {
     thread_local!(static FOUND: bool = KeyCredentialManager::IsSupportedAsync().and_then(|a| a.join()).unwrap_or(false));
     FOUND.with(|f| *f)

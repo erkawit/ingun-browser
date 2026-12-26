@@ -151,8 +151,9 @@ fn main() {
             Event::WindowEvent { event: WindowEvent::CloseRequested, .. } if !busy => *flow = ControlFlow::Exit,
             Event::LoopDestroyed => {
                 view = None;
-                // The engine needs a moment to let go of its files.
-                for _ in 0..30 {
+                window.set_visible(false);
+                // The engine needs a moment to let go of its files, on a slow computer more than three seconds.
+                for _ in 0..100 {
                     if std::fs::remove_dir_all(&work).is_ok() || !work.exists() {
                         break;
                     }
