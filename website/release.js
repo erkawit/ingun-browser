@@ -7,7 +7,7 @@ const files = "https://github.com/erkawit/ingun-browser/releases/latest/download
 window.RELEASE = {
   published: true,
   repo: "https://github.com/erkawit/ingun-browser",
-  version: "0.6.0",
+  version: "0.6.1",
   windows: { url: files + "IngUn-Browser-Setup-x64.exe", portable: files + "IngUn-Browser-Portable-x64.exe", size: "9.0 MB", requires: "Windows 10 / 11 64-bit" },
   mac: { url: files + "IngUn-Browser-macOS-universal.dmg", size: "7.5 MB", requires: "macOS 12+, Apple silicon / Intel" },
   android: { url: files + "IngUn-Browser-Android.apk", size: "1.8 MB", requires: "Android 8+" }
