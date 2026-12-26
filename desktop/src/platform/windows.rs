@@ -1,5 +1,5 @@
 use super::windows_pdf::{catch_pdf, hook_frames, hook_pdf, hook_viewer};
-use crate::{Msg, Proxy, Source, block, capture::{self, Piece, Sink}, keys, running::Transfer, store::Settings, view::Host};
+use crate::{Msg, Proxy, Source, block, capture::{self, Piece, Sink}, keys, running::{Look, Transfer}, store::Settings, view::Host};
 use muda::ContextMenu;
 use serde_json::json;
 use std::{
@@ -17,7 +17,7 @@ use windows::{
         Cryptography::CryptographicBuffer,
     },
     Win32::{
-        Foundation::{E_ACCESSDENIED, HANDLE, HGLOBAL, HWND},
+        Foundation::{E_ACCESSDENIED, ERROR_SHARING_VIOLATION, HANDLE, HGLOBAL, HWND},
         Graphics::Gdi::{CombineRgn, CreateRectRgn, CreateRoundRectRgn, DeleteObject, RGN_DIFF, SetWindowRgn},
         System::{
             DataExchange::{CloseClipboard, EmptyClipboard, GetClipboardData, OpenClipboard, RegisterClipboardFormatW, SetClipboardData},
@@ -310,15 +310,6 @@ impl Transfer for Operation {
     fn bytes(&self) -> (u64, u64) {
         let (mut got, mut all) = (0, 0);
         let _ = unsafe { self.BytesReceived(&mut got).and_then(|()| self.TotalBytesToReceive(&mut all)) };
-        thread_local! { static LAST: RefCell<std::collections::HashMap<String, String>> = RefCell::new(Default::default()); }
-        let mut state = Default::default();
-        let read = unsafe { self.State(&mut state) };
-        let path = string(|p| unsafe { self.ResultFilePath(p) });
-
-        let now = format!("PROBE poll state={} {read:?} got={got} all={all} {path}", state.0);
-        if LAST.with_borrow_mut(|l| l.insert(path, now.clone())) != Some(now.clone()) {
-            eprintln!("{now}");
-        }
         (got.max(0) as u64, all.max(0) as u64)
     }
 
@@ -326,16 +317,23 @@ impl Transfer for Operation {
         let _ = unsafe { self.Cancel() };
     }
 
-    fn ended(&self) -> Option<bool> {
-        let path = PathBuf::from(string(|p| unsafe { self.ResultFilePath(p) }));
-        // The engine keeps the file open while it writes, so nobody else gets it for themselves.
-        let file = std::fs::OpenOptions::new().write(true).share_mode(0).open(path);
-        if file.as_ref().is_err_and(|e| e.raw_os_error() == Some(32)) {
-            return None; // ERROR_SHARING_VIOLATION
+    fn file(&self, alone: bool) -> Look {
+        let path = string(|p| unsafe { self.ResultFilePath(p) });
+        let (got, all) = self.bytes();
+        if alone {
+            // The engine keeps the file open while it writes, so nobody else gets it for themselves.
+            let opened = std::fs::OpenOptions::new().write(true).share_mode(0).open(&path);
+            if opened.is_err_and(|e| e.raw_os_error() == Some(ERROR_SHARING_VIOLATION.0 as i32)) {
+                return Look::Busy;
+            }
+        } else if all == 0 || got != all {
+            return Look::Busy;
         }
-        let (_, all) = self.bytes();
-        let length = file.and_then(|f| f.metadata()).map_or(0, |m| m.len());
-        Some(length > 0 && (all == 0 || length == all))
+        let length = std::fs::metadata(&path).map_or(0, |m| m.len());
+        if length == 0 || all != 0 && length != all {
+            return Look::Broken;
+        }
+        if std::fs::metadata(format!("{path}:Zone.Identifier")).is_ok() { Look::Whole } else { Look::Unmarked }
     }
 }
 

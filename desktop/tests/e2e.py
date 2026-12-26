@@ -99,6 +99,11 @@ def pdf_text(path):
 
 
 STEP = 100_000
+OFFICE = {
+    "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "xls": "application/vnd.ms-excel",
+}
 PDF = make_pdf([f"Page number {n}" for n in range(1, 41)])
 
 
@@ -118,6 +123,23 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.end_headers()
         elif path == "/file.bin":
             kind, body, extra = "application/octet-stream", "x" * 5000, {"Content-Disposition": 'attachment; filename="file.bin"'}
+        elif path.startswith("/once/"):
+            # Gives a file a single time, only to the page with the link, and without saying that it is one to save.
+            allowed = path not in self.server.given and "/two" in (self.headers.get("Referer") or "")
+            self.server.given.add(path)
+            if not allowed:
+                return self.send_error(403)
+            kind, body = OFFICE[path.rsplit(".", 1)[1]], "x" * 5000
+        elif path == "/broken.xlsx":
+            # The connection breaks in the middle, and the engine asks for the rest.
+            start = int((self.headers.get("Range") or "bytes=0-")[6:].split("-")[0])
+            self.send_response(206 if start else 200)
+            for name, value in {"Content-Type": OFFICE["xlsx"], "Content-Length": 4 * STEP - start, "Accept-Ranges": "bytes", "ETag": '"one"',
+                                "Content-Disposition": "attachment", **({"Content-Range": f"bytes {start}-{4 * STEP - 1}/{4 * STEP}"} if start else {})}.items():
+                self.send_header(name, value)
+            self.end_headers()
+            self.wfile.write(b"x" * (4 * STEP - start if start else 2 * STEP))
+            return
         elif path.startswith("/files/"):
             kind, body, extra = "application/octet-stream", path[7:] + "x" * 100, {"Content-Disposition": f'attachment; filename="{path[7:]}"'}
         elif path == "/slow.bin":
@@ -356,6 +378,7 @@ def main():
         os.makedirs(shots, exist_ok=True)
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     server.ads = 0
+    server.given = set()
     server.steps = threading.Semaphore(0)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     site = f"http://127.0.0.1:{server.server_port}"
@@ -734,6 +757,48 @@ def main():
         assert b.eval("document.getElementById('shelf').hidden", ui=True)
         time.sleep(0.4)
         screenshot(shots, "downloads")
+        for t in b.dump()["dump"]["tabs"][1:]:
+            b.send("close", id=t["id"])
+        b.wait("one tab", lambda d: len(d["dump"]["tabs"]) == 1)
+
+    def office_files():
+        """Documents from links that open a tab, a connection that breaks and a program that SmartScreen does not know."""
+        b.open(site + "/two", "Two")
+        entries = lambda d, name: [x for x in d["downloads"] if pathlib.Path(x["path"]).name == name]
+        done = lambda name: b.wait(name, lambda d: [x["state"] for x in entries(d, name)] == ["done"])
+        link = lambda path, more="": b.eval(f"(()=>{{const a=document.createElement('a');a.href='{path}';{more}document.body.append(a);a.click()}})(),1")
+        form = lambda path: b.eval(f"(()=>{{const f=document.createElement('form');f.method='post';f.target='_blank';f.action='{path}';document.body.append(f);f.submit()}})(),1")
+        for name, get in (("letter.docx", lambda p: link(p, "a.target='_blank';")), ("sheet.xlsx", link), ("old.xls", lambda p: link(p, "a.target='_blank';")), ("report.xlsx", form)):
+            get("/once/" + name)
+            done(name)
+            assert (downloads / name).stat().st_size == 5000
+            b.wait("back at the page", lambda d: len(d["dump"]["tabs"]) == 1 and tab(d)["title"] == "Two" and d["dump"]["downloads"] == 0)
+        if not WINDOWS:
+            return
+        link("/broken.xlsx")
+        done("broken.xlsx")
+        assert (downloads / "broken.xlsx").stat().st_size == 4 * STEP
+        assert not entries(b.dump(), "broken (1).xlsx"), "it stays one download"
+        b.send("open", url="ingun:downloads")
+        row = lambda name: f"[...document.querySelectorAll('.group .file')].find(f=>f.querySelector('b').textContent==='{name}')"
+        page, files = (t["id"] for t in b.dump()["dump"]["tabs"])
+        for name, more in (("setup.exe", ""), ("tool.exe", "a.target='_blank';"), ("bad.exe", "")):
+            b.send("select", id=page)
+            b.wait("the page", lambda d: d["dump"]["active"] == page)
+            link("/files/" + name, more)
+            time.sleep(1.5)
+            b.send("select", id=files)
+            b.wait_eval(name + " waits for an answer", f"{row(name)}?.className", "file held", ui=True, timeout=30)
+            screenshot(shots, "download-held-" + name[:-4])
+            b.eval(f"{row(name)}.querySelectorAll('.choice')[{int(name == 'bad.exe')}].click(),1", ui=True)
+            if name == "bad.exe":
+                b.wait("deleted", lambda d: entries(d, name)[0]["state"] == "stopped")
+                continue
+            done(name)
+            assert (downloads / name).read_text().startswith(name)
+            assert "ZoneId=3" in open(f"{downloads / name}:Zone.Identifier").read(), "Windows still checks it before it runs"
+        time.sleep(3)
+        assert not (downloads / "bad.exe").exists()
         for t in b.dump()["dump"]["tabs"][1:]:
             b.send("close", id=t["id"])
         b.wait("one tab", lambda d: len(d["dump"]["tabs"]) == 1)
@@ -1192,7 +1257,7 @@ def main():
     for name, run in [
         ("ask before keeping passwords", consent), ("start page", start_page), ("navigate", navigate), ("toolbar buttons", toolbar_buttons), ("in-page address", in_page_address), ("tabs", tabs),
         ("sleeping tabs", sleeping), ("popup blocking", popups), ("bookmarks", bookmarks), ("address bar", address_bar),
-        ("shortcuts", shortcuts), ("edit menu", edit_menu), ("printing", printing), ("printing previews", printing_previews), ("find in page", find), ("zoom", zoom), ("downloads", download), ("other IngUn apps", addons), ("ask where to save", ask_where), ("ad blocking", blocking), ("gambling advertisements", gambling), ("fraud sites", crime), ("capture", capture), ("pdf", pdf), ("account", account), ("stop keeping passwords", stop_keeping), ("theme", theme),
+        ("shortcuts", shortcuts), ("edit menu", edit_menu), ("printing", printing), ("printing previews", printing_previews), ("find in page", find), ("zoom", zoom), ("downloads", download), ("documents and programs", office_files), ("other IngUn apps", addons), ("ask where to save", ask_where), ("ad blocking", blocking), ("gambling advertisements", gambling), ("fraud sites", crime), ("capture", capture), ("pdf", pdf), ("account", account), ("stop keeping passwords", stop_keeping), ("theme", theme),
         ("private window", private), ("history", history), ("dead link", dead_link), ("second launch", second_launch),
     ]:
         step(name, run)
@@ -1201,6 +1266,8 @@ def main():
     b = Browser(binary, profile)
 
     def restored():
+        if WINDOWS:
+            assert (downloads / "setup.exe").exists() and (downloads / "tool.exe").exists(), "the engine deletes files it was not told to keep"
         d = b.wait("restored session", lambda d: tab(d)["title"] == "Tall" and not tab(d)["loading"])
         assert "Two" in titles(d) and d["awake"] == 1, f"other tabs start asleep: {d['awake']}"
         visits = len(b.dump()["history"])

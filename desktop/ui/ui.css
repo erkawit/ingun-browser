@@ -257,6 +257,9 @@ body.over, body.over #page { background: transparent; }
 .file.failed .about i { color: #d6402b; }
 :root.dark .file.failed .about i { color: #ff9b85; }
 .file .about em { display: block; font-style: normal; font-size: 12px; font-weight: 600; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file .about .long { white-space: normal; }
+.file .choice { flex: none; padding: 6px 10px; border-radius: 8px; font-weight: 600; color: var(--ink); border: 1px solid var(--line); }
+.file .choice:hover { background: var(--hover); }
 .file .about .clean { color: #14793a; }
 .file .about .suspicious { color: #935600; }
 .file .about .taken, .file .about .threat { color: #c21f2b; }

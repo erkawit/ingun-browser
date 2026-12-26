@@ -8,11 +8,22 @@ pub trait Transfer {
     /// Bytes so far and in all. The second is 0 while the size is unknown.
     fn bytes(&self) -> (u64, u64);
     fn stop(&self);
-    /// How it ended, from the file it writes, or nothing while it is still written to. This is for downloads
-    /// whose tab the engine closed, because the engine says nothing more about them.
-    fn ended(&self) -> Option<bool> {
-        None
+    /// What its file tells. `alone` is for a download whose tab the engine closed, which the engine says nothing more about.
+    fn file(&self, _alone: bool) -> Look {
+        Look::Busy
     }
+}
+
+/// What the file of a download tells about it.
+#[cfg_attr(not(windows), allow(dead_code))]
+#[derive(Clone, Copy, PartialEq)]
+pub enum Look {
+    Busy,
+    /// Nobody writes to it, but it is not all there.
+    Broken,
+    /// All there, but the engine has not marked it as coming from the web, which is the last thing it does.
+    Unmarked,
+    Whole,
 }
 
 thread_local! {
@@ -57,14 +68,11 @@ pub fn note(operation: Operation) {
 }
 
 /// The engine goes on with a download after the connection broke, and reports it like a new one. It stays the same one
-/// here, in the same place, which this returns.
+/// here, in the same place, which this returns. The first object stays too, because the engine reports the end to it.
 #[cfg(windows)]
-pub fn go_on(url: &str, operation: &Operation) -> Option<PathBuf> {
-    let path = RUNNING.with_borrow_mut(|r| {
-        let entry = r.iter_mut().find(|(id, o)| *id != 0 && o.url() == url)?;
-        entry.1 = operation.clone();
-        PLACES.with_borrow(|p| p.get(&entry.0).cloned())
-    })?;
+pub fn go_on(url: &str) -> Option<PathBuf> {
+    let id = RUNNING.with_borrow(|r| r.iter().find(|(id, o)| *id != 0 && o.url() == url).map(|(id, _)| *id))?;
+    let path = PLACES.with_borrow(|p| p.get(&id).cloned())?;
     AGAIN.with_borrow_mut(|a| a.push(url.to_owned()));
     Some(path)
 }
@@ -98,8 +106,8 @@ pub fn bytes(id: u64) -> Option<(u64, u64)> {
     RUNNING.with_borrow(|r| r.iter().find(|(i, _)| *i == id).map(|(_, o)| o.bytes()))
 }
 
-pub fn ended(id: u64) -> Option<bool> {
-    RUNNING.with_borrow(|r| r.iter().find(|(i, _)| *i == id).and_then(|(_, o)| o.ended()))
+pub fn file(id: u64, alone: bool) -> Look {
+    RUNNING.with_borrow(|r| r.iter().find(|(i, _)| *i == id).map_or(Look::Busy, |(_, o)| o.file(alone)))
 }
 
 pub fn stop(id: u64) {
