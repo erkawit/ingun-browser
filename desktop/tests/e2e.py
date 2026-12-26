@@ -791,7 +791,7 @@ def main():
         assert not entries(b.dump(), "broken (1).xlsx"), "it stays one download"
         b.send("open", url="ingun:downloads")
         row = lambda name: f"[...document.querySelectorAll('.group .file')].find(f=>f.querySelector('b').textContent==='{name}')"
-        page, files = (t["id"] for t in b.dump()["dump"]["tabs"])
+        page, files = (t["id"] for t in b.wait("the list in a second tab", lambda d: len(d["dump"]["tabs"]) == 2)["dump"]["tabs"])
         for name, more in (("setup.exe", ""), ("tool.exe", "a.target='_blank';"), ("bad.exe", "")):
             b.send("select", id=page)
             b.wait("the page", lambda d: d["dump"]["active"] == page)
