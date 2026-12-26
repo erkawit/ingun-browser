@@ -1150,6 +1150,10 @@ public class BrowserActivity extends Activity {
         cover.setClickable(true);
         cover.addView(content);
         page.addView(cover, Ui.cover());
+        // The address bar must not take the focus again, because its suggestions would lie over the warning.
+        cover.setFocusableInTouchMode(true);
+        cover.requestFocus();
+        closePanel();
     }
 
     /** Back to the page before the warning. */
