@@ -330,10 +330,7 @@ impl Transfer for Operation {
             return Look::Busy;
         }
         let length = std::fs::metadata(&path).map_or(0, |m| m.len());
-        if length == 0 || all != 0 && length != all {
-            return Look::Broken;
-        }
-        if std::fs::metadata(format!("{path}:Zone.Identifier")).is_ok() { Look::Whole } else { Look::Unmarked }
+        if length > 0 && (all == 0 || length == all) { Look::Whole } else { Look::Broken }
     }
 }
 

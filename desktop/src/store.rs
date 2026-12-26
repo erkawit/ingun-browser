@@ -101,6 +101,13 @@ pub struct Bookmark {
     pub title: String,
 }
 
+/// The second name of a file that the engine holds back, until the user answers.
+pub fn aside(path: &Path) -> PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push(".ingun-part");
+    name.into()
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Download {
     pub id: u64,
@@ -192,6 +199,7 @@ impl Store {
             d.verdict.clear();
         }
         for d in downloads.iter_mut().filter(|d| d.state == "active") {
+            let _ = fs::remove_file(aside(&d.path));
             d.state = "failed".into();
         }
         Self {

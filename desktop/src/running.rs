@@ -21,8 +21,7 @@ pub enum Look {
     Busy,
     /// Nobody writes to it, but it is not all there.
     Broken,
-    /// All there, but the engine has not marked it as coming from the web, which is the last thing it does.
-    Unmarked,
+    /// All there, but the engine may still hold it back.
     Whole,
 }
 

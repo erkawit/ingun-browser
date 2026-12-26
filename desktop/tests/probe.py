@@ -79,13 +79,9 @@ def main():
                 if now!=last: print("  %.1f"%(time.time()-t0),now,flush=True); last=now
                 if not acted and time.time()-t0>watch: acted=True; b.send(do,id=d[0]["id"]); print("  sent",do,flush=True)
             time.sleep(.2)
-    case("same unknown","/att/a.exe","","probeCancel")
-    case("new unknown","/att/b.exe",new,"probeCancel",4)
-    case("new unknown quick","/att/b2.exe",new,"probeCancel",1.2)
-    case("same malicious",D,"","probeCancel"); case("new malicious",D,new,"probeCancel",4)
-    case("new known",G,new,"probeCancel",1.2); case("same known",G,"","probeCancel",4)
-    case("new docx","/att/c.docx",new,"probeCancel",1.2)
-    case("same keep","/att/k.exe","","downloadKeep"); case("new keep","/att/l.exe",new,"downloadKeep",4)
+    K="downloadKeep"; S="downloadStop"
+    case("same keep","/att/k.exe","",K); case("new keep","/att/l.exe",new,K,6); case("new stop","/att/s.exe",new,S,6); case("same stop","/att/s2.exe","",S,8)
+    case("new malicious keep",D,new,K,6); case("new known",G,new,"nothing",2); case("new docx","/att/c.docx",new,"nothing",2)
     case("same leave","/att/m.exe","","nothing",3); case("new leave","/att/n.exe",new,"nothing",3)
     print("BEFORE",sorted(p.name for p in dl.iterdir()),flush=True); b.quit(); time.sleep(5); print("AFTER",sorted(p.name for p in dl.iterdir()),flush=True)
 main()

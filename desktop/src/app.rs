@@ -243,6 +243,8 @@ pub struct App {
     looks: HashMap<u64, (running::Look, Instant)>,
     /// Downloads that wait for the user to say whether to keep the file.
     held: HashSet<u64>,
+    /// Downloads whose file is being moved or tried out at this moment.
+    trying: HashSet<u64>,
     /// Bytes so far and in all of each running download, as last sent to the interface.
     progress: HashMap<u64, (u64, u64)>,
     last_step: Instant,
@@ -284,6 +286,7 @@ impl App {
             orphans: HashSet::new(),
             looks: HashMap::new(),
             held: HashSet::new(),
+            trying: HashSet::new(),
             progress: HashMap::new(),
             last_step: Instant::now(),
             stopped: Vec::new(),
@@ -1061,6 +1064,7 @@ impl App {
             }
             Msg::DownloadStart { tab, id, url, path } => self.download_started(tab, id, url, path),
             Msg::DownloadEnd { url, path, ok } => self.download_ended(&url, path, ok),
+            Msg::Tried(id, finished) => self.download_tried(id, finished),
             Msg::Kept(id, ok) => self.download_kept(id, ok),
             Msg::Checked(id, verdict) => self.download_checked(id, verdict),
             Msg::FilterReady => {
@@ -1683,7 +1687,7 @@ impl App {
                 self.refresh("history");
             }
             "clear" => self.clear(command),
-            "shelf" | "downloadOpen" | "downloadShow" | "downloadGive" | "downloadStop" | "downloadKeep" | "probeCancel" | "downloadRemove" => self.download_command(win, command),
+            "shelf" | "downloadOpen" | "downloadShow" | "downloadGive" | "downloadStop" | "downloadKeep" | "downloadRemove" => self.download_command(win, command),
             "pickFolder" => {
                 let host = w.host.clone();
                 if let Some(folder) = platform::pick_folder(&host.window, &view::download_dir(&self.store.settings)) {

@@ -1,7 +1,7 @@
 //! The list of downloads and how far the running ones are.
 
 use super::{App, HOME, Tab, Win, now, platform};
-use crate::{Msg, TabId, WinId, addons, antivirus, running::{self, Look}, store::{Download, File}, view};
+use crate::{Msg, TabId, WinId, addons, antivirus, running::{self, Look}, store::{Download, File, aside}, view};
 use serde_json::{Value, json};
 use std::{path::{Path, PathBuf}, time::{Duration, Instant}};
 
@@ -9,12 +9,6 @@ use std::{path::{Path, PathBuf}, time::{Duration, Instant}};
 const STEP: Duration = Duration::from_millis(300);
 /// How many files the menu under the button shows.
 const RECENT: usize = 5;
-
-/// Files that the engine may hold back until the user answers.
-fn is_program(path: &Path) -> bool {
-    const ENDINGS: &str = "exe msi msix msixbundle appx appxbundle appinstaller com scr pif cpl dll sys bat cmd ps1 vbs vbe js jse wsf wsh hta jar reg lnk msp mst gadget";
-    path.extension().is_some_and(|e| ENDINGS.split(' ').any(|known| e.eq_ignore_ascii_case(known)))
-}
 
 impl App {
     pub(super) fn download_started(&mut self, tab: TabId, id: u64, url: String, path: PathBuf) {
@@ -196,7 +190,7 @@ impl App {
         }
     }
 
-    /// Finds the downloads that the engine will not end by itself: those of tabs that it closed, and programs that
+    /// Finds the downloads that the engine will not end by itself: those of tabs that it closed, and files that
     /// SmartScreen does not know or takes for dangerous. The engine waits for an answer about those without a word.
     fn look_at_files(&mut self) {
         let mut over = Vec::new();
@@ -207,22 +201,53 @@ impl App {
             if *last != look {
                 (*last, *since) = (look, Instant::now());
             }
-            let program = || self.store.downloads.iter().any(|d| d.id == *id && is_program(&d.path));
-            let (state, wait) = match look {
-                Look::Whole if alone => ("done", 500),
-                Look::Broken if alone => ("failed", 20_000),
-                Look::Unmarked if program() => ("held", if alone { 2000 } else { 4000 }),
-                Look::Unmarked if alone => ("done", 2000),
+            let (next, wait) = match look {
+                Look::Whole if alone => (Self::try_out as fn(&mut Self, u64), 700),
+                Look::Broken if alone => (Self::fail_download as _, 20_000),
+                // A virus scanner may take a moment too. If it was only that, the end of the download takes the question back.
+                Look::Whole => (Self::hold as _, 5000),
                 _ => continue,
             };
-            eprintln!("PROBE look {id} {state} alone={alone} {:?}", since.elapsed());
-            if since.elapsed() >= Duration::from_millis(wait) && !self.held.contains(id) {
-                over.push((*id, state));
+            if since.elapsed() >= Duration::from_millis(wait) && !self.held.contains(id) && !self.trying.contains(id) {
+                over.push((*id, next));
             }
         }
-        for (id, state) in over {
-            if state == "held" { self.hold(id) } else { self.finish(id, state) }
+        for (id, next) in over {
+            next(self, id);
         }
+    }
+
+    fn fail_download(&mut self, id: u64) {
+        self.finish(id, "failed");
+    }
+
+    /// Finds out whether the engine is done with a file it says nothing about: when it is told that the download is not
+    /// wanted, it deletes a file that it holds back and leaves a finished one alone. A second name keeps the contents.
+    fn try_out(&mut self, id: u64) {
+        let Some(path) = self.store.downloads.iter().find(|d| d.id == id).map(|d| d.path.clone()) else { return };
+        if std::fs::hard_link(&path, aside(&path)).is_err() {
+            // Not every disk has second names.
+            return self.finish(id, "done");
+        }
+        self.trying.insert(id);
+        running::stop(id);
+        let proxy = self.proxy.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(1200));
+            let finished = path.exists();
+            if finished {
+                let _ = std::fs::remove_file(aside(&path));
+            }
+            drop(proxy.send_event(Msg::Tried(id, finished)));
+        });
+    }
+
+    pub(super) fn download_tried(&mut self, id: u64, finished: bool) {
+        self.trying.remove(&id);
+        if !self.active_downloads.contains_key(&id) {
+            return;
+        }
+        if finished { self.finish(id, "done") } else { self.hold(id) }
     }
 
     /// Asks the user whether to keep a file.
@@ -240,34 +265,29 @@ impl App {
         self.refresh("downloads");
     }
 
-    /// Takes a file away from the engine, which would delete it, and marks it as coming from the web, so that Windows
-    /// still checks it when it is opened.
+    /// Takes a file away from the engine, which would delete it. The mark that makes Windows check it when it is opened stays.
     fn keep(&mut self, id: u64) {
         let Some(download) = self.store.downloads.iter().find(|d| d.id == id) else { return };
         let (path, url) = (download.path.clone(), download.url.clone());
-        let with = |end: &str| PathBuf::from(format!("{}{end}", path.to_string_lossy()));
-        let aside = with(".part");
-        if let Err(e) = std::fs::rename(&path, &aside) {
+        if !aside(&path).exists() && let Err(e) = std::fs::rename(&path, aside(&path)) {
             return eprintln!("could not keep the file: {e}");
         }
-        if cfg!(windows) && let Err(e) = std::fs::write(with(".part:Zone.Identifier"), "[ZoneTransfer]\r\nZoneId=3\r\n") {
-            eprintln!("could not mark the file: {e}");
-        }
         self.held.remove(&id);
-        self.progress.remove(&id);
+        self.trying.insert(id);
         self.stopped.push((url, Instant::now()));
         running::stop(id);
         self.refresh("downloads");
         let proxy = self.proxy.clone();
         std::thread::spawn(move || {
             // The engine deletes the file it knows a moment after it hears that the download is not wanted.
-            std::thread::sleep(Duration::from_secs(2));
-            let ok = !path.exists() && std::fs::rename(&aside, &path).is_ok();
+            std::thread::sleep(Duration::from_millis(1200));
+            let ok = !path.exists() && std::fs::rename(aside(&path), &path).is_ok();
             drop(proxy.send_event(Msg::Kept(id, ok)));
         });
     }
 
     pub(super) fn download_kept(&mut self, id: u64, ok: bool) {
+        self.trying.remove(&id);
         self.finish(id, if ok { "done" } else { "failed" });
     }
 
@@ -336,12 +356,12 @@ impl App {
                 self.refresh("downloads");
             }
             "downloadKeep" if self.held.contains(&id) => self.keep(id),
-            "probeCancel" => running::stop(id),
             "downloadStop" if self.active_downloads.contains_key(&id) => {
                 self.stopped.push((download.url.clone(), Instant::now()));
                 running::stop(id);
                 self.finish(id, "stopped");
                 // The name was free when the download began, so this can only be the unfinished file.
+                let _ = std::fs::remove_file(aside(&path));
                 let _ = std::fs::remove_file(path);
             }
             "downloadRemove" => {

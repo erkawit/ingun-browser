@@ -73,6 +73,8 @@ pub enum Msg {
     Probe(TabId, String),
     DownloadStart { tab: TabId, id: u64, url: String, path: PathBuf },
     DownloadEnd { url: String, path: Option<PathBuf>, ok: bool },
+    /// Whether the engine was done with a file it said nothing about.
+    Tried(u64, bool),
     /// A file the user wanted to keep is in its place, or could not be put there.
     Kept(u64, bool),
     /// What IngUn Antivirus said about a download.
