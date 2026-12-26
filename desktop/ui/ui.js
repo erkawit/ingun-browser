@@ -26,7 +26,7 @@ const TEXT = {
   remove: ['ลบ', 'Remove'], rename: ['แก้ชื่อ', 'Rename'], show: ['เปิดโฟลเดอร์', 'Show in folder'], import: ['นำเข้า', 'Import'], export: ['ส่งออก', 'Export'],
   active: ['กำลังดาวน์โหลด', 'Downloading'], done: ['เสร็จแล้ว', 'Done'], failed: ['ไม่สำเร็จ', 'Failed'], missing: ['ไฟล์ถูกย้ายหรือลบแล้ว', 'File moved or deleted'],
   held: ['รอคำตอบ', 'Waiting for you'], keepFile: ['เก็บไฟล์', 'Keep'], dropFile: ['ลบไฟล์', 'Delete'],
-  heldNote: ['Windows ไม่รู้จักไฟล์นี้หรือเห็นว่าอันตราย เก็บไว้เฉพาะเมื่อเชื่อถือที่มา', 'Windows does not know this file or finds it dangerous. Keep it only if you trust where it is from.'],
+  heldNote: ['Windows อาจไม่รู้จักไฟล์นี้หรือเห็นว่าอันตราย เก็บไว้เฉพาะเมื่อเชื่อถือที่มา', 'Windows may not know this file, or may find it dangerous. Keep it only if you trust where it is from.'],
   stopped: ['ยกเลิกแล้ว', 'Canceled'], unlist: ['เอาออกจากรายการ', 'Remove from the list'], stopDownload: ['ยกเลิกการดาวน์โหลด', 'Cancel download'], allDownloads: ['ดูรายการดาวน์โหลดทั้งหมด', 'Show all downloads'], recentDownloads: ['ดาวน์โหลดล่าสุด', 'Recent downloads'],
   findDownload: ['ค้นหาชื่อไฟล์หรือเว็บ', 'Search files or sites'], clearList: ['ล้างรายการ', 'Clear list'], clearListNote: ['ล้างเฉพาะรายการ ไฟล์ยังอยู่ในเครื่อง', 'Only clears the list. Files stay on your computer'], notFound: ['ไม่พบไฟล์ที่ค้นหา', 'No matching files'],
   noDownloadsNote: ['ไฟล์ที่คุณดาวน์โหลดจะแสดงที่นี่', 'Files you download appear here'], ofAll: ['จาก', 'of'], left: ['เหลืออีก', 'left:'], seconds: ['วินาที', 'sec'], minutes: ['นาที', 'min'], hours: ['ชั่วโมง', 'hr'],

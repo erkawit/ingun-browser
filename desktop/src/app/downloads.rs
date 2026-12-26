@@ -10,6 +10,17 @@ const STEP: Duration = Duration::from_millis(300);
 /// How many files the menu under the button shows.
 const RECENT: usize = 5;
 
+/// Kinds of files that the engine may hold back until the user agrees to keep them.
+const PROGRAMS: &[&str] = &[
+    "exe", "msi", "msix", "msixbundle", "appx", "appxbundle", "appinstaller", "msp", "mst", "com", "scr", "pif", "cpl", "dll", "sys", "ocx", "bat", "cmd", "ps1",
+    "psm1", "vb", "vbs", "vbe", "js", "jse", "wsf", "wsh", "wsc", "sct", "hta", "msc", "jar", "jnlp", "reg", "inf", "lnk", "url", "scf", "chm", "hlp", "gadget",
+    "application", "appref-ms", "iso", "img", "vhd", "vhdx",
+];
+
+fn is_program(path: &Path) -> bool {
+    path.extension().is_some_and(|e| PROGRAMS.contains(&e.to_string_lossy().to_lowercase().as_str()))
+}
+
 impl App {
     pub(super) fn download_started(&mut self, tab: TabId, id: u64, url: String, path: PathBuf) {
         if running::is_again(&url) {
@@ -202,7 +213,7 @@ impl App {
                 (*last, *since) = (look, Instant::now());
             }
             let (next, wait) = match look {
-                Look::Whole if alone => (Self::try_out as fn(&mut Self, u64), 700),
+                Look::Whole if alone => (Self::arrived as fn(&mut Self, u64), 700),
                 Look::Broken if alone => (Self::fail_download as _, 20_000),
                 // A virus scanner may take a moment too. If it was only that, the end of the download takes the question back.
                 Look::Whole => (Self::hold as _, 5000),
@@ -221,33 +232,15 @@ impl App {
         self.finish(id, "failed");
     }
 
-    /// Finds out whether the engine is done with a file it says nothing about: when it is told that the download is not
-    /// wanted, it deletes a file that it holds back and leaves a finished one alone. A second name keeps the contents.
-    fn try_out(&mut self, id: u64) {
+    /// The file of a tab that the engine closed is there. The engine does not tell whether it holds the file back, so
+    /// the user is asked about every kind that it may hold back.
+    fn arrived(&mut self, id: u64) {
         let Some(path) = self.store.downloads.iter().find(|d| d.id == id).map(|d| d.path.clone()) else { return };
-        if std::fs::hard_link(&path, aside(&path)).is_err() {
-            // Not every disk has second names.
+        if !is_program(&path) {
             return self.finish(id, "done");
         }
-        self.trying.insert(id);
-        running::stop(id);
-        let proxy = self.proxy.clone();
-        std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(1200));
-            let finished = path.exists();
-            if finished {
-                let _ = std::fs::remove_file(aside(&path));
-            }
-            drop(proxy.send_event(Msg::Tried(id, finished)));
-        });
-    }
-
-    pub(super) fn download_tried(&mut self, id: u64, finished: bool) {
-        self.trying.remove(&id);
-        if !self.active_downloads.contains_key(&id) {
-            return;
-        }
-        if finished { self.finish(id, "done") } else { self.hold(id) }
+        running::avoid(path);
+        self.hold(id);
     }
 
     /// Asks the user whether to keep a file.
@@ -269,7 +262,20 @@ impl App {
     fn keep(&mut self, id: u64) {
         let Some(download) = self.store.downloads.iter().find(|d| d.id == id) else { return };
         let (path, url) = (download.path.clone(), download.url.clone());
-        if !aside(&path).exists() && let Err(e) = std::fs::rename(&path, aside(&path)) {
+        if self.active_downloads.get(&id).is_some_and(|tab| self.orphans.contains(tab)) {
+            // The engine no longer listens, and deletes what has this name when it ends. So the file gets another one.
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            let kept = view::free_path(path.parent().unwrap_or(Path::new("")), &name);
+            if let Err(e) = std::fs::rename(&path, &kept) {
+                eprintln!("could not keep the file: {e}");
+                return self.finish(id, "failed");
+            }
+            if let Some(download) = self.store.downloads.iter_mut().find(|d| d.id == id) {
+                download.path = kept;
+            }
+            return self.finish(id, "done");
+        }
+        if let Err(e) = std::fs::rename(&path, aside(&path)) {
             return eprintln!("could not keep the file: {e}");
         }
         self.held.remove(&id);
@@ -288,6 +294,9 @@ impl App {
 
     pub(super) fn download_kept(&mut self, id: u64, ok: bool) {
         self.trying.remove(&id);
+        if !self.active_downloads.contains_key(&id) {
+            return;
+        }
         self.finish(id, if ok { "done" } else { "failed" });
     }
 

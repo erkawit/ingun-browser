@@ -243,7 +243,7 @@ pub struct App {
     looks: HashMap<u64, (running::Look, Instant)>,
     /// Downloads that wait for the user to say whether to keep the file.
     held: HashSet<u64>,
-    /// Downloads whose file is being moved or tried out at this moment.
+    /// Downloads whose file is being moved at this moment.
     trying: HashSet<u64>,
     /// Bytes so far and in all of each running download, as last sent to the interface.
     progress: HashMap<u64, (u64, u64)>,
@@ -1064,7 +1064,6 @@ impl App {
             }
             Msg::DownloadStart { tab, id, url, path } => self.download_started(tab, id, url, path),
             Msg::DownloadEnd { url, path, ok } => self.download_ended(&url, path, ok),
-            Msg::Tried(id, finished) => self.download_tried(id, finished),
             Msg::Kept(id, ok) => self.download_kept(id, ok),
             Msg::Checked(id, verdict) => self.download_checked(id, verdict),
             Msg::FilterReady => {

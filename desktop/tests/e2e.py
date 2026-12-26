@@ -805,9 +805,11 @@ def main():
             if name == "bad.exe":
                 b.wait("deleted", lambda d: entries(d, name)[0]["state"] == "stopped")
                 continue
-            done(name)
-            assert (downloads / name).read_text().startswith(name)
-            assert "ZoneId=3" in open(f"{downloads / name}:Zone.Identifier").read(), "Windows still checks it before it runs"
+            # The engine deletes the old name of this one when it ends.
+            kept = "tool (1).exe" if name == "tool.exe" else name
+            done(kept)
+            assert (downloads / kept).read_text().startswith(name)
+            assert "ZoneId=3" in open(f"{downloads / kept}:Zone.Identifier").read(), "Windows still checks it before it runs"
         time.sleep(3)
         assert not (downloads / "bad.exe").exists()
         for t in b.dump()["dump"]["tabs"][1:]:
@@ -1278,7 +1280,7 @@ def main():
 
     def restored():
         if WINDOWS:
-            assert (downloads / "setup.exe").exists() and (downloads / "tool.exe").exists(), "the engine deletes files it was not told to keep"
+            assert (downloads / "setup.exe").exists() and (downloads / "tool (1).exe").exists(), "the engine deletes files it was not told to keep"
         d = b.wait("restored session", lambda d: tab(d)["title"] == "Tall" and not tab(d)["loading"])
         assert "Two" in titles(d) and d["awake"] == 1, f"other tabs start asleep: {d['awake']}"
         visits = len(b.dump()["history"])

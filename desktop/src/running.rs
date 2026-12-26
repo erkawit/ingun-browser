@@ -41,6 +41,8 @@ thread_local! {
     static AGAIN: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
     /// Where each running download goes.
     static PLACES: RefCell<BTreeMap<u64, PathBuf>> = const { RefCell::new(BTreeMap::new()) };
+    /// Names that the engine may delete when it ends.
+    static AVOID: RefCell<Vec<PathBuf>> = const { RefCell::new(Vec::new()) };
 }
 
 pub fn ask(on: bool) {
@@ -88,6 +90,15 @@ pub fn claim(id: u64, url: &str) {
             entry.0 = id;
         }
     });
+}
+
+/// Keeps later files from getting this name while the app runs.
+pub fn avoid(path: PathBuf) {
+    AVOID.with_borrow_mut(|a| a.push(path));
+}
+
+pub fn is_avoided(path: &Path) -> bool {
+    AVOID.with_borrow(|a| a.iter().any(|p| p == path))
 }
 
 pub fn place(id: u64, path: &Path) {

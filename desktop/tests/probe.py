@@ -80,8 +80,9 @@ def main():
                 if not acted and time.time()-t0>watch: acted=True; b.send(do,id=d[0]["id"]); print("  sent",do,flush=True)
             time.sleep(.2)
     K="downloadKeep"; S="downloadStop"
-    case("same keep","/att/k.exe","",K); case("new keep","/att/l.exe",new,K,6); case("new stop","/att/s.exe",new,S,6); case("same stop","/att/s2.exe","",S,8)
-    case("new malicious keep",D,new,K,6); case("new known",G,new,"nothing",2); case("new docx","/att/c.docx",new,"nothing",2)
-    case("same leave","/att/m.exe","","nothing",3); case("new leave","/att/n.exe",new,"nothing",3)
-    print("BEFORE",sorted(p.name for p in dl.iterdir()),flush=True); b.quit(); time.sleep(5); print("AFTER",sorted(p.name for p in dl.iterdir()),flush=True)
+    case("new keep","/att/l.exe",new,K,6); case("new keep again","/att/l.exe",new,K,6); case("same keep","/att/l.exe","",K,9); case("new known",G,new,"nothing",1)
+    for e in "exe msi msix appx com scr dll sys bat cmd ps1 vbs js wsf hta msc jar reg inf lnk url chm iso img vhd application zip 7z rar cab gz docx docm dotm xlsx xlsm xlam xll ppt pptm doc xls rtf csv pdf html svg xml txt json apk dmg pkg deb py sh ttf mp4 jpg epub one torrent ics bin".split():
+        b.send("go",text=site+"/page?"+e); time.sleep(1.5); b.eval(link("/att/t."+e,new)+";1"); time.sleep(2.5)
+    print([(pathlib.Path(x["path"]).name,x["state"]) for x in b.dump()["downloads"]],flush=True)
+    before={p.name for p in dl.iterdir()}; print("BEFORE",sorted(p.name for p in dl.iterdir()),flush=True); b.quit(); time.sleep(5); after={p.name for p in dl.iterdir()}; print("GONE",sorted(before-after),"KEPT",sorted(after),flush=True)
 main()
