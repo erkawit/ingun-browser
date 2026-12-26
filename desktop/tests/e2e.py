@@ -131,10 +131,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self.send_error(403)
             kind, body = OFFICE[path.rsplit(".", 1)[1]], "x" * 5000
         elif path == "/broken.xlsx":
-            # The connection breaks in the middle, and the engine asks for the rest.
+            # The connection breaks in the middle, and the engine asks for the rest, which it does only with HTTP/1.1.
+            self.protocol_version, self.close_connection = "HTTP/1.1", True
             start = int((self.headers.get("Range") or "bytes=0-")[6:].split("-")[0])
             self.send_response(206 if start else 200)
-            for name, value in {"Content-Type": OFFICE["xlsx"], "Content-Length": 4 * STEP - start, "Accept-Ranges": "bytes", "ETag": '"one"',
+            for name, value in {"Content-Type": OFFICE["xlsx"], "Content-Length": 4 * STEP - start, "Accept-Ranges": "bytes", "Connection": "close", "ETag": '"one"',
                                 "Content-Disposition": "attachment", **({"Content-Range": f"bytes {start}-{4 * STEP - 1}/{4 * STEP}"} if start else {})}.items():
                 self.send_header(name, value)
             self.end_headers()
