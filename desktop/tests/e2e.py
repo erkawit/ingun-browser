@@ -1000,6 +1000,19 @@ def main():
         b.wait_eval("menu by itself", "document.querySelectorAll('#shelf:not([hidden]) .file').length > 0", True, ui=True)
 
     step("started by a link to a file", started_by_link)
+    b.open(site + "/two", "Two")
+    step("quit with a page in front", b.quit)
+    started = root / "started.pdf"
+    started.write_bytes(make_pdf(["Started"]))
+    b = Browser(binary, profile, str(started))
+
+    def started_by_file():
+        d = b.wait("the file in front", lambda d: d["dump"]["url"].endswith("/started.pdf") and not tab(d)["loading"])
+        assert "Two" in titles(d), titles(d)
+        loaded = [t["title"] for t in d["dump"]["tabs"] if t["title"] == "Two" and not t["pinned"] and not t["asleep"]]
+        assert not loaded, "the page from last time must not load first"
+
+    step("started by a file", started_by_file)
     step("last quit", b.quit)
     if b.process.poll() is None:
         b.process.kill()
