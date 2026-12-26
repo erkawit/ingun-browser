@@ -52,6 +52,7 @@ jobs:
           Expand-Archive compress.zip compress
           Start-Process ./explorer.exe "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -Wait
           Start-Process (Get-ChildItem compress -Recurse -Filter *.exe | Select-Object -First 1).FullName "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -Wait
+          pip install -q pillow
           python desktop/tests/real_apps.py desktop/target/debug/ingun-browser.exe shots
       - uses: actions/upload-artifact@v7
         if: always()
@@ -161,7 +162,8 @@ jobs:
             mkdir -p mnt && hdiutil attach "$dmg" -mountpoint mnt -nobrowse && cp -R mnt/*.app /Applications/ && hdiutil detach mnt
           done
           ls /Applications | grep IngUn
-          python3 desktop/tests/real_apps.py "desktop/target/e2e/IngUn Browser.app/Contents/MacOS/ingun-browser" shots
+          python3 -m venv pics && pics/bin/pip install -q pillow
+          pics/bin/python desktop/tests/real_apps.py "desktop/target/e2e/IngUn Browser.app/Contents/MacOS/ingun-browser" shots
       - uses: actions/upload-artifact@v7
         if: always()
         with:

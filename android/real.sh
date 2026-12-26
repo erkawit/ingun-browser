@@ -1,6 +1,7 @@
 #!/bin/sh
 # One-time check with the released IngUn Explorer and IngUn Compress.
 set -x
+pip install -q pillow --break-system-packages
 out=$1
 app=com.erkawit.ingunbrowser
 mkdir -p "$out" /tmp/www
@@ -16,7 +17,11 @@ tap() {
   echo "tap $1: $place"
   adb shell input tap $(echo "$place" | awk '{print $1 + 20, $2 + 20}'); sleep 3
 }
-shot() { adb exec-out screencap -p > "$out/$1.png"; }
+shot() {
+  adb exec-out screencap -p > "$out/$1.png"
+  adb shell uiautomator dump /sdcard/w.xml >/dev/null; echo "SCREEN $1:"; adb shell cat /sdcard/w.xml | grep -oE '(package|text|content-desc)="[^"]+"' | sort -u | tr '\n' ' '
+  python3 ../desktop/tests/show.py "$out/$1.png"
+}
 adb shell am start -W -n $app/.BrowserActivity; sleep 5
 tap 'text="do not keep them"'
 adb shell am start -W -a android.intent.action.VIEW -d http://10.0.2.2:8123/photos.zip $app; sleep 8

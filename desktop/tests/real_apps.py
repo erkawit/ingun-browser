@@ -44,3 +44,5 @@ screenshot(shots, "real-explorer")
 out = subprocess.run(["ps", "axo", "command"] if MAC else ["powershell", "-c", "Get-CimInstance Win32_Process -Filter \"Name like 'IngUn%'\" | select -exp CommandLine"], capture_output=True, text=True).stdout
 print("\n".join(l for l in out.splitlines() if "IngUn" in l), flush=True)
 b.process.kill()
+for name in ('real-list', 'real-compress', 'real-explorer'):
+    subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'show.py'), os.path.join(shots, name + '.png')])
