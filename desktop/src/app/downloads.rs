@@ -7,11 +7,17 @@ use std::{path::{Path, PathBuf}, time::{Duration, Instant}};
 
 /// How often the interface hears about running downloads. Nothing runs while there are none.
 const STEP: Duration = Duration::from_millis(300);
+/// How long the file of a download without news stays the same before it counts as whole or as broken off.
+const QUIET: Duration = Duration::from_millis(500);
+const BROKEN: Duration = Duration::from_secs(20);
 /// How many files the menu under the button shows.
 const RECENT: usize = 5;
 
 impl App {
     pub(super) fn download_started(&mut self, tab: TabId, id: u64, url: String, path: PathBuf) {
+        if running::is_again(&url) {
+            return;
+        }
         running::claim(id, &url);
         let filled = platform::take_filled(&url);
         if let Some(path) = platform::take_pdf(&url) {
@@ -173,6 +179,7 @@ impl App {
                     moved = true;
                 }
             }
+            self.end_orphans();
             if moved {
                 self.wins.iter().for_each(|w| self.send_progress(w));
             }
@@ -180,6 +187,25 @@ impl App {
         if self.last_tick.elapsed() >= Self::tick_length() {
             self.tick();
         }
+    }
+
+    /// Ends the downloads of tabs that the engine closed, once their file has stayed the same for a while.
+    fn end_orphans(&mut self) {
+        let mut over = Vec::new();
+        for (id, tab) in &self.active_downloads {
+            let Some(quiet) = self.orphans.get_mut(tab) else { continue };
+            match running::ended(*id) {
+                None => *quiet = Instant::now(),
+                // A whole file needs no long wait. One that seems to break off may only be waiting for the network.
+                Some(ok) if quiet.elapsed() >= if ok { QUIET } else { BROKEN } => over.push((*id, ok)),
+                Some(_) => {}
+            }
+        }
+        for (id, ok) in over {
+            self.finish(id, if ok { "done" } else { "failed" });
+        }
+        let active = &self.active_downloads;
+        self.orphans.retain(|tab, _| active.values().any(|t| t == tab));
     }
 
     pub fn next_tick(&self) -> Instant {

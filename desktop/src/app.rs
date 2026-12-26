@@ -237,6 +237,8 @@ pub struct App {
     parked: Vec<(TabId, WebView)>,
     /// Running downloads and the tab each one came from.
     active_downloads: HashMap<u64, TabId>,
+    /// Tabs with a running download that the engine closed, and when a file of theirs last changed.
+    orphans: HashMap<TabId, Instant>,
     /// Bytes so far and in all of each running download, as last sent to the interface.
     progress: HashMap<u64, (u64, u64)>,
     last_step: Instant,
@@ -275,6 +277,7 @@ impl App {
             wins: Vec::new(),
             parked: Vec::new(),
             active_downloads: HashMap::new(),
+            orphans: HashMap::new(),
             progress: HashMap::new(),
             last_step: Instant::now(),
             stopped: Vec::new(),
@@ -1009,6 +1012,10 @@ impl App {
             }
             Msg::Adopt { opener, id, url, background } => self.adopt(opener, id, &url, background),
             Msg::CloseTab(id) => {
+                eprintln!("PROBE close requested {id} active={:?}", self.active_downloads);
+                if self.active_downloads.values().any(|t| *t == id) {
+                    self.orphans.insert(id, Instant::now());
+                }
                 // Pages often close themselves right after printing.
                 if let Some(print) = self.tab_mut(id).and_then(|t| t.print.as_mut()) {
                     print.close = true;

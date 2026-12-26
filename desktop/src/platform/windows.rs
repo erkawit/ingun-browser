@@ -5,6 +5,7 @@ use serde_json::json;
 use std::{
     cell::{Cell, RefCell},
     collections::VecDeque,
+    os::windows::fs::OpenOptionsExt,
     path::{Path, PathBuf},
     rc::Rc,
 };
@@ -310,8 +311,8 @@ impl Transfer for Operation {
         let mut state = Default::default();
         let read = unsafe { self.State(&mut state) };
         let path = string(|p| unsafe { self.ResultFilePath(p) });
-        let folder = Path::new(&path).parent().and_then(|d| std::fs::read_dir(d).ok()).map(|d| d.flatten().filter(|f| f.metadata().is_ok_and(|m| m.modified().is_ok_and(|t| t.elapsed().unwrap_or_default().as_secs() < 90))).map(|f| (f.file_name(), f.metadata().map(|m| m.len()).unwrap_or(0))).collect::<Vec<_>>());
-        let now = format!("PROBE poll state={} {read:?} got={got} all={all} {path} folder={folder:?}", state.0);
+
+        let now = format!("PROBE poll state={} {read:?} got={got} all={all} {path}", state.0);
         if LAST.with_borrow_mut(|l| l.insert(path, now.clone())) != Some(now.clone()) {
             eprintln!("{now}");
         }
@@ -320,6 +321,18 @@ impl Transfer for Operation {
 
     fn stop(&self) {
         let _ = unsafe { self.Cancel() };
+    }
+
+    fn ended(&self) -> Option<bool> {
+        let path = PathBuf::from(string(|p| unsafe { self.ResultFilePath(p) }));
+        // The engine keeps the file open while it writes, so nobody else gets it for themselves.
+        let file = std::fs::OpenOptions::new().write(true).share_mode(0).open(path);
+        if file.as_ref().is_err_and(|e| e.raw_os_error() == Some(32)) {
+            return None; // ERROR_SHARING_VIOLATION
+        }
+        let (_, all) = self.bytes();
+        let length = file.and_then(|f| f.metadata()).map_or(0, |m| m.len());
+        Some(length > 0 && (all == 0 || length == all))
     }
 }
 

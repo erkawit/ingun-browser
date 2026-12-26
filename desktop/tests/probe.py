@@ -30,6 +30,13 @@ class H(http.server.BaseHTTPRequestHandler):
         if path.startswith("/ref/"):
             if "/page" not in (self.headers.get("Referer") or ""): return out(403,"text/html",b"<title>NoRef</title>")
             return out(200,kind,body,Content_Disposition=f'attachment; filename="{name}"')
+        if path.startswith("/chunk/"):
+            self.send_response(200); self.send_header("Content-Type",kind); self.send_header("Transfer-Encoding","chunked"); self.send_header("Content-Disposition",f'attachment; filename="{name}"'); self.end_headers()
+            for _ in range(5): self.wfile.write(b"186a0\r\n"+b"x"*100000+b"\r\n"); self.wfile.flush(); time.sleep(1)
+            self.wfile.write(b"0\r\n\r\n"); return
+        if path.startswith("/broken/"):
+            self.send_response(200); self.send_header("Content-Type",kind); self.send_header("Content-Length","500000"); self.send_header("Content-Disposition",f'attachment; filename="{name}"'); self.end_headers()
+            self.wfile.write(b"x"*100000); self.wfile.flush(); self.close_connection=True; return
         if path.startswith("/slow/"):
             self.send_response(200); self.send_header("Content-Type",kind); self.send_header("Content-Length","500000"); self.send_header("Content-Disposition",f'attachment; filename="{name}"'); self.end_headers()
             for _ in range(5): self.wfile.write(b"x"*100000); self.wfile.flush(); time.sleep(1)
@@ -68,19 +75,26 @@ def main():
     link=lambda u,t="":f"(()=>{{const a=document.createElement('a');a.href='{u}';{t}document.body.append(a);a.click()}})()"
     new="a.target='_blank';"
     form=lambda t,u:f"(()=>{{const f=document.createElement('form');f.method='post';f.action='{u}';f.target='{t}';document.body.append(f);f.submit()}})()"
-    shots=os.path.abspath("../shots"); os.makedirs(shots,exist_ok=True); tag=sys.argv[2]
-    case("exe same",link("/att/a.exe"),25); e2e.screenshot(shots,tag+"-exe")
-    case("exe plain octet",link("/att/a2.exe"),12)
-    case("msi same",link("/att/a.msi"),12)
-    case("exe new tab",link("/att/n.exe",new),12)
-    case("bat",link("/att/x.bat"),12); case("docm",link("/att/x.docm"),12); case("xlsm",link("/att/x.xlsm"),12); case("jar",link("/att/x.jar"),12)
+    shots=os.path.abspath("../shots"); os.makedirs(shots,exist_ok=True); tag='x'
+    def zone(name):
+        try: print("  zone", open(str(dl/name)+":Zone.Identifier").read().split(), flush=True)
+        except Exception as e: print("  zone", repr(e), flush=True)
+    case("exe same",link("/att/a.exe")); zone("a.exe")
+    case("exe new tab",link("/att/n.exe",new)); zone("n.exe")
+    case("once new tab",link("/once/n.xlsx",new)); case("ref new tab",link("/ref/n.exe",new)); case("plain new tab",link("/plain/n.docx",new))
+    case("post new tab",form("_blank","/att/post2.xlsx"))
     case("slow",link("/slow/s.xlsx"),12)
-    case("post new tab",form("_blank","/att/post2.xlsx"),12)
-    case("cut",link("/cut/c.xlsx"),15)
-    for i in range(6):
-        case("plain new tab docx %d"%i,link("https://calibre-ebook.com/downloads/demos/demo.docx",new),12)
-        case("local plain new tab %d"%i,link(f"/plain/t{i}.docx",new),12)
-    for u in ("https://github.com/erkawit/ingun-browser/releases/download/v0.5.0/IngUn-Browser-Setup-x64.exe","https://github.com/upx/upx/releases/download/v4.2.4/upx-4.2.4-win64.zip","https://github.com/jqlang/jq/releases/download/jq-1.7.1/jq-windows-i386.exe","https://github.com/BurntSushi/ripgrep/releases/download/14.1.1/ripgrep_14.1.1-1_amd64.deb"):
-        case("real "+u,link(u),45); e2e.screenshot(shots,tag+"-real")
+    case("slow new tab",link("/slow/n.xlsx",new),15)
+    case("slow post new tab",form("_blank","/slow/p.xlsx"),15)
+    case("chunked new tab",link("/chunk/n.xlsx",new),15)
+    case("broken new tab",link("/broken/n.xlsx",new),35)
+    case("broken same",link("/broken/s.xlsx"),35)
+    case("cut",link("/cut/c.xlsx"),8); case("cut new tab",link("/cut/n.xlsx",new),8)
+    print("== stop a slow one in a new tab"); b.eval(link("/slow/stop.xlsx",new)+";1"); time.sleep(3); x=b.dump()["downloads"][-1]; b.send("downloadStop",id=x["id"]); time.sleep(6); print("  ->",b.dump()["downloads"][-1]["state"],x["path"],os.path.exists(x["path"]))
+    for u in ("https://github.com/erkawit/ingun-browser/releases/download/v0.5.0/IngUn-Browser-Setup-x64.exe","https://demo.smartscreen.msft.net/download/malwaredemo/freevideo.exe","https://demo.smartscreen.msft.net/download/known/knownmalicious.exe","https://calibre-ebook.com/downloads/demos/demo.docx"):
+        case("real "+u,link(u),30)
+        case("real new "+u,link(u,new),30)
+    case("smartscreen page","1",3,"https://demo.smartscreen.msft.net/")
+    print(b.eval("[...document.links].map(a=>a.href).join(' ')"))
     b.quit()
 main()

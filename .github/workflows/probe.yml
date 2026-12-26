@@ -7,25 +7,14 @@ permissions:
 jobs:
   probe:
     runs-on: windows-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        mode: [default, suppress]
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
       - run: python desktop/package/pdfium.py
       - run: cargo build --locked --features testing
         working-directory: desktop
-      - run: |
-          if ("${{ matrix.mode }}" -eq "suppress") { $env:INGUN_SUPPRESS = "1" }
-          python tests/probe.py target/debug/ingun-browser.exe ${{ matrix.mode }}
+      - run: python tests/probe.py target/debug/ingun-browser.exe
         working-directory: desktop
         timeout-minutes: 25
         env:
           PYTHONIOENCODING: utf-8
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: probe-shots-${{ matrix.mode }}
-          path: shots
