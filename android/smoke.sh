@@ -11,9 +11,19 @@ adb logcat -c
 adb shell am start -W -n $app/.BrowserActivity
 shot first-question 5
 # The question about keeping passwords stays until it is answered.
-adb shell uiautomator dump /sdcard/window.xml
-place=$(adb shell cat /sdcard/window.xml | tr '>' '\n' | grep -i 'text="do not keep them"' | sed 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\].*/\1 \2/')
-test -n "$place"
+# A slow emulator may need a while, or show a message of its own in front of the app at first.
+for try in 1 2 3 4 5 6 7 8 9 10; do
+  adb shell uiautomator dump /sdcard/window.xml
+  place=$(adb shell cat /sdcard/window.xml | tr '>' '\n' | grep -i 'text="do not keep them"' | sed 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\].*/\1 \2/' || true)
+  test -z "$place" || break
+  sleep 3
+done
+if [ -z "$place" ]; then
+  echo "the question is not there. On the screen:"
+  adb shell cat /sdcard/window.xml
+  adb logcat -d -b crash
+  exit 1
+fi
 adb shell input tap $(echo "$place" | awk '{print $1 + 30, $2 + 30}')
 shot home-light 2
 adb shell am start -W -a android.intent.action.VIEW -d https://example.com/ $app
