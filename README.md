@@ -18,7 +18,8 @@
 - หยุดก่อนเข้าเว็บที่อยู่ในรายชื่อเว็บหลอกลวงและฟิชชิงกว่า 280,000 เว็บ รายชื่ออยู่ในแอป จึงไม่มีการส่งที่อยู่เว็บไปตรวจที่ใด
 - บุ๊กมาร์ก ประวัติ ค้นหาในหน้า ซูม พิมพ์ และเต็มจอ
 - ดาวน์โหลดพร้อมวงแหวนความคืบหน้าบนปุ่ม เมนู 5 ไฟล์ล่าสุด และหน้ารวมที่ค้นหาได้ (Windows และ macOS)
-- ส่งไฟล์ที่ดาวน์โหลดต่อให้แอพอื่นของ IngUn ที่ติดตั้งในเครื่องได้จากหน้าดาวน์โหลด ปิดเป็นรายแอพได้ในการตั้งค่า: เปิดโฟลเดอร์ใน IngUn Explorer แตกไฟล์ บีบอัด หรือล็อกด้วย IngUn Compress และเล่นเพลงกับวิดีโอใน IngUn Media ส่วน IngUn Antivirus รองรับไว้แล้ว จะใช้ได้เมื่อแอพรุ่นแรกออก
+- ส่งไฟล์ที่ดาวน์โหลดต่อให้แอพอื่นของ IngUn ที่ติดตั้งในเครื่องได้จากหน้าดาวน์โหลด ปิดเป็นรายแอพได้ในการตั้งค่า: เปิดโฟลเดอร์ใน IngUn Explorer แตกไฟล์ บีบอัด หรือล็อกด้วย IngUn Compress และเล่นเพลงกับวิดีโอใน IngUn Media และตรวจไฟล์ด้วย IngUn Antivirus
+- เมื่อติดตั้ง IngUn Antivirus ไว้ เบราว์เซอร์จะให้ตรวจทุกไฟล์ที่ดาวน์โหลดเองและบอกผลในรายการ ไฟล์อันตรายถูกย้ายไปกักกัน (Android ลบทิ้ง) และหยุดเว็บอันตรายด้วยรายชื่อของแอพที่ใหม่กว่าด้วย การค้นหาทำในเครื่อง ไม่ส่งที่อยู่เว็บไปที่ใด
 - เลือกให้ถามที่เก็บไฟล์ก่อนดาวน์โหลดได้ โดยเริ่มที่โฟลเดอร์ที่เลือกครั้งล่าสุด
 - ถามความยินยอมก่อนเก็บรหัสผ่านและกุญแจตั้งแต่เปิดใช้ครั้งแรก เมื่อปิดภายหลังจะลบข้อมูลที่เก็บไว้ทันทีหลังผู้ใช้อ่านและยินยอม
 - บัญชีในเครื่องสำหรับรหัสผ่านและกุญแจต่างๆ แบบเข้ารหัส พร้อมรหัสกู้คืนและไฟล์สำรองที่ใช้ข้ามเครื่องได้
@@ -131,7 +132,13 @@ installed, and the user can turn it off. Nothing is sent to an app before the us
 
 On Windows the app is found through the `InstallLocation` that its installer writes for uninstalling, on macOS through the bundle
 identifier `com.ingun.NAME`, and on Android through the package of the same name, whose `MainActivity` gets the file. IngUn Antivirus
-is not released yet, so its first version has to follow this table, with `AppId=IngUn Antivirus` in its Inno Setup script.
+uses `AppId=IngUn Antivirus` in its Inno Setup script.
+
+IngUn Antivirus also works without a button (`desktop/src/antivirus.rs` and `Antivirus.java`). On Windows and macOS its folder has
+`app.json` with the path of the program, and `defs/sites.bin`, a list like `shared/crime.bin` that is searched on the disk. After a
+download the browser runs the program with `--check --take FILE` and reads one line of JSON. On Android both go through the content
+provider `com.ingun.antivirus.guard`: the browser copies `/sites` at most once an hour and hands over a finished download with
+`call("scan")`. Only the app with the package `com.ingun.antivirus` is asked.
 
 ### The account file
 

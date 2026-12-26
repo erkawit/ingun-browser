@@ -113,7 +113,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         elif path == "/file.bin":
             kind, body, extra = "application/octet-stream", "x" * 5000, {"Content-Disposition": 'attachment; filename="file.bin"'}
         elif path.startswith("/files/"):
-            kind, body, extra = "application/octet-stream", "x" * 100, {"Content-Disposition": f'attachment; filename="{path[7:]}"'}
+            kind, body, extra = "application/octet-stream", path[7:] + "x" * 100, {"Content-Disposition": f'attachment; filename="{path[7:]}"'}
         elif path == "/slow.bin":
             # A megabyte in ten steps, each when the test asks for it.
             self.send_response(200)
@@ -269,7 +269,7 @@ def stand_ins(folder):
     if WINDOWS:
         import winreg
         source = folder / "log.cs"
-        source.write_text('class P { static void Main(string[] a) { System.IO.File.AppendAllText(@"%s", System.AppDomain.CurrentDomain.FriendlyName + " " + string.Join(" ", a) + "\\n"); } }' % log, "utf-8")
+        source.write_text('class P { static void Main(string[] a) { if (a[0] == "--check") { bool bad = System.IO.File.ReadAllText(a[2]).Contains("DANGER"); if (bad) System.IO.File.Delete(a[2]); System.Console.WriteLine(bad ? "{\\"result\\":\\"threat\\",\\"name\\":\\"Test.Danger\\",\\"taken\\":true}" : "{\\"result\\":\\"clean\\"}"); return; } System.IO.File.AppendAllText(@"%s", System.AppDomain.CurrentDomain.FriendlyName + " " + string.Join(" ", a) + "\\n"); } }' % log, "utf-8")
         for name, (exe, key) in APPS.items():
             place = folder / name
             place.mkdir()
@@ -294,6 +294,26 @@ def stand_ins(folder):
             (folder / name).write_text(f'#!/bin/sh\necho {name} "$@" >> "{log}"\n')
             (folder / name).chmod(0o755)
     return log
+
+
+def protect(folder):
+    """What IngUn Antivirus leaves for the browser: its address and a newer list of dangerous sites."""
+    program = folder / "antivirus" / APPS["antivirus"][0] if WINDOWS else folder / "checker"
+    if not WINDOWS:
+        program.write_text('''#!/bin/sh
+if grep -q DANGER "$3"; then rm "$3"; echo '{"result":"threat","name":"Test.Danger","taken":true}'; else echo '{"result":"clean"}'; fi
+''')
+        program.chmod(0o755)
+    home = folder / "antivirus-home"
+    (home / "defs").mkdir(parents=True)
+    marks = []
+    for host in ("threat.ingun.example", "one.example", "two.example"):
+        mark = 0xCBF29CE484222325
+        for byte in host.encode():
+            mark = (mark ^ byte) * 0x100000001B3 % 2**64
+        marks.append(mark.to_bytes(8, "big")[:5])
+    (home / "defs/sites.bin").write_bytes(b"".join(sorted(marks)))
+    (home / "app.json").write_text(json.dumps({"path": str(program), "browser": True}), "utf-8")
 
 
 class CaseBlind(type(pathlib.Path())):
@@ -677,6 +697,28 @@ def main():
             b.send("downloadRemove", id=next(x["id"] for x in b.dump()["downloads"] if x["path"].endswith("photos.zip")))
             b.wait_eval("without IngUn Media", uses("song.mp3"), "shield,pack,folder,x", ui=True)
             b.send("set", key="addons_off", value=[])
+            # IngUn Antivirus also works by itself.
+            protect(root / "apps")
+            for name in ("letter.txt", "DANGER.txt"):
+                b.send("open", url=site + "/files/" + name)
+            verdict = lambda name: next((x["verdict"] for x in b.dump()["downloads"] if x["path"].endswith(name)), "")
+            b.wait("a clean file", lambda d: verdict("letter.txt") == "clean")
+            b.wait("a threat", lambda d: verdict("DANGER.txt") == "taken Test.Danger")
+            assert (downloads / "letter.txt").exists() and not (downloads / "DANGER.txt").exists()
+            b.wait_eval("the verdict in the list", f"{row('DANGER.txt')}.querySelector('em')?.className", "taken", ui=True)
+            screenshot(shots, "addons-checked")
+            b.send("go", text="https://www.threat.ingun.example/")
+            b.wait("a site on the newer list", lambda d: d["dump"]["problem"] == "crime")
+            b.send("set", key="addons_off", value=["antivirus"])
+            b.eval("$('leaveCrime').click(),1", ui=True)
+            b.wait("back", lambda d: not d["dump"]["problem"])
+            b.send("go", text="https://two.example/")
+            time.sleep(1)
+            assert b.dump()["dump"]["problem"] != "crime"
+            b.send("set", key="addons_off", value=[])
+            for x in b.dump()["downloads"]:
+                if x["path"].endswith(("letter.txt", "DANGER.txt")):
+                    b.send("downloadRemove", id=x["id"])
         finally:
             remove_stand_ins(root / "apps")
         b.send("downloadRemove", id=next(x["id"] for x in b.dump()["downloads"] if x["path"].endswith("song.mp3")))

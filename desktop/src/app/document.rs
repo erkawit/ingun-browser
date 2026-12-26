@@ -228,7 +228,7 @@ impl App {
         let download = view::new_download_id();
         if ok {
             let private = self.is_private(id);
-            self.store.add_download(Download { id: download, url: url.clone(), path, state: "done".into(), time: now(), private });
+            self.store.add_download(Download { id: download, url: url.clone(), path, state: "done".into(), time: now(), private, verdict: String::new() });
             self.refresh("downloads");
             if self.tab_mut(id).is_some_and(|t| t.print.is_some()) {
                 self.end_print(win, id);

@@ -78,7 +78,9 @@ final class DownloadList {
         String when = DateUtils.getRelativeTimeSpanString(item.time, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString();
         if (item.state == DownloadManager.STATUS_FAILED) return browser.getString(R.string.download_failed) + " · " + when;
         if (item.state != DownloadManager.STATUS_SUCCESSFUL) return browser.getString(R.string.download_active);
-        return Formatter.formatShortFileSize(browser, item.size) + " · " + when;
+        String verdict = Antivirus.verdict(browser, item.id);
+        String word = verdict.equals("clean") ? browser.getString(R.string.guard_clean) + " · " : verdict.startsWith("suspicious ") ? browser.getString(R.string.guard_odd, verdict.substring(11)) + " · " : "";
+        return word + Formatter.formatShortFileSize(browser, item.size) + " · " + when;
     }
 
     private void open(Item item) {

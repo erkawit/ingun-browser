@@ -166,6 +166,7 @@ public class BrowserActivity extends Activity {
     @Override
     protected void onStart() {
         super.onStart();
+        Antivirus.refresh(this, session.crime, false);
         for (Tab tab : session.tabs) if (tab.view != null) tab.view.onResume();
     }
 
@@ -898,6 +899,7 @@ public class BrowserActivity extends Activity {
         setting(content, app.label, getString(app.note), v -> {
             box.toggle();
             session.store.settings.edit().putBoolean(app.key(), box.isChecked()).apply();
+            if (app == Addons.ANTIVIRUS) Antivirus.refresh(this, session.crime, true);
         }).addView(box);
     }
 

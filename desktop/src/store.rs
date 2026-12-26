@@ -111,6 +111,9 @@ pub struct Download {
     pub time: u64,
     #[serde(skip)]
     pub private: bool,
+    /// What IngUn Antivirus said, see `antivirus::check`. "checking" while it looks.
+    #[serde(default)]
+    pub verdict: String,
 }
 
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -185,6 +188,9 @@ impl Store {
     pub fn open(dir: PathBuf) -> Self {
         let _ = fs::create_dir_all(&dir);
         let mut downloads: Vec<Download> = load(&dir, "downloads.json");
+        for d in downloads.iter_mut().filter(|d| d.verdict == "checking") {
+            d.verdict.clear();
+        }
         for d in downloads.iter_mut().filter(|d| d.state == "active") {
             d.state = "failed".into();
         }
@@ -360,7 +366,7 @@ mod tests {
         let dir = temp("downloads");
         let mut s = Store::open(dir.clone());
         for private in [true, false] {
-            s.add_download(Download { id: 1, url: String::new(), path: "x".into(), state: "done".into(), time: 0, private });
+            s.add_download(Download { id: 1, url: String::new(), path: "x".into(), state: "done".into(), time: 0, private, verdict: String::new() });
         }
         s.flush();
         assert_eq!(Store::open(dir).downloads.len(), 1);

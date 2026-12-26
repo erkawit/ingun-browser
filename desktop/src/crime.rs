@@ -2,7 +2,7 @@
 //!
 //! It is searched where it lies in the program file, so only the few parts that a search touches use memory.
 
-use crate::address;
+use crate::{address, antivirus};
 use std::{cell::RefCell, collections::HashSet};
 use url::{Host, Url};
 
@@ -15,22 +15,21 @@ thread_local! {
     static ALLOWED: RefCell<HashSet<String>> = RefCell::default();
 }
 
-fn is_listed(host: &str) -> bool {
+fn mark(host: &str) -> [u8; SIZE] {
     let hash = host.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x100_0000_01b3));
-    let mark = &hash.to_be_bytes()[..SIZE];
-    LIST.as_chunks::<SIZE>().0.binary_search_by(|c| c[..].cmp(mark)).is_ok()
+    std::array::from_fn(|i| hash.to_be_bytes()[i])
 }
 
-/// Whether the host or a site it belongs to is on the list.
+/// Whether the host or a site it belongs to is on the list, or on that of IngUn Antivirus.
 fn is_known(host: &str) -> bool {
+    let mut marks = Vec::new();
     let mut rest = host.trim_end_matches('.');
     while let Some((_, parent)) = rest.split_once('.') {
-        if is_listed(rest) {
-            return true;
-        }
+        marks.push(mark(rest));
         rest = parent;
     }
-    false
+    let list = LIST.as_chunks::<SIZE>().0;
+    marks.iter().any(|m| list.binary_search(m).is_ok()) || antivirus::lists(&marks)
 }
 
 /// Whether the browser has to stop before this address.

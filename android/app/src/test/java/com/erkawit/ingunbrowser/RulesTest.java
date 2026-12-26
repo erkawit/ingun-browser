@@ -79,5 +79,14 @@ public class RulesTest {
         crime.allow("crime.ingun.example");
         assertFalse(crime.stops("crime.ingun.example"));
         assertTrue(crime.stops("www.crime.ingun.example"));
+        // The list of IngUn Antivirus counts as long as it is there. This one has only this host.
+        assertFalse(crime.stops("www.threat.ingun.example"));
+        crime.also(java.nio.ByteBuffer.wrap(THREAT));
+        assertTrue(crime.stops("www.threat.ingun.example") && crime.stops("www.crime.ingun.example"));
+        assertFalse(crime.stops("ingun.example"));
+        crime.also(null);
+        assertFalse(crime.stops("threat.ingun.example"));
     }
+
+    private static final byte[] THREAT = {-108, -81, -119, 64, 125};
 }

@@ -8,6 +8,7 @@
 
 mod addons;
 mod address;
+mod antivirus;
 mod app;
 mod block;
 mod capture;
@@ -72,6 +73,8 @@ pub enum Msg {
     Probe(TabId, String),
     DownloadStart { tab: TabId, id: u64, url: String, path: PathBuf },
     DownloadEnd { url: String, path: Option<PathBuf>, ok: bool },
+    /// What IngUn Antivirus said about a download.
+    Checked(u64, String),
     FilterReady,
     /// The slow part of a request to the account is done.
     Account(WinId, app::account::Answer),

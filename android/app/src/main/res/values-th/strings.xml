@@ -207,9 +207,13 @@
     <string name="addon_extract">แตกไฟล์ด้วย IngUn Compress</string>
     <string name="addon_pack">บีบอัดหรือล็อกด้วย IngUn Compress</string>
     <string name="addon_show">เปิดโฟลเดอร์ดาวน์โหลดใน IngUn Explorer</string>
-    <string name="addon_antivirus">ตรวจไฟล์ที่ดาวน์โหลดก่อนเปิด</string>
+    <string name="addon_antivirus">ตรวจทุกไฟล์ที่ดาวน์โหลดเอง และหยุดเว็บอันตรายด้วยรายชื่อที่ใหม่กว่า</string>
     <string name="addon_explorer">เปิดโฟลเดอร์ดาวน์โหลดในแอพจัดการไฟล์</string>
     <string name="addon_compress">แตกไฟล์ที่ดาวน์โหลด หรือบีบอัดและล็อกก่อนส่งต่อ</string>
     <string name="addon_media">เล่นเพลงและวิดีโอจากไฟล์ที่ดาวน์โหลดหรือลิงก์</string>
     <string name="addon_missing">ยังไม่ได้ติดตั้ง แตะเพื่อไปที่เว็บไซต์</string>
+    <string name="guard_clean">ตรวจแล้ว ปลอดภัย</string>
+    <string name="guard_odd">น่าสงสัย: %s</string>
+    <string name="guard_deleted">IngUn Antivirus ลบ %1$s แล้ว เพราะเป็นอันตราย: %2$s</string>
+    <string name="guard_suspicious">IngUn Antivirus พบว่า %1$s น่าสงสัย: %2$s</string>
 </resources>

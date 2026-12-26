@@ -207,9 +207,13 @@
     <string name="addon_extract">Unpack with IngUn Compress</string>
     <string name="addon_pack">Compress or lock with IngUn Compress</string>
     <string name="addon_show">Show the Download folder in IngUn Explorer</string>
-    <string name="addon_antivirus">Scans a download before you open it</string>
+    <string name="addon_antivirus">Checks every download by itself, and stops dangerous sites with a newer list</string>
     <string name="addon_explorer">Shows the Download folder in the file manager</string>
     <string name="addon_compress">Unpacks downloads, or compresses and locks them before you send them on</string>
     <string name="addon_media">Plays music and videos from downloads or links</string>
     <string name="addon_missing">Not installed. Tap for the website</string>
+    <string name="guard_clean">Checked, no threat</string>
+    <string name="guard_odd">Suspicious: %s</string>
+    <string name="guard_deleted">IngUn Antivirus deleted %1$s, because it is a threat: %2$s</string>
+    <string name="guard_suspicious">IngUn Antivirus finds %1$s suspicious: %2$s</string>
 </resources>
