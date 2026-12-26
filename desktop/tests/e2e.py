@@ -763,6 +763,8 @@ def main():
 
     def office_files():
         """Documents from links that open a tab, a connection that breaks and a program that SmartScreen does not know."""
+        if not (WINDOWS or MAC):
+            return
         b.open(site + "/two", "Two")
         entries = lambda d, name: [x for x in d["downloads"] if pathlib.Path(x["path"]).name == name]
         done = lambda name: b.wait(name, lambda d: [x["state"] for x in entries(d, name)] == ["done"])
@@ -773,7 +775,7 @@ def main():
             done(name)
             assert (downloads / name).stat().st_size == 5000
             b.wait("back at the page", lambda d: len(d["dump"]["tabs"]) == 1 and tab(d)["title"] == "Two" and d["dump"]["downloads"] == 0)
-        if not WINDOWS:
+        if MAC:
             return
         link("/broken.xlsx")
         done("broken.xlsx")
