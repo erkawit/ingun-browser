@@ -1,36 +1,38 @@
 {
-  "version": "0.5.0",
+  "version": "0.6.0",
   "safe": "0.3.2",
   "notes": {
     "th": [
       {
-        "title": "ความปลอดภัย",
+        "title": "แอพอื่นของ IngUn",
         "items": [
-          "หยุดก่อนเข้าเว็บที่อยู่ในรายชื่อเว็บหลอกลวงและฟิชชิง พร้อมหน้าเตือน",
-          "ซ่อนโฆษณาเว็บพนันในเว็บต่างๆ และกันหน้าเว็บเปิดเว็บพนันเอง"
+          "ส่งไฟล์ที่ดาวน์โหลดต่อให้แอพ IngUn ในเครื่องได้จากหน้าดาวน์โหลด: เปิดโฟลเดอร์ใน Explorer แตกไฟล์ บีบอัด หรือล็อกด้วย Compress และเล่นเพลงกับวิดีโอใน Media",
+          "เลือกเปิดหรือปิดเป็นรายแอพได้ในการตั้งค่า",
+          "หน้าดาวน์โหลดในแอพสำหรับ Android"
         ]
       },
       {
-        "title": "รหัสผ่านและกุญแจ",
+        "title": "ปุ่มโฮมและรีเฟรช",
         "items": [
-          "ถามความยินยอมตั้งแต่เปิดใช้ครั้งแรก ก่อนเก็บรหัสผ่าน กุญแจ หรือข้อมูลแบบฟอร์ม",
-          "เปลี่ยนใจได้ทุกเมื่อในการตั้งค่า เมื่อปิดจะลบข้อมูลที่เก็บไว้ทันที หลังจากคุณอ่านและยินยอม"
+          "Android มีปุ่มโฮมและรีเฟรชข้างช่องที่อยู่ ปุ่มรีเฟรชเป็นปุ่มหยุดระหว่างโหลด และกดย้อนกลับจากหน้าแรกเพื่อกลับไปหน้าเดิมได้",
+          "Windows และ Mac แสดงปุ่มโฮมเสมอแม้หน้าต่างแคบ ส่วนปุ่มพิมพ์และจับภาพยังอยู่ในเมนู"
         ]
       }
     ],
     "en": [
       {
-        "title": "Safety",
+        "title": "Other IngUn apps",
         "items": [
-          "Stops before sites on a list of fraud and phishing sites, with a warning page",
-          "Hides gambling advertisements on websites and stops pages from opening gambling sites by themselves"
+          "Hand a download to the IngUn apps on your device from the downloads page: open its folder in Explorer, unpack, compress or lock it with Compress, and play music and videos in Media",
+          "Turn each app on or off in the settings",
+          "A downloads page inside the app on Android"
         ]
       },
       {
-        "title": "Passwords and keys",
+        "title": "Home and reload buttons",
         "items": [
-          "Asks for your consent at the first start, before it keeps passwords, keys or form entries",
-          "You can change this at any time in the settings. Turning it off deletes what was kept at once, after you read and agree"
+          "Android has home and reload buttons beside the address. Reload turns into stop while a page loads, and back returns from the start page to the page you left",
+          "Windows and Mac keep the home button in narrow windows. Print and capture stay in the menu there"
         ]
       }
     ]

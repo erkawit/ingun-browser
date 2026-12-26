@@ -42,18 +42,6 @@ jobs:
         timeout-minutes: 6
         env:
           PYTHONIOENCODING: utf-8
-      - name: Real apps (one time)
-        continue-on-error: true
-        timeout-minutes: 8
-        shell: pwsh
-        run: |
-          Invoke-WebRequest https://github.com/erkawit/ingun-explorer/releases/download/v1.4.0/IngUn-Explorer-Setup.exe -OutFile explorer.exe
-          Invoke-WebRequest https://raw.githubusercontent.com/erkawit/ingun-compress/website/website/download/1.1.0/IngUn-Compress-Windows.zip -OutFile compress.zip
-          Expand-Archive compress.zip compress
-          Start-Process ./explorer.exe "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -Wait
-          Start-Process (Get-ChildItem compress -Recurse -Filter *.exe | Select-Object -First 1).FullName "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -Wait
-          pip install -q pillow
-          python desktop/tests/real_apps.py desktop/target/debug/ingun-browser.exe shots
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -151,19 +139,6 @@ jobs:
         run: python3 tests/update.py "target/e2e/IngUn Browser.app/Contents/MacOS/ingun-browser" ../shots
         working-directory: desktop
         timeout-minutes: 6
-      - name: Real apps (one time)
-        continue-on-error: true
-        timeout-minutes: 8
-        run: |
-          curl -sLo explorer.dmg https://github.com/erkawit/ingun-explorer/releases/download/v1.4.0/IngUn-Explorer.dmg
-          curl -sLo compress.zip https://raw.githubusercontent.com/erkawit/ingun-compress/website/website/download/1.1.0/IngUn-Compress-Mac.zip
-          unzip -q compress.zip -d compress
-          for dmg in explorer.dmg "$(find compress -name '*.dmg' | head -1)"; do
-            mkdir -p mnt && hdiutil attach "$dmg" -mountpoint mnt -nobrowse && cp -R mnt/*.app /Applications/ && hdiutil detach mnt
-          done
-          ls /Applications | grep IngUn
-          python3 -m venv pics && pics/bin/pip install -q pillow
-          pics/bin/python desktop/tests/real_apps.py "desktop/target/e2e/IngUn Browser.app/Contents/MacOS/ingun-browser" shots
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -271,7 +246,6 @@ jobs:
             adb shell settings put global hide_error_dialogs 1
             ./smoke.sh ../shots ../dist/IngUn-Browser-Android.apk
             ./with_antivirus.sh ../shots ../antivirus/android/app/build/outputs/apk/release/app-release.apk
-            ./real.sh ../shots ../dist/IngUn-Browser-Android.apk
             adb uninstall com.erkawit.ingunbrowser
             ./gradlew --console=plain connectedDebugAndroidTest || { grep -h -A12 "<failure" app/build/outputs/androidTest-results/connected/debug/*.xml; exit 1; }
       - uses: actions/upload-artifact@v7

@@ -402,6 +402,16 @@ def main():
         b.send("back")
         b.wait("start page through back", lambda d: d["dump"]["url"] == "ingun:home" and d["awake"] == 0)
 
+    def toolbar_buttons():
+        b.open(site + "/two", "Two")
+        b.wait_eval("both buttons", "['reload','home'].every(i=>$(i).offsetWidth>0&&!$(i).disabled)", True, ui=True)
+        b.eval("window.old=1")
+        b.eval("$('reload').click(),1", ui=True)
+        b.wait_eval("loaded again", "typeof window.old+document.title", "undefinedTwo")
+        b.wait("done", lambda d: not tab(d)["loading"])
+        b.eval("$('home').click(),1", ui=True)
+        b.wait("home", lambda d: d["dump"]["url"] == "ingun:home" and len(d["dump"]["tabs"]) == 1)
+
     def in_page_address():
         b.open(site + "/spa", "Spa")
         b.wait("pushState address", lambda d: d["dump"]["url"].endswith("/spa/inner"))
@@ -1104,7 +1114,7 @@ def main():
         screenshot(shots, "link-from-app")
 
     for name, run in [
-        ("ask before keeping passwords", consent), ("start page", start_page), ("navigate", navigate), ("in-page address", in_page_address), ("tabs", tabs),
+        ("ask before keeping passwords", consent), ("start page", start_page), ("navigate", navigate), ("toolbar buttons", toolbar_buttons), ("in-page address", in_page_address), ("tabs", tabs),
         ("sleeping tabs", sleeping), ("popup blocking", popups), ("bookmarks", bookmarks), ("address bar", address_bar),
         ("shortcuts", shortcuts), ("edit menu", edit_menu), ("printing", printing), ("find in page", find), ("zoom", zoom), ("downloads", download), ("other IngUn apps", addons), ("ask where to save", ask_where), ("ad blocking", blocking), ("gambling advertisements", gambling), ("fraud sites", crime), ("capture", capture), ("pdf", pdf), ("account", account), ("stop keeping passwords", stop_keeping), ("theme", theme),
         ("private window", private), ("history", history), ("dead link", dead_link), ("second launch", second_launch),
