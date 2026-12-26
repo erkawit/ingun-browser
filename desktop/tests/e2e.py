@@ -37,6 +37,11 @@ PAGES = {
     "/login": """<title>Login</title><form action=/welcome><input name=login autocomplete=username><input type=password name=p><button id=go>Sign in</button></form>""",
     "/welcome": "<title>Welcome</title><p>signed in</p>",
     "/links": "<title>Links</title><a id=pdf href=/doc.pdf>pdf</a><a id=saved href=/saved.pdf>saved</a><a id=blank target=_blank href=/paper>new tab</a><a id=file target=_blank href=/moved>file</a>",
+    # What catching PDF files leaves to the engine's viewer: files in a page, from a form in a new tab, and made by the page.
+    "/preview": """<title>Preview</title><iframe id=f src=/doc.pdf width=900 height=400></iframe><form id=form method=post action=/doc.pdf target=_blank></form>
+        <script>const made = () => fetch('/doc.pdf').then(r => r.blob()).then(b => { location = URL.createObjectURL(b) })</script>""",
+    "/limits": "<title>Limits</title><iframe id=f src=/locked.pdf width=900 height=400></iframe>",
+    "/across": "<title>Across</title><iframe src=http://127.0.0.2:%PORT%/doc.pdf width=900 height=400></iframe>",
     "/dialog": "<title>Dialog</title>",
     "/auto": "<title>Auto</title><script>window.w=open('/child')</script>",
     # Builds with the testing feature treat localhost as a tracker.
@@ -128,8 +133,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             except OSError:
                 pass
             return
-        elif path in ("/doc.pdf", "/saved.pdf", "/paper"):
-            kind, body = "application/pdf", PDF
+        elif path in ("/doc.pdf", "/saved.pdf", "/paper", "/locked.pdf"):
+            # The mark of a file with limits, which the engine itself does not see in a comment.
+            kind, body = "application/pdf", PDF + (b"%/Encrypt\n" if path == "/locked.pdf" else b"")
             if path == "/saved.pdf":
                 extra = {"Content-Disposition": 'attachment; filename="saved.pdf"'}
         elif path in PAGES or path == "/spa/inner":
@@ -143,6 +149,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.send_header(name, value)
         self.end_headers()
         self.wfile.write(data)
+
+    def do_POST(self):
+        self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        self.do_GET()
 
     def log_message(self, *_):
         pass
@@ -171,8 +181,8 @@ class Browser:
     def dump(self):
         return self.ask({"dump": True})
 
-    def eval(self, script, ui=False):
-        return self.ask({"eval": script, "ui": ui})["eval"]
+    def eval(self, script, ui=False, viewer=False):
+        return self.ask({"eval": script, "ui": ui, "viewer": viewer})["eval"]
 
     def wait(self, what, check, timeout=25):
         end, last = time.time() + timeout, None
@@ -562,6 +572,64 @@ def main():
         b.send("go", text=site + "/two")
         b.wait("a new address closes it", lambda d: not d["dump"]["print"] and tab(d)["title"] == "Two")
         b.send("close")
+
+    def printing_previews():
+        """The print button of the engine's own PDF viewer opens the app's print page."""
+        if not WINDOWS:
+            return
+        import ctypes
+
+        press_button = """(()=>{const find=r=>{for(const n of r.querySelectorAll('*')){if(n.id==='print')return n;const f=n.shadowRoot&&find(n.shadowRoot);if(f)return f}};
+            const b=self.ingunSystem&&document.querySelector('embed')&&find(document);b?.click();return !!b})()"""
+        place = press_button.replace("b?.click();return !!b", "const r=b?.getBoundingClientRect();return r&&r.y>=0&&[screenX+r.x+r.width/2,screenY+r.y+r.height/2]")
+
+        def click():
+            """Clicks the button with the mouse, which only works where the tool bar is always there."""
+            spot = b.eval(place, viewer=True)
+            if spot:
+                ctypes.windll.user32.SetCursorPos(*map(int, spot))
+                time.sleep(0.5)
+                for step in (2, 4):
+                    ctypes.windll.user32.mouse_event(step, 0, 0, 0, 0)
+                time.sleep(1)
+            return spot
+
+        across = http.server.ThreadingHTTPServer(("127.0.0.2", server.server_port), Handler)
+        threading.Thread(target=across.serve_forever, daemon=True).start()
+
+        def button(what, press_it=lambda: b.eval(press_button, viewer=True), pages=40, as_is=True):
+            end = time.time() + 20
+            while not press_it() and time.time() < end:
+                time.sleep(0.5)
+            b.wait(f"print page for {what}", lambda d: d["dump"]["print"] and d["dump"]["printsFile"] == as_is)
+            b.wait_eval(f"sheets of {what}", "job?.nodes.length", pages, ui=True)
+            b.wait_eval(f"picture of {what}", "document.querySelector('.sheet img')?.naturalWidth>300", True, ui=True)
+            screenshot(shots, "print-" + what.replace(" ", "-"))
+            b.send("printing", do="close")
+            b.wait("the page again", lambda d: not d["dump"]["print"])
+
+        b.open(site + "/preview", "Preview")
+        button("a file in a page")
+        button("a script", lambda: b.eval("document.getElementById('f').contentWindow.print(),1"))
+        b.eval("document.getElementById('form').submit(),1")
+        b.wait("a new tab", lambda d: tab(d)["title"] == "doc.pdf" and not tab(d)["loading"])
+        button("a file for a form", click, as_is=False)
+        b.send("close")
+        b.wait("the preview", lambda d: tab(d)["title"] == "Preview")
+        b.eval("made(),1")
+        b.wait("a file the page made", lambda d: d["dump"]["url"].startswith("blob:") and not tab(d)["loading"])
+        button("a file the page made", as_is=False)
+        b.open(site + "/across", "Across")
+        button("a file from another site")
+        across.shutdown()
+        b.open(site + "/limits", "Limits")
+        time.sleep(3)
+        assert b.eval(press_button, viewer=True), "no print button"
+        print_dialog("print-limits")
+        b.eval("document.getElementById('f').contentWindow.print(),1")
+        print_dialog("print-limits-script")
+        assert not b.dump()["dump"]["print"]
+        b.open(site + "/two", "Two")
 
     def print_dialog(name, target=None):
         """The system's print dialog must open, or with a target the question of its PDF printer for a file name."""
@@ -1124,7 +1192,7 @@ def main():
     for name, run in [
         ("ask before keeping passwords", consent), ("start page", start_page), ("navigate", navigate), ("toolbar buttons", toolbar_buttons), ("in-page address", in_page_address), ("tabs", tabs),
         ("sleeping tabs", sleeping), ("popup blocking", popups), ("bookmarks", bookmarks), ("address bar", address_bar),
-        ("shortcuts", shortcuts), ("edit menu", edit_menu), ("printing", printing), ("find in page", find), ("zoom", zoom), ("downloads", download), ("other IngUn apps", addons), ("ask where to save", ask_where), ("ad blocking", blocking), ("gambling advertisements", gambling), ("fraud sites", crime), ("capture", capture), ("pdf", pdf), ("account", account), ("stop keeping passwords", stop_keeping), ("theme", theme),
+        ("shortcuts", shortcuts), ("edit menu", edit_menu), ("printing", printing), ("printing previews", printing_previews), ("find in page", find), ("zoom", zoom), ("downloads", download), ("other IngUn apps", addons), ("ask where to save", ask_where), ("ad blocking", blocking), ("gambling advertisements", gambling), ("fraud sites", crime), ("capture", capture), ("pdf", pdf), ("account", account), ("stop keeping passwords", stop_keeping), ("theme", theme),
         ("private window", private), ("history", history), ("dead link", dead_link), ("second launch", second_launch),
     ]:
         step(name, run)

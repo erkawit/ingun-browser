@@ -49,6 +49,9 @@ fn text(read: impl FnOnce(*mut PWSTR) -> Result<()>) -> String {
     if read(&mut text).is_ok() { take_pwstr(text) } else { String::new() }
 }
 
+/// The engine's side of a tab.
+pub type Page = ICoreWebView2;
+
 /// Added to the header of a PDF that this app, and not the site, turns into a download.
 const MARK: &str = "x-ingun=1";
 
@@ -134,6 +137,246 @@ fn watch_opened(webview: &ICoreWebView2, main: Rc<RefCell<String>>, empty: Rc<Ce
         webview.add_NavigationStarting(&starting, &mut 0)?;
         webview.add_NavigationCompleted(&completed, &mut 0)
     }
+}
+
+/// Runs in the engine's own PDF viewer, which shows what `catch_pdf` leaves to it. Its print button would open
+/// the dialog of Windows; this has the app asked instead. `ingunSystem` presses the button for real.
+const VIEWER_SCRIPT: &str = r"(()=>{if(self.ingunSystem)return;let button,real=false;
+self.ingunSystem=()=>{real=true;button?.click();real=false};
+addEventListener('click',e=>{const found=!real&&e.composedPath().find(n=>n.id==='print');
+if(!found)return;button=found;e.preventDefault();e.stopImmediatePropagation();ingunPrint('')},true)})()";
+
+/// For every page and the frames directly inside it: a PDF that a script asks to print also comes to the app.
+/// `print.system` is the engine's own way.
+pub const PRINT_SCRIPT: &str = r"if(document.contentType==='application/pdf'&&(self===top||parent===top)&&window.chrome?.webview){
+const real=window.print,view=chrome.webview;window.print=Object.assign(()=>view.postMessage('ingun:print'),{system:()=>real.call(window)})}";
+/// What that script sends.
+pub const PRINT_MESSAGE: &str = "ingun:print";
+
+/// Reads the file that a frame shows, as Base64.
+const READ_SCRIPT: &str = r"fetch(location.href,{cache:'force-cache'}).then(r=>{if(!r.ok)throw 0;return r.blob()}).then(b=>new Promise((done,fail)=>{
+if(b.size>1e8)return fail(0);const f=new FileReader;f.onload=()=>done(f.result.slice(f.result.indexOf(',')+1));f.onerror=fail;f.readAsDataURL(b)}))";
+
+/// A viewer of the engine that this tab listens to, and the frame in it that has the address of the file.
+#[derive(Clone, Default)]
+struct Viewer {
+    target: String,
+    session: String,
+    frame: String,
+}
+
+/// Has the print button of the engine's PDF viewer open the app's print page. The viewer is a page of its
+/// own next to the tab's, so the debugging interface has to lead there.
+pub fn hook_viewer(webview: &ICoreWebView2, id: u32, proxy: &crate::Proxy) -> Result<()> {
+    let viewers: Rc<RefCell<Vec<Viewer>>> = Rc::default();
+    let listen = |event: PCWSTR, run: Box<dyn Fn(&ICoreWebView2, String, Value)>| unsafe {
+        let handler = DevToolsProtocolEventReceivedEventHandler::create(Box::new(move |webview, args| {
+            let (Some(webview), Some(args)) = (webview, args) else { return Ok(()) };
+            let event = serde_json::from_str(&text(|p| args.ParameterObjectAsJson(p))).unwrap_or_default();
+            let session = args.cast::<ICoreWebView2DevToolsProtocolEventReceivedEventArgs2>().map(|a| text(|p| a.SessionId(p))).unwrap_or_default();
+            run(&webview, session, event);
+            Ok(())
+        }));
+        webview.GetDevToolsProtocolEventReceiver(event)?.add_DevToolsProtocolEventReceived(&handler, &mut 0)
+    };
+    for event in [w!("Target.targetCreated"), w!("Target.targetInfoChanged")] {
+        let known = viewers.clone();
+        listen(event, Box::new(move |webview, _, event| {
+            let (target, info) = (event["targetInfo"]["targetId"].as_str().unwrap_or_default().to_owned(), &event["targetInfo"]);
+            let is_viewer = info["type"] == json!("webview") && info["url"].as_str().is_some_and(|u| u.starts_with("chrome-extension://") && u.contains("pdf"));
+            if !is_viewer || known.borrow().iter().any(|v| v.target == target) {
+                return;
+            }
+            known.borrow_mut().push(Viewer { target: target.clone(), ..Viewer::default() });
+            // Every tab hears of the viewers of all tabs.
+            let (parent, page) = (info["parentId"].clone(), webview.clone());
+            devtools(webview, w!("Target.getTargetInfo"), &json!({}), move |own| {
+                if own.unwrap_or_default()["targetInfo"]["targetId"] == parent {
+                    devtools(&page, w!("Target.attachToTarget"), &json!({"targetId": target, "flatten": true}), not_listening);
+                }
+            });
+        }))?;
+    }
+    let known = viewers.clone();
+    listen(w!("Target.attachedToTarget"), Box::new(move |webview, parent, event| {
+        let session = event["sessionId"].as_str().unwrap_or_default().to_owned();
+        let mut viewers = known.borrow_mut();
+        if let Some(viewer) = viewers.iter_mut().find(|v| event["targetInfo"]["targetId"] == json!(v.target)) {
+            viewer.session = session.clone();
+            #[cfg(feature = "testing")]
+            LAST_VIEWER.set(session.clone());
+            in_session(webview, &session, w!("Runtime.enable"), &json!({}), |_| {});
+            in_session(webview, &session, w!("Runtime.addBinding"), &json!({"name": "ingunPrint"}), |_| {});
+            in_session(webview, &session, w!("Runtime.evaluate"), &json!({"expression": VIEWER_SCRIPT}), |_| {});
+            in_session(webview, &session, w!("Target.setAutoAttach"), &json!({"autoAttach": true, "waitForDebuggerOnStart": false, "flatten": true}), |_| {});
+        } else if let Some(viewer) = viewers.iter_mut().find(|v| !parent.is_empty() && v.session == parent) {
+            viewer.frame = session;
+        }
+    }))?;
+    let known = viewers.clone();
+    listen(w!("Target.targetDestroyed"), Box::new(move |_, _, event| known.borrow_mut().retain(|v| event["targetId"] != json!(v.target))))?;
+    let proxy = proxy.clone();
+    listen(w!("Runtime.bindingCalled"), Box::new(move |_, session, event| {
+        let viewer = viewers.borrow().iter().find(|v| v.session == session).cloned();
+        if let Some(viewer) = viewer.filter(|_| event["name"] == json!("ingunPrint")) {
+            let _ = proxy.send_event(crate::Msg::PrintViewer(id, viewer.session, viewer.frame));
+        }
+    }))?;
+    find_viewers(webview);
+    // A tab that a page opened gets new contents from the engine, which know nothing of what was asked before.
+    let completed = NavigationCompletedEventHandler::create(Box::new(|webview, _| {
+        if let Some(webview) = webview {
+            find_viewers(&webview);
+        }
+        Ok(())
+    }));
+    unsafe { webview.add_NavigationCompleted(&completed, &mut 0) }
+}
+
+/// Asks to hear of viewers. A viewer starts as something of no particular kind, so only what it cannot be is left out.
+fn find_viewers(webview: &ICoreWebView2) {
+    let others = ["page", "tab", "iframe", "browser", "worker", "shared_worker", "service_worker"].map(|kind| json!({"type": kind, "exclude": true}));
+    let filter: Vec<Value> = others.into_iter().chain([json!({})]).collect();
+    devtools(webview, w!("Target.setDiscoverTargets"), &json!({"discover": true, "filter": filter}), not_listening);
+}
+
+fn not_listening(answer: std::result::Result<Value, String>) {
+    if let Err(e) = answer {
+        eprintln!("the print button of the engine's PDF viewer opens the system's dialog: {e}");
+    }
+}
+
+fn in_session(webview: &ICoreWebView2, session: &str, method: PCWSTR, parameters: &Value, done: impl FnOnce(std::result::Result<Value, String>) + 'static) {
+    let handler = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |result, text| {
+        done(result.map_err(|e| e.to_string()).and_then(|()| serde_json::from_str(&text).map_err(|e| e.to_string())));
+        Ok(())
+    }));
+    let call = || unsafe { webview.cast::<ICoreWebView2_11>()?.CallDevToolsProtocolMethodForSession(&HSTRING::from(session), method, &HSTRING::from(parameters.to_string()), &handler) };
+    if let Err(e) = call() {
+        eprintln!("the engine refused a request: {e}");
+    }
+}
+
+thread_local! {
+    /// The frame that a script wanted printed last.
+    static ASKING: RefCell<Option<ICoreWebView2Frame>> = const { RefCell::new(None) };
+}
+
+/// Hears of scripts that print a PDF in a frame of the page.
+pub fn hook_frames(webview: &ICoreWebView2, id: u32, proxy: &crate::Proxy) -> Result<()> {
+    let proxy = proxy.clone();
+    let created = FrameCreatedEventHandler::create(Box::new(move |_, args| {
+        let Some(args) = args else { return Ok(()) };
+        let proxy = proxy.clone();
+        let said = FrameWebMessageReceivedEventHandler::create(Box::new(move |frame, args| {
+            let Some(args) = args else { return Ok(()) };
+            if text(|p| unsafe { args.TryGetWebMessageAsString(p) }) == PRINT_MESSAGE {
+                ASKING.set(frame);
+                let _ = proxy.send_event(crate::Msg::PrintFrame(id, text(|p| unsafe { args.Source(p) })));
+            }
+            Ok(())
+        }));
+        unsafe { args.Frame()?.cast::<ICoreWebView2Frame2>()?.add_WebMessageReceived(&said, &mut 0) }
+    }));
+    unsafe { webview.cast::<ICoreWebView2_4>()?.add_FrameCreated(&created, &mut 0) }
+}
+
+/// Reads the PDF that a frame of the page shows, or lets the engine print it.
+pub fn print_frame(webview: &ICoreWebView2, address: String, done: impl FnOnce(PathBuf) + 'static) {
+    let page = webview.clone();
+    devtools(webview, w!("Page.getFrameTree"), &json!({}), move |tree| {
+        let done = move |file: Option<PathBuf>| match (file, ASKING.take()) {
+            (Some(path), _) => done(path),
+            (None, Some(frame)) => {
+                let ignore = ExecuteScriptCompletedHandler::create(Box::new(|_, _| Ok(())));
+                let _ = frame.cast::<ICoreWebView2Frame2>().and_then(|f| unsafe { f.ExecuteScript(w!("print.system()"), &ignore) });
+            }
+            _ => {}
+        };
+        match frame_at(&tree.unwrap_or_default()["frameTree"], &address) {
+            Some(place) => read_frame(&page, &place, &address, done),
+            None => done(None),
+        }
+    });
+}
+
+/// What `print_viewer` found out about the file behind a viewer.
+pub enum Shown {
+    /// It fills the tab.
+    Tab,
+    /// It is part of the page, and this is a copy.
+    File(PathBuf),
+    /// There was no way to read it.
+    Unknown,
+}
+
+/// Finds out what a viewer shows. A file in a page is read again by the frame it is in. Files with a
+/// password or limits on printing stay with the engine, which knows how to treat them.
+pub fn print_viewer(webview: &ICoreWebView2, frame: String, done: impl FnOnce(Shown) + 'static) {
+    let page = webview.clone();
+    devtools(webview, w!("Page.getFrameTree"), &json!({}), move |tree| {
+        let tree = tree.unwrap_or_default()["frameTree"].take();
+        if tree["frame"]["mimeType"] == json!("application/pdf") {
+            return done(Shown::Tab);
+        }
+        let inner = page.clone();
+        in_session(&page, &frame.clone(), w!("Runtime.evaluate"), &json!({"expression": "location.href"}), move |address| {
+            let address = address.unwrap_or_default()["result"]["value"].as_str().unwrap_or_default().to_owned();
+            let done = |file: Option<PathBuf>| done(file.map_or(Shown::Unknown, Shown::File));
+            // The frame in the page may read what only the page can, such as a blob. A frame of another site is
+            // out of reach there.
+            match frame_at(&tree, &address) {
+                Some(place) => read_frame(&inner, &place, &address, done),
+                None => in_session(&inner, &frame, w!("Runtime.evaluate"), &reading(), move |a| done(keep(a, &address))),
+            }
+        });
+    });
+}
+
+fn reading() -> Value {
+    json!({"expression": READ_SCRIPT, "awaitPromise": true, "returnByValue": true})
+}
+
+/// Has a frame of the page read its own file, apart from the page's scripts.
+fn read_frame(webview: &ICoreWebView2, frame: &str, address: &str, done: impl FnOnce(Option<PathBuf>) + 'static) {
+    let (page, address) = (webview.clone(), address.to_owned());
+    devtools(webview, w!("Page.createIsolatedWorld"), &json!({"frameId": frame}), move |world| {
+        let mut read = reading();
+        read["contextId"] = world.unwrap_or_default()["executionContextId"].take();
+        devtools(&page, w!("Runtime.evaluate"), &read, move |a| done(keep(a, &address)));
+    });
+}
+
+/// Puts what a frame read into a file.
+fn keep(answer: std::result::Result<Value, String>, address: &str) -> Option<PathBuf> {
+    let data = BASE64_STANDARD.decode(answer.ok()?["result"]["value"].as_str()?).ok()?;
+    let name = address.split(['?', '#']).next()?.rsplit('/').next()?;
+    let locked = data.windows(8).any(|w| w == b"/Encrypt");
+    if locked { None } else { crate::pdf::keep(name, &data) }
+}
+
+/// The id of the frame that shows a PDF from this address.
+fn frame_at(tree: &Value, address: &str) -> Option<String> {
+    let frame = &tree["frame"];
+    if frame["mimeType"] == json!("application/pdf") && frame["url"] == json!(address) {
+        return frame["id"].as_str().map(str::to_owned);
+    }
+    tree["childFrames"].as_array()?.iter().find_map(|f| frame_at(f, address))
+}
+
+#[cfg(feature = "testing")]
+thread_local!(static LAST_VIEWER: RefCell<String> = const { RefCell::new(String::new()) });
+
+/// Runs a script in the viewer that opened last.
+#[cfg(feature = "testing")]
+pub fn ask_viewer(webview: &ICoreWebView2, script: &str) {
+    let show = |answer: std::result::Result<Value, String>| println!("{}", json!({"eval": answer.unwrap_or_default()["result"]["value"]}));
+    in_session(webview, &LAST_VIEWER.with_borrow(Clone::clone), w!("Runtime.evaluate"), &json!({"expression": script, "returnByValue": true}), show);
+}
+
+/// Opens the dialog of Windows, as the viewer's button does by itself.
+pub fn print_in_viewer(webview: &ICoreWebView2, session: &str) {
+    in_session(webview, session, w!("Runtime.evaluate"), &json!({"expression": "ingunSystem()", "userGesture": true}), |_| {});
 }
 
 fn header<'a>(event: &'a Value, name: &str) -> Option<&'a str> {

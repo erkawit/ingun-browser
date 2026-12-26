@@ -212,6 +212,8 @@ fn finish_tab(host: &Rc<Host>, id: TabId, builder: WebViewBuilder) -> wry::Resul
     };
     #[cfg(feature = "testing")]
     let builder = builder.with_initialization_script_for_main_only(ERROR_SCRIPT, true);
+    #[cfg(windows)]
+    let builder = builder.with_initialization_script_for_main_only(platform::PRINT_SCRIPT, false);
     let builder = builder
         .with_initialization_script_for_main_only(PAGE_SCRIPT, true)
         .with_initialization_script_for_main_only(LOGIN_SCRIPT, true)
