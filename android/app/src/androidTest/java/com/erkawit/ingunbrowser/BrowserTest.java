@@ -722,6 +722,12 @@ public class BrowserTest {
         });
     }
 
+    private static java.util.List<View> described(Activity activity, int text) {
+        java.util.ArrayList<View> found = new java.util.ArrayList<>();
+        activity.getWindow().getDecorView().findViewsWithText(found, activity.getString(text), View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION);
+        return found;
+    }
+
     @Test
     public void downloadsGoToOtherApps() throws IOException {
         open("one");
@@ -738,15 +744,24 @@ public class BrowserTest {
         app.onActivity(a -> new DownloadList(a).show());
         SystemClock.sleep(1000);
         screen("app-downloads");
-        app.onActivity(a -> {
-            java.util.ArrayList<View> found = new java.util.ArrayList<>();
-            a.getWindow().getDecorView().findViewsWithText(found, a.getString(R.string.more), View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION);
-            assertFalse(found.isEmpty());
-            found.get(0).performClick();
-        });
+        waitFor("the row", a -> !described(a, R.string.more).isEmpty());
+        app.onActivity(a -> described(a, R.string.more).get(0).performClick());
         SystemClock.sleep(1000);
         screen("app-download-tasks");
         TEST.getUiAutomation().performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK);
+
+        // Clearing the list keeps the file.
+        app.onActivity(a -> {
+            java.util.ArrayList<View> clear = new java.util.ArrayList<>();
+            a.getWindow().getDecorView().findViewsWithText(clear, a.getString(R.string.downloads_clear), View.FIND_VIEWS_WITH_TEXT);
+            clear.get(0).performClick();
+        });
+        press(R.string.clear);
+        waitFor("an empty list", a -> described(a, R.string.more).isEmpty());
+        try (InputStream in = TEST.getTargetContext().getContentResolver().openInputStream(file.get())) {
+            assertTrue(BitmapFactory.decodeStream(in) != null);
+        }
+        screen("app-downloads-empty");
 
         java.util.Set<Addons> all = new java.util.HashSet<>(java.util.Arrays.asList(Addons.values()));
         java.util.List<Addons.Task> song = Addons.tasks(all, "song.mp3", file.get(), "audio/mpeg");

@@ -10,6 +10,8 @@
     <color name="line">#DCD3EA</color>
     <color name="accent">#7A1FD1</color>
     <color name="warn">#D6402B</color>
+    <color name="good">#14793A</color>
+    <color name="odd">#935600</color>
     <color name="private_bar">#35136F</color>
     <color name="private_field">#1F0648</color>
     <color name="private_ink">#F6F1FF</color>
