@@ -13,7 +13,7 @@ new=$folder/ingun-browser.$format
 head -c 209715200 -- "$1" > "$new"
 echo "$2  $new" | sha256sum -c --status
 case $format in
-deb) DEBIAN_FRONTEND=noninteractive apt-get install -y "$new" ;;
+deb) DEBIAN_FRONTEND=noninteractive apt-get install -y --reinstall "$new" ;;
 rpm)
     if command -v dnf > /dev/null; then dnf install -y "$new"
     elif command -v zypper > /dev/null; then zypper --non-interactive install --allow-unsigned-rpm "$new"

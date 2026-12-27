@@ -1,12 +1,13 @@
 # IngUn Browser
 
-เบราว์เซอร์น้ำหนักเบาสำหรับ Windows, macOS และ Android ใช้เอนจินเว็บที่มากับระบบ จึงไม่ต้องพกเอนจินของตัวเอง
+เบราว์เซอร์น้ำหนักเบาสำหรับ Windows, macOS, Linux และ Android ใช้เอนจินเว็บที่มากับระบบ จึงไม่ต้องพกเอนจินของตัวเอง
 และได้รับเอนจินรุ่นใหม่พร้อมกับการอัปเดตของระบบ
 
 | ระบบ | เอนจิน | ต้องการ |
 |---|---|---|
 | Windows | WebView2 (Chromium) | Windows 10 หรือ 11 แบบ 64 บิต |
 | macOS | WebKit (Safari) | macOS 12 ขึ้นไป ทั้ง Apple silicon และ Intel |
+| Linux | WebKitGTK 4.1 | glibc 2.35 ขึ้นไป ทั้ง x64 และ ARM64 เช่น Ubuntu 22.04, Debian 12, Fedora, openSUSE และ Arch |
 | Android | Android System WebView (Chromium) | Android 8 ขึ้นไป |
 
 ## ทำอะไรได้บ้าง
@@ -17,7 +18,7 @@
 - ซ่อนโฆษณาเว็บพนันในเว็บต่างๆ และกันหน้าเว็บเปิดเว็บพนันเอง การเข้าเว็บด้วยตัวเองไม่ถูกปิดกั้น
 - หยุดก่อนเข้าเว็บที่อยู่ในรายชื่อเว็บหลอกลวงและฟิชชิงกว่า 280,000 เว็บ รายชื่ออยู่ในแอป จึงไม่มีการส่งที่อยู่เว็บไปตรวจที่ใด
 - บุ๊กมาร์ก ประวัติ ค้นหาในหน้า ซูม พิมพ์ และเต็มจอ
-- ดาวน์โหลดพร้อมวงแหวนความคืบหน้าบนปุ่ม เมนู 5 ไฟล์ล่าสุด และหน้ารวมที่ค้นหาได้ (Windows และ macOS)
+- ดาวน์โหลดพร้อมวงแหวนความคืบหน้าบนปุ่ม เมนู 5 ไฟล์ล่าสุด และหน้ารวมที่ค้นหาได้ (Windows, macOS และ Linux)
 - ส่งไฟล์ที่ดาวน์โหลดต่อให้แอพอื่นของ IngUn ที่ติดตั้งในเครื่องได้จากหน้าดาวน์โหลด ปิดเป็นรายแอพได้ในการตั้งค่า: เปิดโฟลเดอร์ใน IngUn Explorer แตกไฟล์ บีบอัด หรือล็อกด้วย IngUn Compress และเล่นเพลงกับวิดีโอใน IngUn Media และตรวจไฟล์ด้วย IngUn Antivirus
 - เมื่อติดตั้ง IngUn Antivirus ไว้ เบราว์เซอร์จะให้ตรวจทุกไฟล์ที่ดาวน์โหลดเองและบอกผลในรายการ ไฟล์อันตรายถูกย้ายไปกักกัน (Android ลบทิ้ง) และหยุดเว็บอันตรายด้วยรายชื่อของแอพที่ใหม่กว่าด้วย การค้นหาทำในเครื่อง ไม่ส่งที่อยู่เว็บไปที่ใด
 - เมื่อติดตั้ง IngUn Antivirus ไว้ เบราว์เซอร์จะสแกนทุกเว็บที่เปิด และหยุดเว็บที่แอบอ้างเป็นเว็บอื่น หน้าที่หลอกให้รันคำสั่ง และหน้าที่ขอรหัสผ่านโดยไม่เข้ารหัส ทั้งหมดตรวจในเครื่อง
@@ -28,9 +29,9 @@
 - แท็บที่ปักหมุดโหลดไว้ล่วงหน้าและกลับมาทันที ปิดได้ในการตั้งค่า
 - เปิดและพิมพ์ PDF ในตัว ตั้งเป็นโปรแกรมหลักสำหรับ PDF ได้
 - หน้าพิมพ์ในตัวพร้อมตัวอย่างก่อนพิมพ์ และบันทึกเป็น PDF (Windows)
-- รวม แยก ลบ และสลับหน้า PDF จากแถบภาพย่อ แล้วบันทึกเป็นไฟล์ใหม่ (Windows)
+- รวม แยก ลบ และสลับหน้า PDF จากแถบภาพย่อ แล้วบันทึกเป็นไฟล์ใหม่ (Windows และ Linux)
 - Capture หน้าเว็บเฉพาะส่วนที่เห็นหรือยาวจนสุดหน้า เป็น PNG หรือ PDF
-- แจ้งรุ่นใหม่ที่มุมขวาบน ดาวน์โหลดและอัปเดตได้ในโปรแกรม (Windows และ macOS)
+- แจ้งรุ่นใหม่ที่มุมขวาบน ดาวน์โหลดและอัปเดตได้ในโปรแกรม (Windows, macOS และ Linux)
 - ติดตั้งเว็บเป็นแอปบนหน้าจอมือถือ มีไอคอน ชื่อ และหน้าต่างของตัวเองโดยไม่มีแถบที่อยู่ ใช้ล็อกอินร่วมกับเบราว์เซอร์ (Android)
 - ธีมสว่างและมืด ภาษาไทยและอังกฤษ
 - คีย์ลัดแบบ Firefox บนเดสก์ท็อป
@@ -58,11 +59,12 @@
 - ติดตั้งส่วนเสริมของ Firefox หรือ Chrome ไม่ได้
 - ตัวติดตั้งยังไม่ได้ลงลายเซ็นดิจิทัล Windows และ macOS จึงเตือนเมื่อเปิดครั้งแรก
 - แท็บที่ถูกพักจะโหลดหน้าใหม่เมื่อกลับมาเปิด ยกเว้นแท็บที่ปักหมุด ซึ่งหยุดทำงานชั่วคราวและไม่แจ้งเตือนจนกว่าจะคลิก
-- เครื่องมือแก้ไข PDF และหน้าพิมพ์ในตัวมีเฉพาะบน Windows บน macOS และ Android ใช้หน้าพิมพ์ของระบบ
+- หน้าพิมพ์ในตัวมีเฉพาะบน Windows ระบบอื่นใช้หน้าพิมพ์ของระบบ เครื่องมือแก้ไข PDF มีบน Windows และ Linux (บน Linux ใช้ได้กับไฟล์ในเครื่อง ส่วน PDF บนเว็บเปิดในตัวแสดงของเอนจิน)
 - เมื่อเว็บสั่งพิมพ์เองด้วยปุ่มในหน้าเว็บ จะยังเปิดหน้าต่างพิมพ์ของ Windows
-- Passkey ของเว็บไซต์ใช้ได้บน Windows ผ่าน Windows Hello แต่ยังใช้ไม่ได้บน macOS และ Android
+- Passkey ของเว็บไซต์ใช้ได้บน Windows ผ่าน Windows Hello แต่ยังใช้ไม่ได้บน macOS, Linux และ Android
 - เว็บที่ติดตั้งเป็นแอปบน Android ยังส่งการแจ้งเตือนขณะปิดอยู่ไม่ได้ เพราะ WebView ของระบบไม่รองรับ
-- ค้นหาข้อความใน PDF ได้เฉพาะบน Windows
+- ค้นหาข้อความใน PDF ได้บน Windows และ Linux
+- บน Linux เว็บยังใช้กล้องและไมโครโฟนไม่ได้ แท็บส่วนตัวแต่ละแท็บไม่ใช้คุกกี้ร่วมกัน และแอพอื่นของ IngUn ยังไม่มีรุ่น Linux
 - บน macOS ปิดเสียงแท็บไม่ได้ และแท็บส่วนตัวแต่ละแท็บไม่ใช้คุกกี้ร่วมกัน
 
 ## Development
@@ -71,11 +73,11 @@
 The presentation website lives in `website/`.
 
 ```sh
-# Desktop (on Linux: apt install libwebkit2gtk-4.1-dev, for development only)
+# Desktop (on Linux: apt install libwebkit2gtk-4.1-dev, and python3 package/pdfium.py for PDF files)
 cd desktop
 cargo run
 cargo test
-cargo build --features testing && python3 tests/e2e.py target/debug/ingun-browser shots
+cargo build --features testing && python3 tests/e2e.py target/debug/ingun-browser shots   # on Linux after tests/screen.sh
 
 # Windows only: compare memory use with the other browsers that are installed
 python tests/memory.py target/release/ingun-browser.exe
@@ -86,8 +88,8 @@ cd android
 ./gradlew connectedDebugAndroidTest   # with a device or emulator
 ```
 
-GitHub Actions builds and tests all three platforms for each pull request. The installers are the `windows`, `macos` and
-`android` artifacts of the run. A tag such as `v0.4.0` publishes them as a release.
+GitHub Actions builds and tests all platforms for each pull request. The installers are the `windows`, `macos`, `linux-x64`,
+`linux-arm64` and `android` artifacts of the run. A tag such as `v0.4.0` publishes them as a release.
 
 ### Releases and updates
 
@@ -105,10 +107,22 @@ It runs a downloaded file only if its size and SHA-256 match. `desktop/tests/upd
 and runs it without its own pages, so options such as `/VERYSILENT` still work. On macOS it copies the app out of its own
 bundle. `cargo run --features installer --bin ingun-setup` shows the window on Linux without installing anything.
 
+### Linux packages
+
+`desktop/package/linux.sh` packs a built app as `.deb`, `.rpm` and `.tar.gz`. The workflow builds it on Ubuntu 22.04, the oldest system
+that it supports, and then installs and opens it on the distributions listed there. The archive is for all others: its `install.sh`
+installs for one user without a password. WebKitGTK comes from the distribution, and so do its security updates.
+
+An update of a package goes through `/usr/lib/ingun-browser/update`, which runs as root after the system asked for the password and
+checks the SHA-256 again. The app from the archive replaces its own file.
+
+Web pages run in WebKit's sandbox where bubblewrap works. Ubuntu 23.10 and later let only known programs make one, so the `.deb` adds an
+AppArmor profile. Where there is none, the app says so on stderr and runs pages without the sandbox.
+
 ### PDF files
 
 On Windows and Linux the app shows PDF files with PDFium, which `python3 package/pdfium.py` (in `desktop/`) downloads and
-checks before a build. It runs in a separate process with few rights. A Windows release build fails without it. macOS uses
+checks before a build. It runs in a separate process with few rights. A release build for them fails without it. macOS uses
 WebKit's viewer, and Android uses the system's PDF reader in an isolated process.
 
 On Windows, PDF files inside a page, and those that a page makes itself or gets for a form, stay in the engine's viewer. Its

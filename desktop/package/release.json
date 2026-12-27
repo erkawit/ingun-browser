@@ -12,6 +12,13 @@
         ]
       },
       {
+        "title": "มีรุ่น Linux แล้ว",
+        "items": [
+          "ไฟล์ .deb สำหรับ Ubuntu, Debian และ Linux Mint ไฟล์ .rpm สำหรับ Fedora และ openSUSE และ .tar.gz สำหรับระบบอื่น",
+          "ใช้ได้ทั้งเครื่อง x64 และ ARM64 และอัปเดตได้ในโปรแกรมเหมือนบน Windows และ Mac"
+        ]
+      },
+      {
         "title": "ดาวน์โหลดไฟล์สำเร็จ (Windows)",
         "items": [
           "ไฟล์ Word, Excel และไฟล์อื่นจากลิงก์ที่เปิดแท็บใหม่ไม่ค้างอีก รวมถึงลิงก์ที่ใช้ได้ครั้งเดียวและรายงานที่เว็บสร้างให้",
@@ -33,6 +40,13 @@
           "With IngUn Antivirus 0.3 or later it stops before sites that pretend to be banks, parcel services, authorities and well-known services, and names the real address",
           "It stops pages that want you to run a command, and those that ask for a password without encryption",
           "Strict protection can be turned on in IngUn Antivirus. All of that happens on your device, and no address is sent anywhere"
+        ]
+      },
+      {
+        "title": "Now for Linux",
+        "items": [
+          "A .deb file for Ubuntu, Debian and Linux Mint, an .rpm file for Fedora and openSUSE, and a .tar.gz file for others",
+          "For x64 and ARM64 computers, with updates inside the app as on Windows and Mac"
         ]
       },
       {
