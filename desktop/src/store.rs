@@ -42,6 +42,8 @@ pub struct Settings {
     pub download_dir: String,
     /// Ask where each file goes, starting in the folder that was chosen last.
     pub ask_where: bool,
+    /// Ask about every program that Windows holds back, also when IngUn Antivirus could decide.
+    pub ask_programs: bool,
     pub last_dir: String,
     /// Other IngUn apps that the user does not want to use from the browser.
     pub addons_off: Vec<String>,
@@ -68,6 +70,7 @@ impl Default for Settings {
             consent: String::new(),
             download_dir: String::new(),
             ask_where: false,
+            ask_programs: false,
             last_dir: String::new(),
             addons_off: Vec::new(),
             backup_file: String::new(),

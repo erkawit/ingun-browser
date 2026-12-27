@@ -143,7 +143,8 @@ impl App {
                 }
             }
         }
-        if state == "done" {
+        self.trying.remove(&id);
+        if state == "done" && self.store.downloads.iter().any(|d| d.id == id && d.verdict.is_empty()) {
             self.check_download(id);
         }
         self.store.touch(File::Downloads);
@@ -168,7 +169,20 @@ impl App {
     pub(super) fn download_checked(&mut self, id: u64, verdict: String) {
         let Some(download) = self.store.downloads.iter_mut().find(|d| d.id == id) else { return };
         let (bad, private) = (!matches!(verdict.as_str(), "" | "clean"), download.private);
-        download.verdict = verdict;
+        download.verdict = verdict.clone();
+        // A file that Windows holds back, see `hold`.
+        if self.active_downloads.contains_key(&id) {
+            self.trying.remove(&id);
+            match verdict.split(' ').next() {
+                Some("clean") => self.keep(id),
+                Some("taken") => {
+                    self.stopped.push((download.url.clone(), Instant::now()));
+                    running::stop(id);
+                    self.finish(id, "done");
+                }
+                _ => self.ask_to_keep(id),
+            }
+        }
         for win in self.wins.iter_mut().filter(|w| bad && !w.shelf && (w.host.private || !private)) {
             win.news = "failed";
         }
@@ -240,8 +254,18 @@ impl App {
         self.hold(id);
     }
 
-    /// Asks the user whether to keep a file.
+    /// Decides about a file that Windows holds back. IngUn Antivirus answers for the user, unless they want to do it.
     fn hold(&mut self, id: u64) {
+        if self.store.settings.ask_programs || !antivirus::is_ready() {
+            return self.ask_to_keep(id);
+        }
+        self.trying.insert(id);
+        self.check_download(id);
+        self.refresh("downloads");
+    }
+
+    /// Asks the user whether to keep a file.
+    fn ask_to_keep(&mut self, id: u64) {
         self.held.insert(id);
         let private = self.store.downloads.iter().any(|d| d.id == id && d.private);
         for win in self.wins.iter_mut().filter(|w| w.host.private || !private) {

@@ -248,7 +248,7 @@ pub struct App {
     looks: HashMap<u64, (running::Look, Instant)>,
     /// Downloads that wait for the user to say whether to keep the file.
     held: HashSet<u64>,
-    /// Downloads whose file is being moved at this moment.
+    /// Downloads whose file is being checked or moved at this moment.
     trying: HashSet<u64>,
     /// Bytes so far and in all of each running download, as last sent to the interface.
     progress: HashMap<u64, (u64, u64)>,
