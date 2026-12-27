@@ -70,6 +70,12 @@ const TEXT = {
   crime: ['หยุดไว้ก่อน เว็บนี้อยู่ในรายชื่อเว็บหลอกลวง', 'Stopped. This site is on a list of fraud sites'],
   crimeNote: ['มีรายงานว่าเว็บนี้ใช้หลอกเอาเงิน รหัสผ่าน หรือข้อมูลส่วนตัว IngUn ยังไม่ได้เปิดเว็บและไม่ได้ส่งข้อมูลใดไป', 'It was reported for taking money, passwords or personal data by deceit. IngUn did not open it and sent nothing to it.'],
   leaveCrime: ['ออกจากหน้านี้', 'Leave this page'], passCrime: ['รายชื่ออาจผิดได้ เข้าเว็บนี้เฉพาะครั้งนี้', 'The list can be wrong. Open the site this time'],
+  crime_fake: ['หยุดไว้ก่อน เว็บนี้อาจแอบอ้างเป็น', 'Stopped. This site may only pretend to be'], crime_fake_n: ['ชื่อหรือหน้าตาของเว็บนี้เลียนแบบเว็บที่คนรู้จัก แต่ที่อยู่ไม่ใช่ของจริง อย่ากรอกรหัสผ่าน รหัส OTP หรือเลขบัตร', 'Its name or page imitates a site that people know, but the address is not the real one. Do not enter passwords, codes or card numbers.'],
+  crime_command: ['หยุดไว้ก่อน เว็บนี้หลอกให้รันคำสั่งในเครื่อง', 'Stopped. This site wants you to run a command'], crime_command_n: ['เว็บจริงไม่เคยให้วางคำสั่งใน Windows หรือ Terminal เพื่อยืนยันว่าเป็นคน คำสั่งแบบนี้ติดตั้งโปรแกรมขโมยข้อมูล', 'Honest sites never ask you to paste a command into Windows or a terminal to prove that you are human. Such commands install programs that steal data.'],
+  crime_open: ['หยุดไว้ก่อน เว็บนี้ขอรหัสผ่านโดยไม่เข้ารหัส', 'Stopped. This site asks for a password without encryption'], crime_open_n: ['ผู้ที่อยู่ในเครือข่ายเดียวกันอ่านสิ่งที่คุณกรอกได้ เช่น ใน Wi-Fi สาธารณะ', 'Others on the same network, such as public Wi-Fi, can read what you enter.'],
+  crime_plain: ['เว็บนี้ไม่เข้ารหัสการเชื่อมต่อ', 'This site does not encrypt the connection'], crime_plain_n: ['ผู้อื่นในเครือข่ายอาจอ่านหรือเปลี่ยนหน้าเว็บนี้ได้ โหมดเข้มงวดจึงหยุดไว้ก่อน', 'Others on the network could read or change this page, so strict protection stopped it.'],
+  crime_number: ['เว็บนี้ไม่มีชื่อ มีแต่หมายเลข', 'This site has no name, only a number'], crime_number_n: ['เว็บทั่วไปไม่เปิดด้วยหมายเลข IP แต่เว็บอันตรายมักใช้ โหมดเข้มงวดจึงหยุดไว้ก่อน', 'Honest sites rarely open by an IP address, but dangerous ones often do, so strict protection stopped it.'],
+  realSite: ['เว็บจริงคือ', 'The real site is'], passOdd: ['ฉันรู้จักเว็บนี้ เข้าเฉพาะครั้งนี้', 'I know this site. Open it this time'], strictCrime: ['โหมดเข้มงวดของ IngUn Antivirus ไม่ให้เข้าเว็บในรายชื่ออันตราย', 'Strict protection of IngUn Antivirus allows no way to the sites on the list.'], scannedBy: ['ตรวจในเครื่องนี้ด้วย IngUn Antivirus ไม่ได้ส่งที่อยู่เว็บไปที่ใด', 'Checked on this computer with IngUn Antivirus. The address was sent nowhere.'],
   consentTitle: ['ให้ IngUn เก็บรหัสผ่านและกุญแจของคุณไหม', 'May IngUn keep your passwords and keys?'],
   consentLead: ['IngUn จะเก็บชื่อผู้ใช้ รหัสผ่าน กุญแจ (key) และข้อมูลที่กรอกในแบบฟอร์ม ก็ต่อเมื่อคุณอนุญาตเท่านั้น', 'IngUn keeps user names, passwords, keys and what you type in forms only if you allow it.'],
   consentWhere: ['เก็บไว้ในเครื่องนี้เท่านั้น ไม่ส่งไปที่เซิร์ฟเวอร์ใด', 'They stay on this computer and are not sent to any server.'],
@@ -100,7 +106,7 @@ const TEXT = {
   updateNow: ['อัปเดต', 'Update'], getUpdate: ['ดาวน์โหลด', 'Download'], updatePage: ['ดาวน์โหลดจากเว็บ', 'Get it from the website'], later: ['ปิด', 'Close'], goWithout: ['ใช้ต่อโดยไม่อัปเดต', 'Go on without it'],
   loadingUpdate: ['กำลังดาวน์โหลด', 'Downloading'], fromVersion: ['คุณใช้', 'You have'],
   apps: ['แอพ IngUn', 'IngUn apps'], scan: ['ตรวจไวรัสด้วย IngUn Antivirus', 'Scan with IngUn Antivirus'], play: ['เล่นใน IngUn Media', 'Play in IngUn Media'], extract: ['แตกไฟล์ด้วย IngUn Compress', 'Unpack with IngUn Compress'], compress: ['บีบอัดหรือล็อกด้วย IngUn Compress', 'Compress or lock with IngUn Compress'],
-  antivirusNote: ['ตรวจทุกไฟล์ที่ดาวน์โหลดเอง และหยุดเว็บอันตรายด้วยรายชื่อที่ใหม่กว่า', 'Checks every download by itself, and stops dangerous sites with a newer list'],
+  antivirusNote: ['สแกนทุกเว็บที่เปิด หยุดเว็บอันตรายและเว็บเลียนแบบ และตรวจทุกไฟล์ที่ดาวน์โหลดเอง', 'Scans every site you open, stops dangerous and fake ones, and checks every download by itself'],
   checking: ['IngUn Antivirus กำลังตรวจ', 'IngUn Antivirus is checking'], clean: ['ตรวจแล้ว ปลอดภัย', 'Checked, no threat'], taken: ['อันตราย ย้ายไปกักกันแล้ว', 'Threat, moved to quarantine'], threat: ['อันตราย อย่าเปิด', 'Threat, do not open'], suspicious: ['น่าสงสัย', 'Suspicious'], explorerNote: ['ปุ่มเปิดโฟลเดอร์ในหน้าดาวน์โหลดจะเปิดใน IngUn Explorer', 'The folder button of a download opens IngUn Explorer'],
   compressNote: ['แตกไฟล์ที่ดาวน์โหลด หรือบีบอัดและล็อกก่อนส่งต่อ', 'Unpacks downloads, or compresses and locks them before you send them on'], mediaNote: ['เล่นเพลงและวิดีโอที่ดาวน์โหลด', 'Plays downloaded music and videos'],
   downloaderNote: ['ดาวน์โหลดแบบแบ่งส่วน หยุดแล้วต่อได้ และเก็บวิดีโอที่ฝังในหน้าเว็บ', 'Downloads in several parts, goes on after a break, and saves videos embedded in pages'],
@@ -421,14 +427,19 @@ const section = (...children) => $('page').replaceChildren(el('section', {}, ...
 const load = (page, text) => post('data', { page, text });
 
 function drawPage() {
-  const key = [state.active, state.url, state.problem, state.pdf, state.print, thai, state.private].join('|');
+  const key = [state.active, state.url, state.problem, state.why?.why, state.pdf, state.print, thai, state.private].join('|');
   if (key === shown) return;
   shown = key;
   leavePdf();
   leavePrint();
   if (state.problem === 'crime') {
-    section(el('div', { className: 'start crime' }, icon('shield'), el('h1', {}, t('crime')), el('p', { className: 'where' }, state.url), el('p', { className: 'note' }, t('crimeNote')),
-      el('p', {}, el('button', { className: 'btn go', id: 'leaveCrime', onclick: () => post('leaveCrime') }, t('leaveCrime'))), el('button', { className: 'pass', id: 'passCrime', onclick: () => post('passCrime') }, t('passCrime'))));
+    const { why, name, site, strict } = state.why || {};
+    const listed = !why || why === 'listed';
+    section(el('div', { className: 'start crime' }, icon('shield'), el('h1', {}, listed ? t('crime') : t('crime_' + why) + (name ? ' ' + name : '')), el('p', { className: 'where' }, state.url), el('p', { className: 'note' }, t(listed ? 'crimeNote' : `crime_${why}_n`)),
+      site && el('p', { className: 'real' }, icon('shield'), el('span', {}, t('realSite'), ' ', el('b', {}, site))),
+      el('p', {}, el('button', { className: 'btn go', id: 'leaveCrime', onclick: () => post('leaveCrime') }, t('leaveCrime'))),
+      strict ? el('p', { className: 'note' }, t('strictCrime')) : el('button', { className: 'pass', id: 'passCrime', onclick: () => post('passCrime') }, t(listed ? 'passCrime' : 'passOdd')),
+      !listed && el('p', { className: 'by' }, t('scannedBy'))));
     // The address that was typed or left behind must not look like that of this page.
     $('url').value = state.url;
     $('leaveCrime').focus();

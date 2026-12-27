@@ -16,6 +16,7 @@ mod crime;
 mod handoff;
 mod import;
 mod keys;
+mod lookalike;
 mod menu;
 mod pdf;
 mod platform;
@@ -65,6 +66,8 @@ pub enum Msg {
     Adopt { opener: TabId, id: TabId, url: String, background: bool },
     CloseTab(TabId),
     Crashed(TabId),
+    /// What a page says about itself, see `shared/page.js`.
+    Scanned(TabId, String),
     /// The way to a site known for crime was stopped. A new tab was meant for it if `popup` says so.
     Crime { id: TabId, url: String, popup: bool },
     /// Whether that address belonged to a frame inside the page.

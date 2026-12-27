@@ -352,6 +352,9 @@ pub const PROBE_SCRIPT: &str = r"(()=>({dirty:!!window.__ingun&&__ingun.typed(),
 playing:[...document.querySelectorAll('video,audio')].some(m=>!m.paused&&!m.ended&&!m.muted)||!!document.pictureInPictureElement,
 x:Math.round(scrollX),y:Math.round(scrollY)}))()";
 
+/// Finds what a page asks for. The result is JSON text.
+pub const PAGE_SCAN: &str = include_str!("../../shared/page.js");
+
 /// 1 when the page used the last shortcut, 0 when it did not and 2 when it has not seen it yet.
 pub const KEY_SCRIPT: &str = "window.__ingun?__ingun.key():0";
 

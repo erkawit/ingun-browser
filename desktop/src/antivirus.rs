@@ -1,14 +1,23 @@
-//! IngUn Antivirus as an add-on: its list of dangerous sites, which is newer than the one in this program, and its check
-//! of finished downloads. The app leaves its address in its folder. Nothing here runs or takes memory between the uses.
+//! IngUn Antivirus as an add-on: its list of dangerous sites, which is newer than the one in this program, its rules for
+//! sites that no list knows yet, and its check of finished downloads. The app leaves its address in its folder. Nothing here runs or takes memory between the uses.
 
+use crate::lookalike::Rules;
 use serde_json::Value;
 use std::{
+    cell::RefCell,
     fs::File,
     io::{Read, Seek, SeekFrom},
     path::{Path, PathBuf},
     process::{Command, Stdio},
+    rc::Rc,
     sync::atomic::{AtomicBool, Ordering::Relaxed},
+    time::SystemTime,
 };
+
+thread_local! {
+    /// The rules that were read last, and when their file was written.
+    static RULES: RefCell<Option<(SystemTime, Rc<Rules>)>> = RefCell::default();
+}
 
 /// Whether the user left it on in the settings.
 static ON: AtomicBool = AtomicBool::new(false);
@@ -56,6 +65,18 @@ fn has(list: &mut (impl Read + Seek), mark: &[u8; 5]) -> std::io::Result<bool> {
 pub fn lists(marks: &[[u8; 5]]) -> bool {
     let Some(mut list) = find().and_then(|(home, _)| File::open(home.join("defs/sites.bin")).ok()) else { return false };
     marks.iter().any(|m| has(&mut list, m).unwrap_or(false))
+}
+
+/// How the app wants sites to be scanned. A change counts at once, and versions that have no rules give none.
+pub fn rules() -> Option<Rc<Rules>> {
+    let file = find()?.0.join("web.json");
+    let time = file.metadata().ok()?.modified().ok()?;
+    RULES.with_borrow_mut(|last| {
+        if last.as_ref().is_none_or(|(t, _)| *t != time) {
+            *last = Some((time, Rc::new(serde_json::from_slice(&std::fs::read(file).ok()?).ok()?)));
+        }
+        last.as_ref().map(|(_, rules)| rules.clone())
+    })
 }
 
 pub fn is_ready() -> bool {

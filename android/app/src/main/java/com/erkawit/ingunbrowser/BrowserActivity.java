@@ -589,6 +589,7 @@ public class BrowserActivity extends Activity {
      * show the user a question about that same page.
      */
     private void loginMessage(Tab tab, String origin, String text) {
+        if ("{\"k\":\"field\"}".equals(text)) scan(tab);
         if (origin == null || text == null || text.length() > 4096 || !session.account.exists()) return;
         JSONObject message;
         try {
@@ -1212,8 +1213,28 @@ public class BrowserActivity extends Activity {
 
     // ---- Sites known for crime ----
 
+    /** Looks at an open page, if IngUn Antivirus gave rules for that. */
+    void scan(Tab tab) {
+        if (tab.view == null || tab.crime != null || !session.crime.scans() || !Address.isWeb(tab.url)) return;
+        tab.view.evaluateJavascript(session.pageScript, answer -> {
+            // The page may be gone by now, or another one.
+            if (tab.view == null || tab.crime != null) return;
+            try {
+                JSONObject page = new JSONObject(new org.json.JSONArray("[" + answer + "]").getString(0));
+                String url = page.optString("url");
+                Lookalike.Reason why = url.equals(tab.view.getUrl()) ? session.crime.why(url, page) : null;
+                if (why == null) return;
+                tab.scanned = why;
+                stopped(tab, url);
+            } catch (JSONException e) {
+                // A page without an answer, such as a picture.
+            }
+        });
+    }
+
     /** The way to such a site was stopped, or with null, the tab went somewhere else. */
     void stopped(Tab tab, String url) {
+        if (url == null) tab.scanned = null;
         if (tab.view == null || java.util.Objects.equals(tab.crime, url)) return;
         tab.crime = url;
         if (tab != session.active) return;
@@ -1231,26 +1252,43 @@ public class BrowserActivity extends Activity {
         sign.setImageResource(R.drawable.ic_warn);
         sign.setImageTintList(ColorStateList.valueOf(ui.color(R.color.warn)));
         content.addView(sign, new LinearLayout.LayoutParams(ui.dp(64), ui.dp(64)));
-        TextView title = ui.text(getString(R.string.crime_title), 21, R.color.ink);
+        String host = Address.host(tab.crime);
+        Lookalike.Reason why = tab.scanned != null ? tab.scanned : session.crime.isKnown(host) ? null : session.crime.why(host);
+        int[] texts = why == null ? new int[] {R.string.crime_title, R.string.crime_note} : why.isFake() ? new int[] {R.string.crime_fake, R.string.crime_fake_note} : switch (why.what) {
+            case Lookalike.COMMAND -> new int[] {R.string.crime_command, R.string.crime_command_note};
+            case Lookalike.OPEN -> new int[] {R.string.crime_open, R.string.crime_open_note};
+            case Lookalike.PLAIN -> new int[] {R.string.crime_plain, R.string.crime_plain_note};
+            default -> new int[] {R.string.crime_number, R.string.crime_number_note};
+        };
+        TextView title = ui.text(why == null ? getString(texts[0]) : getString(texts[0], why.name), 21, R.color.ink);
         title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        TextView site = ui.text(Address.host(tab.crime), 16, R.color.ink);
-        TextView note = ui.text(getString(R.string.crime_note), 15, R.color.dim);
+        TextView site = ui.text(host, 16, R.color.ink);
+        TextView note = ui.text(getString(texts[1]), 15, R.color.dim);
         note.setLineSpacing(ui.dp(3), 1);
+        // "name.*" stands for the name with any ending.
+        TextView real = ui.text(why == null || !why.isFake() ? "" : getString(R.string.crime_real, why.what.replace(".*", ".com")), 16, R.color.ink);
+        real.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        real.setTextIsSelectable(true);
         TextView leave = ui.text(getString(R.string.crime_leave), 16, R.color.card);
         leave.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         leave.setBackground(ui.ripple(ui.rounded(ui.color(R.color.accent), 14)));
         leave.setPadding(0, ui.dp(13), 0, ui.dp(13));
         leave.setOnClickListener(v -> leaveCrime(tab));
-        TextView pass = ui.text(getString(R.string.crime_pass), 14, R.color.dim);
+        TextView pass = ui.text(getString(why == null ? R.string.crime_pass : R.string.crime_pass_odd), 14, R.color.dim);
         pass.setPadding(0, ui.dp(16), 0, ui.dp(16));
         pass.setBackground(ui.ripple(null));
         pass.setOnClickListener(v -> {
             String url = tab.crime;
+            boolean open = tab.scanned != null;
             session.crime.allow(Address.host(url));
             stopped(tab, null);
-            if (tab.view != null) tab.view.loadUrl(url);
+            if (tab.view != null && !open) tab.view.loadUrl(url);
         });
-        for (TextView line : new TextView[] {title, site, note, leave, pass}) {
+        TextView by = ui.text(getString(session.crime.isFinal(host) ? R.string.crime_final : R.string.crime_by), 13, R.color.dim);
+        if (session.crime.isFinal(host)) pass.setVisibility(View.GONE);
+        else if (why == null) by.setVisibility(View.GONE);
+        if (real.length() == 0) real.setVisibility(View.GONE);
+        for (TextView line : new TextView[] {title, site, note, real, leave, pass, by}) {
             line.setGravity(Gravity.CENTER);
             LinearLayout.LayoutParams params = Ui.wide(Ui.WRAP);
             params.topMargin = ui.dp(line == leave ? 26 : 12);
@@ -1271,7 +1309,7 @@ public class BrowserActivity extends Activity {
     /** Back to the page before the warning. */
     private void leaveCrime(Tab tab) {
         // The page is still the old one when the way to the site was stopped before it began.
-        boolean stayed = !session.crime.stops(Address.host(tab.view.getUrl()));
+        boolean stayed = tab.scanned == null && !session.crime.stops(Address.host(tab.view.getUrl()));
         if (stayed && Address.isWeb(tab.view.getUrl())) {
             stopped(tab, null);
         } else if (!stayed && tab.view.canGoBack()) {

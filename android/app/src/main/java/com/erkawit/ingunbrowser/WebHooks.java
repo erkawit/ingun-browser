@@ -45,11 +45,12 @@ final class WebHooks {
         @Override
         public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
             String host = Address.host(request.getUrl().toString());
-            if (browser.session.crime.stops(host)) {
-                if (request.isForMainFrame()) view.post(() -> browser.stopped(tab, request.getUrl().toString()));
+            boolean page = request.isForMainFrame();
+            if (page ? browser.session.crime.stops(host) : browser.session.crime.isKnown(host)) {
+                if (page) view.post(() -> browser.stopped(tab, request.getUrl().toString()));
                 return Blocker.empty();
             }
-            if (request.isForMainFrame()) {
+            if (page) {
                 tab.posted = request.getMethod().equals("GET") ? null : request.getUrl().toString();
                 return null;
             }
@@ -121,6 +122,9 @@ final class WebHooks {
         @Override
         public void onPageFinished(WebView view, String url) {
             browser.block(tab);
+            browser.scan(tab);
+            // Many pages build their forms only after that.
+            view.postDelayed(() -> browser.scan(tab), 1500);
             browser.changed(tab);
         }
 

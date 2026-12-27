@@ -23,6 +23,8 @@ final class Tab {
     Tab opener;
     /** The address of a site known for crime that was stopped. A warning covers the page. */
     String crime;
+    /** What is wrong with that page, when it was open already. */
+    Lookalike.Reason scanned;
     /** The page has a password field. */
     boolean hasLogin;
     /** Videos and music that the page plays, with the address of the page or frame that has each. */
@@ -77,5 +79,6 @@ final class Tab {
         hasLogin = false;
         forgetMedia();
         crime = null;
+        scanned = null;
     }
 }

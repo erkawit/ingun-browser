@@ -20,6 +20,7 @@
 - ดาวน์โหลดพร้อมวงแหวนความคืบหน้าบนปุ่ม เมนู 5 ไฟล์ล่าสุด และหน้ารวมที่ค้นหาได้ (Windows และ macOS)
 - ส่งไฟล์ที่ดาวน์โหลดต่อให้แอพอื่นของ IngUn ที่ติดตั้งในเครื่องได้จากหน้าดาวน์โหลด ปิดเป็นรายแอพได้ในการตั้งค่า: เปิดโฟลเดอร์ใน IngUn Explorer แตกไฟล์ บีบอัด หรือล็อกด้วย IngUn Compress และเล่นเพลงกับวิดีโอใน IngUn Media และตรวจไฟล์ด้วย IngUn Antivirus
 - เมื่อติดตั้ง IngUn Antivirus ไว้ เบราว์เซอร์จะให้ตรวจทุกไฟล์ที่ดาวน์โหลดเองและบอกผลในรายการ ไฟล์อันตรายถูกย้ายไปกักกัน (Android ลบทิ้ง) และหยุดเว็บอันตรายด้วยรายชื่อของแอพที่ใหม่กว่าด้วย การค้นหาทำในเครื่อง ไม่ส่งที่อยู่เว็บไปที่ใด
+- เมื่อติดตั้ง IngUn Antivirus ไว้ เบราว์เซอร์จะสแกนทุกเว็บที่เปิด และหยุดเว็บที่แอบอ้างเป็นเว็บอื่น หน้าที่หลอกให้รันคำสั่ง และหน้าที่ขอรหัสผ่านโดยไม่เข้ารหัส ทั้งหมดตรวจในเครื่อง
 - เมื่อติดตั้ง IngUn Downloader ไว้ ให้แอพดาวน์โหลดแทนได้ทุกครั้งหรือเฉพาะเมื่อเลือก และดึงวิดีโอที่ฝังในหน้าเว็บได้ เบราว์เซอร์ถามก่อนเสมอ และดาวน์โหลดเองตามเดิมเมื่อไม่อนุญาตหรือไม่มีแอพ
 - เลือกให้ถามที่เก็บไฟล์ก่อนดาวน์โหลดได้ โดยเริ่มที่โฟลเดอร์ที่เลือกครั้งล่าสุด
 - ถามความยินยอมก่อนเก็บรหัสผ่านและกุญแจตั้งแต่เปิดใช้ครั้งแรก เมื่อปิดภายหลังจะลบข้อมูลที่เก็บไว้ทันทีหลังผู้ใช้อ่านและยินยอม
@@ -142,7 +143,10 @@ IngUn Antivirus also works without a button (`desktop/src/antivirus.rs` and `Ant
 `app.json` with the path of the program, and `defs/sites.bin`, a list like `shared/crime.bin` that is searched on the disk. After a
 download the browser runs the program with `--check --take FILE` and reads one line of JSON. On Android both go through the content
 provider `com.ingun.antivirus.guard`: the browser copies `/sites` at most once an hour and hands over a finished download with
-`call("scan")`. Only the app with the package `com.ingun.antivirus` is asked.
+`call("scan")`. It also has the rules for scanning sites that no list knows yet, as `web.json` in the folder and as `/web` from the
+provider. `lookalike.rs` and `Lookalike.java` apply them: to the address before a site is opened, and to what `shared/page.js` finds
+in the page once it is there. IngUn Antivirus has the same two files, and `shared/lookalike.json` has the cases that both projects
+test them with, so change them together. No address leaves the browser. Only the app with the package `com.ingun.antivirus` is asked.
 
 ### IngUn Downloader
 

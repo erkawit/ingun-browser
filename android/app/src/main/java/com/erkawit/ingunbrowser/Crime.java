@@ -12,7 +12,9 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Sites known for scams, fraud and phishing. The list is made by shared/crime.py. It is searched where it lies in the
- * app's file, so it takes next to no memory. WebView asks from background threads, so nothing here moves a position.
+ * app's file, so it takes next to no memory. With IngUn Antivirus, sites are also scanned for signs that no list is needed
+ * for: the address before it is opened, and the page once it is there. All of that happens on this phone.
+ * WebView asks from background threads, so nothing here moves a position.
  */
 final class Crime {
     /** Bytes of the hash that the list keeps. */
@@ -20,6 +22,8 @@ final class Crime {
     private final ByteBuffer list;
     /** The list of IngUn Antivirus, or null without it. */
     private volatile ByteBuffer more;
+    /** What IngUn Antivirus scans sites for, or null without it. */
+    private volatile Lookalike rules;
     /** Sites the user chose to open anyway, until the app ends. */
     private final Set<String> allowed = ConcurrentHashMap.newKeySet();
 
@@ -35,7 +39,37 @@ final class Crime {
         }
     }
 
+    /** Whether the browser has to stop before this site. */
     boolean stops(String host) {
+        return isKnown(host) || why(host) != null;
+    }
+
+    /** What is wrong with the name of a site that is on no list, or null. */
+    Lookalike.Reason why(String host) {
+        Lookalike scan = rules;
+        return scan == null || host.isEmpty() || allowed.contains(host) ? null : scan.name(host);
+    }
+
+    /** What is wrong with an open page, by what page.js says about it, or null. */
+    Lookalike.Reason why(String url, org.json.JSONObject page) {
+        Lookalike scan = rules;
+        String host = Address.host(url);
+        return scan == null || !Address.isWeb(url) || allowed.contains(host) ? null : scan.page(host, url.startsWith("https:"), page);
+    }
+
+    /** Whether pages have to be looked at. */
+    boolean scans() {
+        return rules != null;
+    }
+
+    /** With strict protection there is no way past the lists. */
+    boolean isFinal(String host) {
+        Lookalike scan = rules;
+        return scan != null && scan.strict && isKnown(host);
+    }
+
+    /** Whether the site is on a list, which is quick enough to ask for each part of a page. */
+    boolean isKnown(String host) {
         if (host.isEmpty() || allowed.contains(host)) return false;
         for (String rest = host; rest.indexOf('.') > 0; rest = rest.substring(rest.indexOf('.') + 1)) {
             if (isListed(rest)) return true;
@@ -47,8 +81,12 @@ final class Crime {
         more = list;
     }
 
+    void scanFor(Lookalike rules) {
+        this.rules = rules;
+    }
+
     void allow(String host) {
-        allowed.add(host);
+        if (!isFinal(host)) allowed.add(host);
     }
 
     private boolean isListed(String host) {

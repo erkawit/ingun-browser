@@ -417,6 +417,31 @@ public class BrowserTest {
         assertTrue(get(a -> a.session.store.history("crime.ingun").size()) <= 1);
     }
 
+    /** As with IngUn Antivirus, which gives the browser such rules. */
+    @Test
+    public void scansSitesThatNoListKnows() throws Exception {
+        open("news");
+        Lookalike rules = new Lookalike(new org.json.JSONObject("{\"lures\":[\"login\"],\"brands\":[{\"name\":\"ธนาคารกสิกรไทย (KBank)\",\"words\":[\"kasikornbank\"],\"titles\":[\"kasikornbank\"],\"sites\":[\"kasikornbank.com\"]}]}"));
+        app.onActivity(a -> {
+            a.session.crime.scanFor(rules);
+            a.go("https://kasikornbank-login.example/");
+        });
+        waitFor("warning about the name", a -> a.session.active.crime != null && a.findViewById(R.id.warning) != null);
+        screen("scan-name");
+        press(R.string.crime_leave);
+        waitForPage("news");
+        waitFor("no warning", a -> a.session.active.crime == null && a.findViewById(R.id.warning) == null);
+        String site = "https://shop.example/";
+        app.onActivity(a -> a.session.active.view.loadDataWithBaseURL(site, "<title>KasikornBank</title><input type=password>", "text/html", "utf-8", site));
+        waitFor("warning about the page", a -> a.session.active.scanned != null && a.findViewById(R.id.warning) != null);
+        press(R.string.crime_pass_odd);
+        waitFor("let through", a -> a.session.active.crime == null && a.findViewById(R.id.warning) == null);
+        app.onActivity(a -> a.scan(a.session.active));
+        android.os.SystemClock.sleep(1000);
+        assertTrue(get(a -> a.session.active.crime == null));
+        app.onActivity(a -> a.session.crime.scanFor(null));
+    }
+
     @Test
     public void asksBeforeItKeepsPasswords() throws IOException {
         app.onActivity(a -> a.session.store.settings.edit().remove("consent").commit());
