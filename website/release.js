@@ -10,6 +10,10 @@ window.RELEASE = {
   version: "0.6.1",
   windows: { url: files + "IngUn-Browser-Setup-x64.exe", portable: files + "IngUn-Browser-Portable-x64.exe", size: "9.0 MB", requires: "Windows 10 / 11 64-bit" },
   mac: { url: files + "IngUn-Browser-macOS-universal.dmg", size: "7.5 MB", requires: "macOS 12+, Apple silicon / Intel" },
+  // The files come with the first release after 0.6.1. Then fill in these addresses, and the sizes:
+  // linux: { url: files + "IngUn-Browser-Linux-x64.deb", rpm: files + "IngUn-Browser-Linux-x64.rpm", tar: files + "IngUn-Browser-Linux-x64.tar.gz",
+  //   arm: { deb: files + "IngUn-Browser-Linux-arm64.deb", rpm: files + "IngUn-Browser-Linux-arm64.rpm", tar: files + "IngUn-Browser-Linux-arm64.tar.gz" }, size: "… MB", … }
+  linux: { url: "", size: "", requires: "Ubuntu 22.04+, Debian 12+, Fedora, openSUSE, Arch" },
   android: { url: files + "IngUn-Browser-Android.apk", size: "1.8 MB", requires: "Android 8+" }
 };
 }
