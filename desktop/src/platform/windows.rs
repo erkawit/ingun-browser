@@ -63,6 +63,7 @@ struct Blocking {
 thread_local! {
     /// Whether the user caused each window.open that wry has yet to report, oldest first.
     static POPUPS: RefCell<VecDeque<bool>> = const { RefCell::new(VecDeque::new()) };
+    static MEDIA: Cell<bool> = const { Cell::new(false) };
     /// Whether the next view is for a tab that a page opened.
     static OPENED: Cell<bool> = const { Cell::new(false) };
     static BLOCKING: RefCell<Blocking> = const { RefCell::new(Blocking { enabled: false, allowed: Vec::new() }) };
@@ -216,6 +217,9 @@ fn hook_tab(view: &WebView, id: u32, proxy: &Proxy) -> Result<()> {
         if let Err(e) = hook_viewer(&webview, id, proxy).and_then(|()| hook_frames(&webview, id, proxy)) {
             eprintln!("PDF files in pages print with the system's dialog: {e}");
         }
+        if let Err(e) = hook_media(&webview, id, proxy) {
+            eprintln!("videos in frames are not found: {e}");
+        }
         let crashed = send(Msg::Crashed);
         webview.add_ProcessFailed(
             &ProcessFailedEventHandler::create(Box::new(move |_, args| {
@@ -317,6 +321,10 @@ impl Transfer for Operation {
         let _ = unsafe { self.Cancel() };
     }
 
+    fn kind(&self) -> String {
+        string(|p| unsafe { self.MimeType(p) })
+    }
+
     fn file(&self, alone: bool) -> Look {
         let path = string(|p| unsafe { self.ResultFilePath(p) });
         let (got, all) = self.bytes();
@@ -358,6 +366,57 @@ pub fn uncover(_ui: &WebView, tab: Option<&WebView>, hole: Option<[f64; 4]>, sca
 
 pub fn set_theme(view: &WebView, dark: bool) {
     let _ = view.set_theme(theme(dark));
+}
+
+/// The identity of the engine and its cookies for an address, ready for a request.
+pub fn identity(view: &WebView, url: &str, done: impl FnOnce(String) + 'static) -> String {
+    let webview = view.webview();
+    let handler = GetCookiesCompletedHandler::create(Box::new(move |_, list| {
+        let mut count = 0;
+        let mut pairs = Vec::new();
+        if let Some(list) = list {
+            unsafe { list.Count(&mut count)? };
+            for n in 0..count {
+                let cookie = unsafe { list.GetValueAtIndex(n)? };
+                pairs.push((string(|p| unsafe { cookie.Name(p) }), string(|p| unsafe { cookie.Value(p) })));
+            }
+        }
+        done(crate::view::cookie_line(pairs.into_iter()));
+        Ok(())
+    }));
+    // Without an answer the job goes on after a moment, without cookies.
+    if let Err(e) = webview.cast::<ICoreWebView2_2>().and_then(|v| unsafe { v.CookieManager()?.GetCookies(&HSTRING::from(url), &handler) }) {
+        eprintln!("the cookies are unavailable: {e}");
+    }
+    unsafe { webview.Settings() }.and_then(|s| s.cast::<ICoreWebView2Settings2>()).map(|s| string(|p| unsafe { s.UserAgent(p) })).unwrap_or_default()
+}
+
+/// Turns the search for videos in the answers that pages get on or off.
+pub fn watch_media(on: bool) {
+    MEDIA.set(on);
+}
+
+/// The scripts in a page do not reach what frames inside frames play, but the engine tells about every answer.
+fn hook_media(webview: &ICoreWebView2, id: u32, proxy: &Proxy) -> Result<()> {
+    let proxy = proxy.clone();
+    let answered = WebResourceResponseReceivedEventHandler::create(Box::new(move |_, args| {
+        let Some(args) = args.filter(|_| MEDIA.get()) else { return Ok(()) };
+        unsafe {
+            let request = args.Request()?;
+            let (url, sent) = (string(|p| request.Uri(p)), request.Headers()?);
+            // The parts of a stream are videos too. Only what a player element asks for itself is a whole one.
+            let whole = || matches!(string(|p| sent.GetHeader(w!("Sec-Fetch-Dest"), p)).as_str(), "video" | "audio");
+            let answer = args.Response()?;
+            let mut status = 0;
+            answer.StatusCode(&mut status)?;
+            let kind = answer.Headers().map(|h| string(|p| h.GetHeader(w!("Content-Type"), p))).unwrap_or_default();
+            if (200..300).contains(&status) && (crate::view::is_playlist(&url, &kind) || whole()) {
+                let _ = proxy.send_event(Msg::Media(id, url, string(|p| sent.GetHeader(w!("Referer"), p))));
+            }
+        }
+        Ok(())
+    }));
+    unsafe { webview.cast::<ICoreWebView2_2>()?.add_WebResourceResponseReceived(&answered, &mut 0) }
 }
 
 pub fn is_playing(view: &WebView) -> bool {

@@ -426,6 +426,7 @@ impl App {
             settings.last_dir = std::mem::take(&mut self.store.settings.last_dir);
             settings.backup_file = std::mem::take(&mut self.store.settings.backup_file);
             settings.consent = std::mem::take(&mut self.store.settings.consent);
+            settings.downloader = std::mem::take(&mut self.store.settings.downloader);
             self.store.settings = settings;
             for win in &self.wins {
                 win.host.window.set_theme(self.theme());
@@ -453,7 +454,7 @@ impl App {
         }
     }
 
-    fn later(&self, time: Duration, msg: Msg) {
+    pub(super) fn later(&self, time: Duration, msg: Msg) {
         let proxy = self.proxy.clone();
         thread::spawn(move || {
             thread::sleep(time);
@@ -530,6 +531,9 @@ impl App {
     /// A message from the script in a page. Anything in a page can send these, so they can do no
     /// more than show the user a question about that same page.
     pub(super) fn page_message(&mut self, id: TabId, url: &str, body: &str) {
+        if body.starts_with(r#"{"k":"media""#) && body.len() <= 16_384 {
+            return self.media_message(id, url, body);
+        }
         let save = !self.is_private(id) && self.store.settings.may_keep_secrets();
         if !self.account.exists() || body.len() > 4096 {
             return;

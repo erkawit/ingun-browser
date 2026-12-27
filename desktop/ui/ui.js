@@ -103,6 +103,13 @@ const TEXT = {
   antivirusNote: ['ตรวจทุกไฟล์ที่ดาวน์โหลดเอง และหยุดเว็บอันตรายด้วยรายชื่อที่ใหม่กว่า', 'Checks every download by itself, and stops dangerous sites with a newer list'],
   checking: ['IngUn Antivirus กำลังตรวจ', 'IngUn Antivirus is checking'], clean: ['ตรวจแล้ว ปลอดภัย', 'Checked, no threat'], taken: ['อันตราย ย้ายไปกักกันแล้ว', 'Threat, moved to quarantine'], threat: ['อันตราย อย่าเปิด', 'Threat, do not open'], suspicious: ['น่าสงสัย', 'Suspicious'], explorerNote: ['ปุ่มเปิดโฟลเดอร์ในหน้าดาวน์โหลดจะเปิดใน IngUn Explorer', 'The folder button of a download opens IngUn Explorer'],
   compressNote: ['แตกไฟล์ที่ดาวน์โหลด หรือบีบอัดและล็อกก่อนส่งต่อ', 'Unpacks downloads, or compresses and locks them before you send them on'], mediaNote: ['เล่นเพลงและวิดีโอที่ดาวน์โหลด', 'Plays downloaded music and videos'],
+  downloaderNote: ['ดาวน์โหลดแบบแบ่งส่วน หยุดแล้วต่อได้ และเก็บวิดีโอที่ฝังในหน้าเว็บ', 'Downloads in several parts, goes on after a break, and saves videos embedded in pages'],
+  downloaderAsk: ['ให้ IngUn Downloader ดาวน์โหลดไฟล์แทนเบราว์เซอร์ไหม', 'May IngUn Downloader take over downloads from the browser?'],
+  downloaderShares: ['เบราว์เซอร์จะส่งที่อยู่ไฟล์ หน้าเว็บ และคุกกี้ของเว็บที่เก็บไฟล์ให้แอพในเครื่องนี้ เปลี่ยนได้ในการตั้งค่า', 'The browser gives the app on this computer the address of the file, the page and the cookies of the site with the file. You can change this in the settings.'],
+  handAlways: ['ให้ดาวน์โหลดแทนทุกครั้ง', 'Always'], handChoose: ['เฉพาะเมื่อฉันเลือก', 'Only when I choose it'], handNo: ['ไม่ใช้', 'No'], handUnset: ['ถามเมื่อดาวน์โหลดครั้งถัดไป', 'Ask at the next download'],
+  downloaderPrivate: ['หน้าต่างส่วนตัวดาวน์โหลดเองเสมอ', 'Private windows always download by themselves.'],
+  hand: ['ดาวน์โหลดด้วย IngUn Downloader', 'Download with IngUn Downloader'], asking: ['รอคำตอบใน IngUn Downloader', 'Waiting for IngUn Downloader'], given: ['ส่งให้ IngUn Downloader แล้ว', 'Handed to IngUn Downloader'],
+  mediaFound: ['วิดีโอหรือเสียงในหน้านี้ที่ดาวน์โหลดได้', 'Videos and music on this page to download'],
   notInstalled: ['ยังไม่ได้ติดตั้งในเครื่องนี้', 'Not installed on this computer'], visit: ['ไปที่เว็บไซต์', 'Website'],
   about: ['เกี่ยวกับ', 'About'], isDefault: ['ตั้งเป็นเบราว์เซอร์หลัก', 'Make this the default browser'], openSettings: ['เปิดการตั้งค่าของระบบ', 'Open system settings'], version: ['เวอร์ชัน', 'Version'],
 };
@@ -254,6 +261,9 @@ function drawBar() {
   $('shield').title = $('shield').ariaLabel = t(state.blockHere ? 'shieldOn' : 'shieldOff');
   $('print').disabled = !web;
   $('capture').disabled = !web || state.pdf || state.print;
+  $('media').hidden = !state.media;
+  $('media').title = $('media').ariaLabel = `${t('mediaFound')}: ${state.media}`;
+  $('media').querySelector('b').textContent = state.media;
   drawRing();
   $('private').hidden = !state.private;
   const marks = $('marks');
@@ -337,7 +347,9 @@ function closeFind() {
 }
 // ---- Questions about logins, under the toolbar ----
 let asking = null;
+let unasked = null;         // a question that came before the first state
 function drawAsk(message) {
+  if (!state) return void (unasked = message);
   asking = message.kind ? { ...message, tab: state.active } : null;
   const bar = $('ask');
   bar.hidden = !asking;
@@ -348,6 +360,13 @@ function drawAsk(message) {
   if (kind === 'note') {
     bar.onsubmit = e => { e.preventDefault(); drawAsk({}); };
     bar.replaceChildren(icon(message.bad ? 'warn' : 'print'), el('span', {}, message.text), el('button', { className: 'btn' }, t('close')));
+    return layout();
+  }
+  if (kind === 'downloader') {
+    const answer = (what, text) => button(t(text), () => post('downloader', { do: what }));
+    bar.onsubmit = e => e.preventDefault();
+    // All answers look alike, so that none is pushed on the user.
+    bar.replaceChildren(icon('down'), el('span', { className: 'why' }, t('downloaderAsk'), el('small', {}, t('downloaderShares'))), answer('always', 'handAlways'), answer('choose', 'handChoose'), answer('no', 'handNo'));
     return layout();
   }
   if (kind === 'pdfKey') {
@@ -693,7 +712,9 @@ function drawSettings({ values, engines, downloadDir, version, engine, system, a
       row(t('block'), t('blockNote'), toggle('block')),
       row(t('consentSetting'), t('consentSettingNote'), el('input', { id: 'consentSetting', type: 'checkbox', checked: values.consent === 'yes', onclick: e => { e.preventDefault(); askConsent(values.consent === 'yes' ? 'stop' : 'ask'); } })),
       row(t('clearAll'), t('clearNote'), confirmButton(t('clearNow'), () => post('clear', { history: true, downloads: true, site: true })))),
-    part('apps', 'pack', ...addons.map(([id, ready]) => row('IngUn ' + id[0].toUpperCase() + id.slice(1), ready ? t(id + 'Note') : `${t(id + 'Note')} · ${t('notInstalled')}`,
+    part('apps', 'pack', ...addons.map(([id, ready]) => id === 'downloader' && ready ? row('IngUn Downloader', `${t('downloaderNote')} · ${t('downloaderShares')} ${t('downloaderPrivate')}`,
+      el('select', { id: 'downloaderSetting', onchange: e => post('downloader', { do: e.target.value }) }, ...[['', 'handUnset'], ['always', 'handAlways'], ['choose', 'handChoose'], ['no', 'handNo']].filter(([v]) => v || !values.downloader)
+        .map(([value, text]) => el('option', { value, selected: values.downloader === value }, t(text))))) : row('IngUn ' + id[0].toUpperCase() + id.slice(1), ready ? t(id + 'Note') : `${t(id + 'Note')} · ${t('notInstalled')}`,
       ready ? el('input', { type: 'checkbox', checked: !values.addons_off.includes(id), onchange: e => set('addons_off', e.target.checked ? values.addons_off.filter(o => o !== id) : [...values.addons_off, id]) })
         : el('button', { className: 'btn', onclick: () => post('open', { url: `https://ingun-${id}.vercel.app/` }) }, t('visit'))))),
     part('about', 'info',
@@ -727,9 +748,10 @@ function receive(message) {
       document.documentElement.classList.toggle('private', state.private);
       applyTheme();
       // A question about filling in belongs to the tab it was asked in.
-      if (asking && asking.tab !== state.active && asking.kind !== 'save') drawAsk({});
+      if (asking && asking.tab !== state.active && !['save', 'downloader'].includes(asking.kind)) drawAsk({});
       if (shelf && shelf !== state.active) closeShelf();
       drawTabs(); drawBar(); drawPage(); layout(); drawUpdate(); drawConsent();
+      if (unasked) { const message = unasked; unasked = null; drawAsk(message); }
       break;
     }
     case 'data':
@@ -743,6 +765,7 @@ function receive(message) {
     case 'updateChecked': updateChecked(message.result); break;
     case 'progress': drawProgress(message.items); break;
     case 'ask': drawAsk(message); break;
+    case 'answered': if (asking?.kind === 'downloader') drawAsk({}); break;
     case 'accountError': accountError(message.error); break;
     case 'accountDone': if (message.slot === 'password') usedCode = ''; form = ''; mark = ''; load('account'); break;
     case 'secret': secret(message.entry, message.secret); break;

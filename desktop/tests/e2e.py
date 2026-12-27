@@ -11,6 +11,7 @@ import http.server
 import json
 import os
 import pathlib
+import plistlib
 import queue
 import re
 import shutil
@@ -45,6 +46,10 @@ PAGES = {
     "/dialog": "<title>Dialog</title>",
     "/auto": "<title>Auto</title><script>window.w=open('/child')</script>",
     # Builds with the testing feature treat localhost as a tracker.
+    "/watch": "<title>Watch</title><video src=/clip.mp4></video><iframe src=/player></iframe>",
+    # The player of another site often sits in a frame inside a frame. The second list is one quality of the first.
+    "/player": "<title>Player</title><iframe src=/inner></iframe>",
+    "/inner": "<title>Inner</title><script>fetch('/live/master.m3u8').then(() => fetch('/live/720/index.m3u8'))</script>",
     "/ads": """<title>Ads</title><script>
         window.result = 'waiting';
         const s = document.createElement('script');
@@ -116,6 +121,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
         elif path == "/ad.js":
             kind, body = "text/javascript", "1"
             self.server.ads += 1
+        elif path == "/clip.mp4":
+            kind, body = "video/mp4", "x" * 100
+        elif path.endswith(".m3u8"):
+            kind, body = "application/vnd.apple.mpegurl", "#EXTM3U\n"
         elif path == "/moved":
             self.send_response(302)
             self.send_header("Location", "/file.bin")
@@ -163,6 +172,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 extra = {"Content-Disposition": 'attachment; filename="saved.pdf"'}
         elif path in PAGES or path == "/spa/inner":
             body = "<!doctype html>" + PAGES.get(path, PAGES["/two"]).replace("%PORT%", str(self.server.server_port))
+            if path == "/watch":
+                extra = {"Set-Cookie": "ticket=yes; HttpOnly"}
         else:
             self.send_error(404)
             return
@@ -332,6 +343,71 @@ def stand_ins(folder):
     return log
 
 
+DOWNLOADER = "{A3D5B0F4-6E0C-4C1B-8B57-2F9D61C7E48A}_is1"
+
+
+class Downloader:
+    """Stands in for IngUn Downloader: writes down each job and answers when the test says how."""
+
+    def __init__(self, folder):
+        self.folder, self.jobs, self.answer = folder, folder / "jobs.txt", folder / "answer.txt"
+        folder.mkdir(parents=True, exist_ok=True)
+        if WINDOWS:
+            import winreg
+            source = folder / "downloader.cs"
+            source.write_text(r'''using System; using System.IO; using System.Text; using System.Threading;
+class P { static void Main(string[] a) {
+  string job = new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false)).ReadLine();
+  File.AppendAllText(@"JOBS", string.Join(" ", a) + "\n" + job + "\n");
+  if (job.Contains("\"kind\":\"state\"")) { Console.WriteLine("{\"v\":1,\"state\":\"accepted\"}"); return; }
+  Console.WriteLine("{\"v\":1,\"state\":\"asking\"}"); Console.Out.Flush();
+  while (!File.Exists(@"ANSWER")) Thread.Sleep(100);
+  Thread.Sleep(100); string said = File.ReadAllText(@"ANSWER"); File.Delete(@"ANSWER"); Console.WriteLine(said);
+} }'''.replace("JOBS", str(self.jobs)).replace("ANSWER", str(self.answer)), "utf-8")
+            subprocess.run([r"C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe", "/nologo", f"/out:{folder / 'IngUnDownloader.exe'}", str(source)], check=True)
+            with winreg.CreateKey(winreg.HKEY_CURRENT_USER, UNINSTALL + "\\" + DOWNLOADER) as k:
+                winreg.SetValueEx(k, "InstallLocation", 0, winreg.REG_SZ, str(folder) + "\\")
+            return
+        self.app = folder / "downloader.app" if MAC else folder / "downloader"
+        program = self.app / "Contents/MacOS/ingun-downloader" if MAC else self.app
+        program.parent.mkdir(parents=True, exist_ok=True)
+        program.write_text(f"""#!/bin/sh
+IFS= read -r job
+printf '%s\\n%s\\n' "$*" "$job" >> "{self.jobs}"
+case "$job" in *'"kind":"state"'*) echo '{{"v":1,"state":"accepted"}}'; exit;; esac
+echo '{{"v":1,"state":"asking"}}'
+while [ ! -f "{self.answer}" ]; do sleep 0.1; done
+sleep 0.1; cat "{self.answer}"; rm "{self.answer}"
+""")
+        program.chmod(0o755)
+        if MAC:
+            (self.app / "Contents/Info.plist").write_bytes(plistlib.dumps({"CFBundleIdentifier": "com.ingun.downloader", "CFBundleExecutable": "ingun-downloader", "CFBundlePackageType": "APPL", "CFBundleName": "downloader"}))
+            subprocess.run([REGISTER, "-f", str(self.app)], check=True)
+
+    def heard(self, count):
+        """Waits for this many jobs in all and returns the last."""
+        end, lines = time.time() + 30, []
+        while time.time() < end:
+            lines = self.jobs.read_text("utf-8").splitlines() if self.jobs.exists() else []
+            if len(lines) >= 2 * count:
+                assert len(lines) == 2 * count and lines[-2] == "--add -", lines[-4:]
+                return json.loads(lines[-1])
+            time.sleep(0.2)
+        raise AssertionError(f"{count} jobs expected: {lines[-4:]}")
+
+    def say(self, state, **more):
+        self.answer.write_text(json.dumps({"v": 1, "state": state, **more}))
+
+    def remove(self):
+        if WINDOWS:
+            import winreg
+            winreg.DeleteKey(winreg.HKEY_CURRENT_USER, UNINSTALL + "\\" + DOWNLOADER)
+        elif MAC:
+            subprocess.run([REGISTER, "-u", str(self.app)])
+        else:
+            self.app.unlink()
+
+
 def protect(folder):
     """What IngUn Antivirus leaves for the browser: its address and a newer list of dangerous sites."""
     home = folder / "antivirus-home"
@@ -389,7 +465,12 @@ def main():
     profile = root / "profile"
     failures = []
 
+    # Names after the screenshot folder limit the test to those steps and the ones that everything needs.
+    only = {"ask before keeping passwords", "start page", *sys.argv[3:]} if len(sys.argv) > 3 else None
+
     def step(name, run):
+        if only and name not in only:
+            return
         start = time.time()
         try:
             run()
@@ -831,7 +912,7 @@ def main():
 
         try:
             b.send("open", url="ingun:settings")
-            b.wait_eval("the apps in the settings", "[...document.querySelectorAll('#set-apps .set')].map(r=>r.querySelector('input')?'here':'link').join()", "here,here,here,here", ui=True)
+            b.wait_eval("the apps in the settings", "[...document.querySelectorAll('#set-apps .set')].map(r=>r.querySelector('input')?'here':'link').join()", "here,here,here,here,link", ui=True)
             b.eval("$('set-apps').scrollIntoView(),1", ui=True)
             time.sleep(0.5)
             screenshot(shots, "addons-settings")
@@ -886,6 +967,162 @@ def main():
                 shutil.rmtree(place.parent, ignore_errors=True)
                 subprocess.run(["osascript", "-e", f'tell application "System Events" to set frontmost of (first process whose unix id is {b.process.pid}) to true'], check=True, timeout=30)
         b.send("downloadRemove", id=next(x["id"] for x in b.dump()["downloads"] if x["path"].endswith("song.mp3")))
+        for t in b.dump()["dump"]["tabs"][1:]:
+            b.send("close", id=t["id"])
+        b.wait("one tab", lambda d: len(d["dump"]["tabs"]) == 1)
+
+    def downloader():
+        # macOS does not find apps in the folder for temporary files.
+        place = (pathlib.Path(tempfile.mkdtemp(prefix="ingun-e2e-", dir=pathlib.Path.home())) if MAC else root) / "apps"
+        app = Downloader(place)
+        last = lambda d: d["downloads"][-1]
+        waiting = "document.querySelectorAll('.group .file.asking').length"
+
+        def rest():
+            # What is left of the slow files, and none of it for the next one.
+            server.steps.release(20)
+            time.sleep(1)
+            while server.steps.acquire(blocking=False):
+                pass
+
+        def fetch(path="/slow.bin"):
+            count = len(b.dump()["downloads"])
+            if path == "/slow.bin":
+                server.steps.release(1)
+            b.eval(f"(()=>{{const a=document.createElement('a');a.href='{path}';document.body.append(a);a.click()}})(),1")
+            return b.wait(path, lambda d: len(d["downloads"]) == count + 1)
+
+        def page(n):
+            b.open(f"{site}/two?{n}", "Two")
+
+        try:
+            # The first download raises the question and goes on meanwhile. With "always" it goes to the app.
+            page("ask")
+            b.send("select", id=b.dump()["dump"]["active"])
+            fetch()
+            b.wait_eval("the question", "$('ask').hidden?0:$('ask').querySelectorAll('button').length", 3, ui=True)
+            time.sleep(0.5)
+            screenshot(shots, "downloader-question")
+            assert not app.jobs.exists(), "nothing goes to the app before the answer"
+            b.eval("$('ask').querySelectorAll('button')[0].click(),1", ui=True)
+            b.wait_eval("no question", "$('ask').hidden", True, ui=True)
+            end = time.time() + 20
+            while time.time() < end and (not app.jobs.exists() or len(app.jobs.read_text("utf-8").splitlines()) < 4):
+                time.sleep(0.2)
+            jobs = [json.loads(l) for l in app.jobs.read_text("utf-8").splitlines()[1::2]]
+            assert sorted(j["kind"] for j in jobs) == ["file", "state"], jobs
+            job = next(j for j in jobs if j["kind"] == "file")
+            assert job["url"] == site + "/slow.bin" and job["page"] == site + "/two?ask" and job["referrer"] == site + "/two?ask", job
+            assert job["name"].startswith("slow") and job["size"] == 10 * STEP and "Mozilla" in job["userAgent"] and not job["private"] and not job["token"], job
+            assert next(j for j in jobs if j["kind"] == "state")["default"] is True
+            app.say("accepted", token="t0ken")
+            b.wait("given", lambda d: last(d)["state"] == "given" and d["dump"]["downloads"] == 0)
+            assert not pathlib.Path(last(b.dump())["path"]).exists()
+            rest()
+            # The next one waits for the app, with the token and the cookies that scripts cannot see.
+            b.open(site + "/watch", "Watch")
+            fetch("/file.bin" if WINDOWS or MAC else "/slow.bin")
+            job = app.heard(3)
+            assert job["token"] == "t0ken" and "ticket=yes" in job["cookie"] and job["title"] == "Watch", job
+            time.sleep(6 if WINDOWS else 1)
+            b.send("open", url="ingun:downloads")
+            b.wait_eval("a row that waits", waiting, 1, ui=True)
+            screenshot(shots, "downloader-waiting")
+            if WINDOWS or MAC:
+                assert not list(downloads.glob("file*.bin")) or not pathlib.Path(last(b.dump())["path"]).stat().st_size == 0
+            before = {p.name for p in downloads.iterdir()}
+            app.say("browser")
+            rest()
+            d = b.wait("the browser goes on", lambda d: last(d)["state"] == "done")
+            saved = pathlib.Path(last(d)["path"])
+            assert saved.stat().st_size == (5000 if WINDOWS or MAC else 10 * STEP) and (not (WINDOWS or MAC) or saved.name not in before), saved
+            for t in b.dump()["dump"]["tabs"][1:]:
+                b.send("close", id=t["id"])
+            # A file that the user does not want after all, from a link that opens a tab.
+            if WINDOWS or MAC:
+                b.open(site + "/links", "Links")
+                files = {p.name for p in downloads.iterdir()}
+                b.eval("document.getElementById('file').click(),1")
+                job = app.heard(4)
+                assert job["url"].endswith(("/file.bin", "/moved")) and job["page"] == site + "/links", job
+                app.say("cancelled")
+                b.wait("cancelled", lambda d: last(d)["state"] == "stopped" and len(d["dump"]["tabs"]) == 1)
+                b.eval("document.getElementById('file').click(),1")
+                app.heard(5)
+                app.say("browser")
+                d = b.wait("the same link in the browser", lambda d: last(d)["state"] == "done")
+                assert pathlib.Path(last(d)["path"]).stat().st_size == 5000 and pathlib.Path(last(d)["path"]).name not in files
+            # Forms cannot be asked again, so they stay here.
+            count = len(app.jobs.read_text("utf-8").splitlines()) // 2
+            page("form")
+            b.eval("(()=>{const f=document.createElement('form');f.method='post';f.action='/file.bin';document.body.append(f);f.submit()})(),1")
+            size = len(b.dump()["downloads"])
+            b.wait("a file from a form", lambda d: len(d["downloads"]) >= size and last(d)["state"] == "done" and last(d)["url"].endswith("/file.bin"))
+            app.heard(count)
+            # Stopping takes the question back.
+            page("stop")
+            fetch()
+            app.heard(count + 1)
+            b.send("downloadStop", id=last(b.dump())["id"])
+            b.wait("stopped", lambda d: last(d)["state"] == "stopped")
+            rest()
+            app.say("accepted")
+            time.sleep(1.5)
+            assert app.answer.exists(), "the app is still asking"
+            app.answer.unlink()
+            # Private windows keep their downloads.
+            b.send("private")
+            b.wait("private window", lambda d: d["windows"] == 2 and d["dump"]["private"])
+            page("private")
+            fetch("/file.bin")
+            b.wait("saved by the browser", lambda d: last(d)["state"] == "done")
+            b.send("closeWindow")
+            b.wait("one window", lambda d: d["windows"] == 1)
+            app.heard(count + 1)
+            # Only the user turns it on: the app can do no more than raise the question.
+            b.send("set", key="downloader", value="no")
+            b.send("downloader", do="choose")
+            assert app.heard(count + 2)["default"] is False
+            home = root / "apps" / "downloader-home"
+            home.mkdir(parents=True)
+            (home / "browser.json").write_text(json.dumps({"v": 1, "wants": "default", "at": int(time.time())}))
+            b.send("window")
+            b.wait("a second window", lambda d: d["windows"] == 2)
+            b.wait_eval("the question again", "$('ask').hidden?0:$('ask').querySelectorAll('button').length", 3, ui=True)
+            assert not (home / "browser.json").exists()
+            b.eval("$('ask').querySelectorAll('button')[1].click(),1", ui=True)
+            app.heard(count + 3)
+            b.send("closeWindow")
+            b.wait("one window", lambda d: d["windows"] == 1)
+            # Videos, also in frames inside frames. Nothing goes to the app until the user picks one.
+            b.open(site + "/watch", "Watch")
+            b.wait("both videos", lambda d: d["dump"]["media"] == 2)
+            time.sleep(0.5)
+            screenshot(shots, "downloader-videos")
+            app.heard(count + 3)
+            b.send("mediaGet", url="https://elsewhere.example/a.mp4")
+            b.send("mediaGet", url=site + "/live/master.m3u8")
+            job = app.heard(count + 4)
+            assert (job["kind"], job["page"], job["title"], job["referrer"]) == ("media", site + "/watch", "Watch", site + "/inner"), job
+            assert "ticket=yes" in job["cookie"], job
+            app.say("browser")
+            b.wait_eval("the user hears about it", "$('ask').textContent.includes('IngUn Downloader')", True, ui=True)
+            b.eval("$('ask').querySelector('button').click(),1", ui=True)
+            b.send("open", url="ingun:settings")
+            b.wait_eval("the setting", "$('downloaderSetting')?.value", "choose", ui=True)
+            b.eval("$('set-apps').scrollIntoView(),1", ui=True)
+            time.sleep(0.5)
+            screenshot(shots, "downloader-settings")
+            b.send("downloader", do="no")
+            b.send("close")
+            b.wait("no longer offered", lambda d: d["dump"]["url"] == site + "/watch" and d["dump"]["media"] == 0)
+        finally:
+            app.remove()
+            if MAC:
+                shutil.rmtree(place.parent, ignore_errors=True)
+        for x in b.dump()["downloads"]:
+            if x["path"].split("/")[-1].split("\\")[-1].startswith("slow") or x["state"] != "done":
+                b.send("downloadRemove", id=x["id"])
         for t in b.dump()["dump"]["tabs"][1:]:
             b.send("close", id=t["id"])
         b.wait("one tab", lambda d: len(d["dump"]["tabs"]) == 1)
@@ -1270,11 +1507,15 @@ def main():
     for name, run in [
         ("ask before keeping passwords", consent), ("start page", start_page), ("navigate", navigate), ("toolbar buttons", toolbar_buttons), ("in-page address", in_page_address), ("tabs", tabs),
         ("sleeping tabs", sleeping), ("popup blocking", popups), ("bookmarks", bookmarks), ("address bar", address_bar),
-        ("shortcuts", shortcuts), ("edit menu", edit_menu), ("printing", printing), ("printing previews", printing_previews), ("find in page", find), ("zoom", zoom), ("downloads", download), ("documents and programs", office_files), ("other IngUn apps", addons), ("ask where to save", ask_where), ("ad blocking", blocking), ("gambling advertisements", gambling), ("fraud sites", crime), ("capture", capture), ("pdf", pdf), ("account", account), ("stop keeping passwords", stop_keeping), ("theme", theme),
+        ("shortcuts", shortcuts), ("edit menu", edit_menu), ("printing", printing), ("printing previews", printing_previews), ("find in page", find), ("zoom", zoom), ("downloads", download), ("documents and programs", office_files), ("other IngUn apps", addons), ("IngUn Downloader", downloader), ("ask where to save", ask_where), ("ad blocking", blocking), ("gambling advertisements", gambling), ("fraud sites", crime), ("capture", capture), ("pdf", pdf), ("account", account), ("stop keeping passwords", stop_keeping), ("theme", theme),
         ("private window", private), ("history", history), ("dead link", dead_link), ("second launch", second_launch),
     ]:
         step(name, run)
 
+    if only:
+        b.quit()
+        print("failed: " + ", ".join(failures) if failures else "all passed")
+        sys.exit(bool(failures))
     step("quit", b.quit)
     b = Browser(binary, profile)
 

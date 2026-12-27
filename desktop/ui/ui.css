@@ -89,6 +89,8 @@ button:disabled { opacity: .32; }
 #ask > svg { color: var(--accent); }
 #ask > span { margin-right: auto; }
 #ask input { height: 32px; width: 200px; border: 1px solid var(--line); border-radius: 7px; background: var(--field); padding: 0 10px; user-select: text; -webkit-user-select: text; }
+#ask .why { flex: 1 1 320px; }
+#ask .why small { display: block; margin-top: 2px; color: var(--dim); font-size: 12px; }
 #ask .bad { flex-basis: 100%; }
 .bad { color: #d6402b; }
 :root.dark .bad { color: #ff9b85; }
@@ -328,6 +330,9 @@ h2.when { margin: 0 0 8px 2px; font-size: 12.5px; font-weight: 600; color: var(-
 @media (max-width: 860px) { #page > section.prefs { display: block; } .prefs nav { position: static; display: flex; flex-wrap: wrap; margin-bottom: 20px; } .prefs nav h1 { flex-basis: 100%; padding: 0; margin-bottom: 6px; } .prefs nav button { height: 34px; background: var(--card); } }
 @media (max-width: 520px) { .cards { grid-template-columns: 1fr; } .look { display: none; } }
 
+#bar > #media { width: auto; display: flex; align-items: center; gap: 4px; padding: 0 9px; color: var(--accent); }
+#bar > #media[hidden] { display: none; }
+#media b { font-size: 12px; font-variant-numeric: tabular-nums; }
 #bar > #renew { width: auto; display: flex; align-items: center; gap: 5px; height: 30px; margin: 0 4px; padding: 0 12px 0 9px; border-radius: 15px; background: var(--brand); color: #fff; font-size: 12.5px; }
 #bar > #renew[hidden] { display: none; }
 #bar > #renew:hover { background: var(--brand); filter: brightness(1.08); }

@@ -39,6 +39,7 @@ import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.webkit.CookieManager;
+import android.webkit.URLUtil;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
@@ -64,8 +65,11 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -76,6 +80,9 @@ public class BrowserActivity extends Activity {
     private static final int FILES = 1;
     private static final int PERMISSIONS = 2;
     private static final int ROLE = 3;
+    /** What waits for an answer of another app, by the number of the request. It outlives the window. */
+    private static final Map<Integer, BiConsumer<BrowserActivity, Intent>> ANSWERS = new HashMap<>();
+    private static int nextAnswer = 100;
 
     Session session;
     Ui ui;
@@ -151,6 +158,10 @@ public class BrowserActivity extends Activity {
 
     boolean open(Intent intent) {
         String text = null;
+        if (Handoff.WISH.equals(intent.getAction())) {
+            if (Handoff.installed(this) && !session.store.text(Handoff.SETTING, "").equals("always")) Handoff.ask(this, answer -> {});
+            return false;
+        }
         if (Intent.ACTION_VIEW.equals(intent.getAction())) {
             text = intent.getDataString();
             if (!Address.isWeb(text)) return false;
@@ -418,6 +429,7 @@ public class BrowserActivity extends Activity {
         configure(tab);
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) WebViewCompat.addDocumentStartJavaScript(view, session.gamblingScript(), Set.of("*"));
         if (session.account.exists()) watchLogins(tab);
+        if (Handoff.offered(this)) watchMedia(tab);
         if (tab.state != null && view.restoreState(tab.state) != null) {
             tab.state = null;
         } else if (!tab.url.equals("about:blank")) {
@@ -446,7 +458,7 @@ public class BrowserActivity extends Activity {
         view.setWebViewClient(new WebHooks.Client(this, tab));
         view.setWebChromeClient(new WebHooks.Chrome(this, tab));
         view.setDownloadListener((url, agent, disposition, type, length) -> {
-            Runnable save = () -> Downloads.start(this, view, cookies(tab), url, agent, disposition, type);
+            Runnable save = () -> download(tab, url, agent, disposition, type, length);
             boolean attachment = disposition != null && disposition.toLowerCase(java.util.Locale.ROOT).startsWith("attachment");
             if ("application/pdf".equals(type) && !attachment && Address.isWeb(url)) Downloads.openPdf(this, view, cookies(tab), url, agent, tab.isPrivate, save);
             else save.run();
@@ -459,6 +471,85 @@ public class BrowserActivity extends Activity {
         view.setImportantForAutofill(autofill ? View.IMPORTANT_FOR_AUTOFILL_AUTO : View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
         // Lets the system end hidden tabs' processes before the visible one.
         view.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, true);
+    }
+
+    /** Leaves a download to IngUn Downloader if the user wants that. In every other case the browser does it. */
+    private void download(Tab tab, String url, String agent, String disposition, String type, long size) {
+        WebView view = tab.view;
+        // A new tab that only started a download stands for the page that opened it.
+        String own = view == null ? null : view.getUrl();
+        Tab from = own == null && tab.opener != null ? tab.opener : tab;
+        String page = own == null ? from.url : own;
+        CookieManager cookies = cookies(tab);
+        String wanted = session.store.text(Handoff.SETTING, "");
+        // Private tabs keep theirs, and what a form got cannot be asked for again.
+        boolean fits = !tab.isPrivate && Address.isWeb(url) && !url.equals(tab.posted) && (wanted.isEmpty() || wanted.equals("always")) && Handoff.installed(this);
+        if (!fits) {
+            Downloads.start(this, view, own, cookies, url, agent, disposition, type);
+            return;
+        }
+        Handoff.Job job = job(from, url, page);
+        job.name = URLUtil.guessFileName(url, disposition, type);
+        job.type = type;
+        job.size = size;
+        job.agent = agent;
+        Consumer<BrowserActivity> here = browser -> Downloads.start(browser, view, own, cookies, url, agent, disposition, type);
+        Runnable give = () -> Handoff.give(this, "file", job, (browser, state) -> {
+            if (state.equals("browser")) here.accept(browser);
+        });
+        if (wanted.isEmpty()) {
+            Handoff.ask(this, answer -> {
+                if (answer.equals("always")) give.run();
+                else here.accept(this);
+            });
+        } else {
+            give.run();
+        }
+    }
+
+    private Handoff.Job job(Tab tab, String url, String page) {
+        Handoff.Job job = new Handoff.Job(url);
+        job.page = page == null ? "" : page;
+        job.title = tab.title;
+        job.agent = agent(tab.desktop);
+        job.cookie = cookies(tab).getCookie(url);
+        job.isPrivate = tab.isPrivate;
+        return job;
+    }
+
+    // ---- Videos in pages ----
+
+    /** Notices videos in the page and its frames. Pages can say anything here, so it only adds addresses to a list for the user. */
+    private void watchMedia(Tab tab) {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) || !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return;
+        WebViewCompat.addWebMessageListener(tab.view, "ingunMedia", Set.of("*"), (view, message, origin, main, reply) -> {
+            String text = message.getData();
+            if (text == null || text.length() > 16_384) return;
+            try {
+                JSONObject found = new JSONObject(text);
+                if (found.optBoolean("locked")) tab.isProtected = true;
+                else tab.foundMedia(found.optString("url"), found.optString("page"));
+            } catch (JSONException e) {
+                Log.w("IngUn", "not a message about a video");
+            }
+        });
+        WebViewCompat.addDocumentStartJavaScript(tab.view, "{const p=ingunMedia;(" + session.mediaScript + ")(o=>p.postMessage(JSON.stringify(o)))}", Set.of("*"));
+    }
+
+    /** The user picks a video, which is also the permission for this one. */
+    void showMedia(Tab tab) {
+        List<String> urls = new ArrayList<>(tab.media.keySet());
+        String[] names = urls.stream().map(Handoff::name).toArray(String[]::new);
+        new AlertDialog.Builder(this)
+            .setTitle(R.string.hand)
+            .setItems(names, (d, which) -> {
+                Handoff.Job job = job(tab, urls.get(which), tab.url);
+                job.frame = tab.media.get(urls.get(which));
+                Handoff.give(this, "media", job, (browser, state) -> {
+                    if (state.equals("browser")) browser.toast(R.string.hand_failed);
+                });
+            })
+            .show();
     }
 
     /** The engine's own identity without the marker that makes sites refuse embedded views. */
@@ -922,6 +1013,7 @@ public class BrowserActivity extends Activity {
             else Consent.ask(this, this::showSettings);
         }).addView(keep);
         for (Addons app : Addons.values()) addonSetting(content, app);
+        downloaderSetting(content);
         setting(content, getString(R.string.clear_data), getString(R.string.clear_data_note), v -> confirm(R.string.clear_data, this::clearData));
         setting(content, getString(R.string.default_browser), null, v -> requestDefault());
         android.content.pm.PackageInfo engine = WebView.getCurrentWebViewPackage();
@@ -947,6 +1039,26 @@ public class BrowserActivity extends Activity {
             session.store.settings.edit().putBoolean(app.key(), box.isChecked()).apply();
             if (app == Addons.ANTIVIRUS) Antivirus.refresh(this, session.crime, true);
         }).addView(box);
+    }
+
+    private void downloaderSetting(LinearLayout content) {
+        String note = getString(R.string.addon_downloader);
+        if (!Handoff.installed(this)) {
+            setting(content, "IngUn Downloader", note + " · " + getString(R.string.addon_missing), v -> {
+                closePanel();
+                openTab("https://ingun-downloader.vercel.app/");
+            });
+            return;
+        }
+        int now = switch (session.store.text(Handoff.SETTING, "")) {
+            case "always" -> R.string.hand_always;
+            case "choose" -> R.string.hand_choose;
+            case "no" -> R.string.hand_no;
+            default -> R.string.hand_unset;
+        };
+        setting(content, "IngUn Downloader", note + " · " + getString(now), v -> Handoff.ask(this, answer -> {
+            if (!answer.isEmpty() && panelOpen()) showSettings();
+        }));
     }
 
     private String version() {
@@ -1200,6 +1312,7 @@ public class BrowserActivity extends Activity {
                 session.account.backupSoon();
             });
             add(menu, R.string.share, () -> share(tab.url));
+            if (!tab.media.isEmpty() && !tab.isProtected && Handoff.offered(this)) menuMedia(menu, tab);
             if (canPlay(tab, tab.url)) add(menu, R.string.addon_play, () -> playInMedia(tab.url));
             // The app would open with the cookies of normal tabs.
             if (!tab.isPrivate && Address.isWeb(tab.url)) add(menu, R.string.pin, () -> WebApp.offer(this, tab));
@@ -1236,6 +1349,13 @@ public class BrowserActivity extends Activity {
         add(menu, R.string.account, account::show);
         add(menu, R.string.settings, this::showSettings);
         popup.show();
+    }
+
+    private void menuMedia(Menu menu, Tab tab) {
+        menu.add(getString(R.string.media_found, tab.media.size())).setOnMenuItemClickListener(item -> {
+            showMedia(tab);
+            return true;
+        });
     }
 
     void add(Menu menu, int title, Runnable run) {
@@ -1305,6 +1425,15 @@ public class BrowserActivity extends Activity {
                 names.add(getString(R.string.addon_play));
                 runs.add(() -> playInMedia(link));
             }
+            if (Handoff.offered(this)) {
+                names.add(getString(R.string.hand));
+                runs.add(() -> {
+                    String page = tab.view == null ? tab.url : tab.view.getUrl();
+                    Handoff.give(this, "file", job(tab, link, page), (browser, state) -> {
+                        if (state.equals("browser")) Downloads.start(browser, tab.view, page, cookies(tab), link, agent(tab.desktop), null, null);
+                    });
+                });
+            }
             names.add(getString(R.string.copy_link));
             runs.add(() -> {
                 getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText(null, link));
@@ -1315,7 +1444,7 @@ public class BrowserActivity extends Activity {
         }
         if (image != null) {
             names.add(getString(R.string.save_image));
-            runs.add(() -> Downloads.start(this, tab.view, cookies(tab), image, agent(tab.desktop), null, null));
+            runs.add(() -> Downloads.start(this, tab.view, tab.view.getUrl(), cookies(tab), image, agent(tab.desktop), null, null));
         }
         if (names.isEmpty()) return;
         new AlertDialog.Builder(this)
@@ -1545,6 +1674,11 @@ public class BrowserActivity extends Activity {
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        BiConsumer<BrowserActivity, Intent> answer = ANSWERS.remove(request);
+        if (answer != null) {
+            answer.accept(this, result == RESULT_OK ? data : null);
+            return;
+        }
         if (request != FILES || files == null) return;
         Uri[] chosen = null;
         if (result == RESULT_OK && data != null) {
@@ -1558,6 +1692,18 @@ public class BrowserActivity extends Activity {
         }
         files.onReceiveValue(chosen);
         files = null;
+    }
+
+    /** Starts an activity of another app that answers. The answer comes to the window that is there by then. */
+    void startForAnswer(Intent intent, BiConsumer<BrowserActivity, Intent> answer) {
+        int number = nextAnswer++;
+        ANSWERS.put(number, answer);
+        try {
+            startActivityForResult(intent, number);
+        } catch (RuntimeException e) {
+            ANSWERS.remove(number);
+            throw e;
+        }
     }
 
     /** Asks the user about the site first, then lets Android ask about the app if it has not yet. */

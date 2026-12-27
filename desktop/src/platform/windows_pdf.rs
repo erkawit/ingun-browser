@@ -69,6 +69,11 @@ pub fn catch_pdf(webview: &ICoreWebView2, opened: bool) -> Result<()> {
         let (Some(webview), Some(args)) = (webview, args) else { return Ok(()) };
         let event: Value = serde_json::from_str(&text(|p| unsafe { args.ParameterObjectAsJson(p) })).unwrap_or_default();
         let id = &event["requestId"];
+        let asked = &event["request"];
+        crate::running::requested(asked["url"].as_str().unwrap_or_default().into(), crate::running::Asked {
+            posted: asked["method"].as_str().is_some_and(|m| m != "GET"),
+            referrer: asked["headers"]["Referer"].as_str().unwrap_or_default().into(),
+        });
         let fills_tab = frame.borrow().is_empty() || event["frameId"] == json!(*frame.borrow());
         // An answer that only sends the tab on to another address is not its first page.
         let moved = event["responseStatusCode"].as_u64().is_some_and(|s| (300..400).contains(&s));

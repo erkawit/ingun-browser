@@ -216,4 +216,14 @@
     <string name="guard_odd">Suspicious: %s</string>
     <string name="guard_deleted">IngUn Antivirus deleted %1$s, because it is a threat: %2$s</string>
     <string name="guard_suspicious">IngUn Antivirus finds %1$s suspicious: %2$s</string>
+    <string name="addon_downloader">Downloads in several parts, goes on after a break, and saves videos embedded in pages</string>
+    <string name="hand">Download with IngUn Downloader</string>
+    <string name="hand_title">May IngUn Downloader take over downloads?</string>
+    <string name="hand_note">The browser gives the app on this phone the address of the file, the page and the cookies of the site with the file. Private tabs always download by themselves. You can change this in the settings.</string>
+    <string name="hand_always">Always</string>
+    <string name="hand_choose">Only when I choose it</string>
+    <string name="hand_no">No</string>
+    <string name="hand_unset">Ask at the next download</string>
+    <string name="hand_failed">IngUn Downloader did not take this video</string>
+    <string name="media_found">Videos and music on this page (%d)</string>
 </resources>

@@ -3,6 +3,7 @@
 pub mod account;
 mod consent;
 mod document;
+mod downloader;
 mod downloads;
 mod picture;
 pub mod print;
@@ -75,6 +76,10 @@ struct Tab {
     has_login: bool,
     /// The name typed in the first step of a login that asks for the password on the next page.
     login_user: String,
+    /// Videos and music that the page plays, for IngUn Downloader.
+    media: Vec<downloader::Media>,
+    /// The page plays protected videos, which cannot be saved.
+    protected: bool,
     /// Scroll position to return to after waking.
     scroll: Option<(f64, f64)>,
 }
@@ -104,6 +109,8 @@ impl Tab {
             earlier: Vec::new(),
             has_login: false,
             login_user: String::new(),
+            media: Vec::new(),
+            protected: false,
             scroll: None,
         }
     }
@@ -125,6 +132,8 @@ impl Tab {
         self.loading = false;
         self.playing = false;
         self.frozen = false;
+        self.media.clear();
+        self.protected = false;
         self.trail.pop();
         self.earlier.append(&mut self.trail);
         let excess = self.earlier.len().saturating_sub(TRAIL_LIMIT);
@@ -245,6 +254,9 @@ pub struct App {
     held: HashSet<u64>,
     /// Downloads whose file is being moved at this moment.
     trying: HashSet<u64>,
+    downloader: downloader::Downloader,
+    /// Jobs that IngUn Downloader has yet to answer, by the number of the download.
+    handing: HashMap<u64, downloader::Handing>,
     /// Bytes so far and in all of each running download, as last sent to the interface.
     progress: HashMap<u64, (u64, u64)>,
     last_step: Instant,
@@ -287,6 +299,8 @@ impl App {
             looks: HashMap::new(),
             held: HashSet::new(),
             trying: HashSet::new(),
+            downloader: downloader::Downloader::new(&dir),
+            handing: HashMap::new(),
             progress: HashMap::new(),
             last_step: Instant::now(),
             stopped: Vec::new(),
@@ -321,7 +335,8 @@ impl App {
 
     pub fn start(&mut self, target: &Target, urls: Vec<String>, private: bool) {
         platform::prepare_filter(&self.store.settings, &self.proxy);
-        running::ask(self.store.settings.ask_where);
+        running::ask(self.holds_downloads());
+        self.find_downloader();
         self.use_antivirus();
         self.rebuild_menu_bar();
         let session = std::mem::take(&mut self.store.session);
@@ -448,6 +463,8 @@ impl App {
     pub fn focused(&mut self, id: WindowId) {
         if let Some(id) = self.by_window(id) {
             self.focused = id;
+            self.find_downloader();
+            self.look_for_wish();
         }
     }
 
@@ -468,6 +485,13 @@ impl App {
         if self.win(id).is_some_and(|w| !w.host.private) && normal == 1 {
             // The last window is what the next start restores.
             self.save_session();
+        }
+        if let Some(w) = self.wins.iter().find(|w| w.host.id == id) {
+            // The engine has to hear about downloads that wait while it is still there.
+            let gone: Vec<u64> = self.active_downloads.iter().filter(|(d, t)| self.handing.contains_key(d) && (self.wins.len() == 1 || w.tab(**t).is_some())).map(|(d, _)| *d).collect();
+            for download in gone {
+                self.finish(download, "failed");
+            }
         }
         self.wins.retain(|w| w.host.id != id);
         if self.wins.is_empty() {
@@ -490,6 +514,7 @@ impl App {
         if self.wins.iter().any(|w| !w.host.private) {
             self.save_session();
         }
+        self.handing.clear();
         self.wins.clear();
         self.done = true;
     }
@@ -501,6 +526,7 @@ impl App {
         self.store.flush();
         self.forget_copied();
         self.backup();
+        self.handing.clear();
         self.wins.clear();
         self.updates.finish();
     }
@@ -1066,6 +1092,12 @@ impl App {
             Msg::DownloadEnd { url, path, ok } => self.download_ended(&url, path, ok),
             Msg::Kept(id, ok) => self.download_kept(id, ok),
             Msg::Checked(id, verdict) => self.download_checked(id, verdict),
+            Msg::JobCookies(id, cookies) => self.job_cookies(id, cookies),
+            Msg::JobDone(id, outcome) => self.job_done(id, outcome),
+            Msg::Media(id, url, page) => {
+                let found = self.tab_mut(id).is_some_and(|t| t.found_media(&url, &page));
+                self.changed |= found;
+            }
             Msg::FilterReady => {
                 for view in self.wins.iter().flat_map(|w| &w.tabs).filter_map(|t| t.view.as_ref()) {
                     platform::apply_filter(view);
@@ -1151,6 +1183,8 @@ impl App {
             tab.used = Instant::now();
             tab.frozen = false;
             tab.has_login = false;
+            tab.media.clear();
+            tab.protected = false;
             tab.stopped.clear();
             tab.started = url.into();
             if !url.is_empty() && address::host(url) != address::host(&tab.url) {
@@ -1281,7 +1315,8 @@ impl App {
         });
         let update = self.updates.state();
         let consent = [false, true].map(|private| self.consent_state(private));
-        for (win, downloads) in self.wins.iter_mut().zip(downloads) {
+        let media: Vec<_> = self.wins.iter().map(|w| w.tab(w.active).map_or(0, |t| self.media_count(t))).collect();
+        for ((win, downloads), media) in self.wins.iter_mut().zip(downloads).zip(media) {
             let Some(tab) = win.tab(win.active) else { continue };
             let host = address::host(&tab.url).unwrap_or_default();
             let state = json!({
@@ -1308,6 +1343,7 @@ impl App {
                 "bookmarks": if self.store.settings.bookmark_bar { &self.store.bookmarks[..self.store.bookmarks.len().min(40)] } else { &[] },
                 "downloads": downloads,
                 "news": win.news,
+                "media": media,
                 "overlay": platform::OVERLAY,
                 "update": update,
                 "consent": consent[usize::from(win.host.private)],
@@ -1398,6 +1434,8 @@ impl App {
                 if let Some(w) = self.win_mut(win) {
                     w.last_state.clear();
                 }
+                self.look_for_wish();
+                self.show_question(win);
                 self.warm_pins();
             }
             "layout" => {
@@ -1618,6 +1656,12 @@ impl App {
                     addons::run("play", &url, &self.store.settings.addons_off);
                 }
             }
+            "mediaMenu" => {
+                self.focused = win;
+                self.media_menu(win);
+            }
+            "mediaGet" => self.get_media(win, id, text("url")),
+            "downloader" => self.downloader_command(command),
             "captureMenu" => {
                 let menu = menu::capture(self.thai());
                 self.focused = win;
@@ -1686,7 +1730,7 @@ impl App {
                 self.refresh("history");
             }
             "clear" => self.clear(command),
-            "shelf" | "downloadOpen" | "downloadShow" | "downloadGive" | "downloadStop" | "downloadKeep" | "downloadRemove" => self.download_command(win, command),
+            "shelf" | "downloadOpen" | "downloadShow" | "downloadGive" | "downloadStop" | "downloadHand" | "downloadKeep" | "downloadRemove" => self.download_command(win, command),
             "pickFolder" => {
                 let host = w.host.clone();
                 if let Some(folder) = platform::pick_folder(&host.window, &view::download_dir(&self.store.settings)) {
@@ -1734,7 +1778,7 @@ impl App {
     }
 
     fn settings_changed(&mut self) {
-        running::ask(self.store.settings.ask_where);
+        running::ask(self.holds_downloads());
         self.use_antivirus();
         self.store.touch(File::Settings);
         self.backup_soon();
@@ -1749,7 +1793,7 @@ impl App {
     fn set(&mut self, key: &str, value: &Value) {
         let mut all = serde_json::to_value(&self.store.settings).unwrap_or_default();
         // What the user agreed to only changes through the question about it.
-        if matches!(key, "zoom" | "consent") || key == "block_off" && !value.is_array() || all.get(key).is_none() {
+        if matches!(key, "zoom" | "consent" | "downloader") || key == "block_off" && !value.is_array() || all.get(key).is_none() {
             return;
         }
         all[key] = value.clone();

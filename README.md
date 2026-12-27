@@ -20,6 +20,7 @@
 - ดาวน์โหลดพร้อมวงแหวนความคืบหน้าบนปุ่ม เมนู 5 ไฟล์ล่าสุด และหน้ารวมที่ค้นหาได้ (Windows และ macOS)
 - ส่งไฟล์ที่ดาวน์โหลดต่อให้แอพอื่นของ IngUn ที่ติดตั้งในเครื่องได้จากหน้าดาวน์โหลด ปิดเป็นรายแอพได้ในการตั้งค่า: เปิดโฟลเดอร์ใน IngUn Explorer แตกไฟล์ บีบอัด หรือล็อกด้วย IngUn Compress และเล่นเพลงกับวิดีโอใน IngUn Media และตรวจไฟล์ด้วย IngUn Antivirus
 - เมื่อติดตั้ง IngUn Antivirus ไว้ เบราว์เซอร์จะให้ตรวจทุกไฟล์ที่ดาวน์โหลดเองและบอกผลในรายการ ไฟล์อันตรายถูกย้ายไปกักกัน (Android ลบทิ้ง) และหยุดเว็บอันตรายด้วยรายชื่อของแอพที่ใหม่กว่าด้วย การค้นหาทำในเครื่อง ไม่ส่งที่อยู่เว็บไปที่ใด
+- เมื่อติดตั้ง IngUn Downloader ไว้ ให้แอพดาวน์โหลดแทนได้ทุกครั้งหรือเฉพาะเมื่อเลือก และดึงวิดีโอที่ฝังในหน้าเว็บได้ เบราว์เซอร์ถามก่อนเสมอ และดาวน์โหลดเองตามเดิมเมื่อไม่อนุญาตหรือไม่มีแอพ
 - เลือกให้ถามที่เก็บไฟล์ก่อนดาวน์โหลดได้ โดยเริ่มที่โฟลเดอร์ที่เลือกครั้งล่าสุด
 - ถามความยินยอมก่อนเก็บรหัสผ่านและกุญแจตั้งแต่เปิดใช้ครั้งแรก เมื่อปิดภายหลังจะลบข้อมูลที่เก็บไว้ทันทีหลังผู้ใช้อ่านและยินยอม
 - บัญชีในเครื่องสำหรับรหัสผ่านและกุญแจต่างๆ แบบเข้ารหัส พร้อมรหัสกู้คืนและไฟล์สำรองที่ใช้ข้ามเครื่องได้
@@ -142,6 +143,20 @@ IngUn Antivirus also works without a button (`desktop/src/antivirus.rs` and `Ant
 download the browser runs the program with `--check --take FILE` and reads one line of JSON. On Android both go through the content
 provider `com.ingun.antivirus.guard`: the browser copies `/sites` at most once an hour and hands over a finished download with
 `call("scan")`. Only the app with the package `com.ingun.antivirus` is asked.
+
+### IngUn Downloader
+
+The app can take over downloads (`desktop/src/handoff.rs`, `desktop/src/app/downloader.rs` and `Handoff.java`). Both sides follow
+`docs/browser-contract.md` in the `ingun-downloader` repository: the browser runs the program with `--add -` and writes one line of JSON to
+it, or on Android starts `com.ingun.downloader/.HandoffActivity` for a result.
+
+The setting `downloader` is `always`, `choose` (only what the user picks) or `no`, and empty until the user has answered the question at
+the first download. It stays out of backups. Until the app has accepted a download, the browser holds its own, and any other answer, or
+none, lets it go on. Private windows never hand over a download by themselves, and results of forms stay in the browser. On Android the
+app gets cookies only if it is signed with the browser's key.
+
+`shared/media.js` finds videos by the media elements and playlists of a page and its frames. On macOS and Android a playlist is only found
+if its address ends in `.m3u8` or `.mpd`. Videos with copy protection are not offered.
 
 ### The account file
 

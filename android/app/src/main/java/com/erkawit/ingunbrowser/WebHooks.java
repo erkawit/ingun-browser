@@ -49,7 +49,10 @@ final class WebHooks {
                 if (request.isForMainFrame()) view.post(() -> browser.stopped(tab, request.getUrl().toString()));
                 return Blocker.empty();
             }
-            if (request.isForMainFrame()) return null;
+            if (request.isForMainFrame()) {
+                tab.posted = request.getMethod().equals("GET") ? null : request.getUrl().toString();
+                return null;
+            }
             return browser.session.blocker.blocks(host, Address.host(tab.url)) ? Blocker.empty() : null;
         }
 
@@ -102,6 +105,7 @@ final class WebHooks {
         public void onPageStarted(WebView view, String url, Bitmap icon) {
             tab.url = url;
             tab.hasLogin = false;
+            tab.forgetMedia();
             if (tab.crime != null && !browser.session.crime.stops(Address.host(url))) browser.stopped(tab, null);
             browser.started(tab);
             browser.changed(tab);

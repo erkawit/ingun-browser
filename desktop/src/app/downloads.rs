@@ -36,8 +36,14 @@ impl App {
         }
         let mut path = path;
         let mut wanted = true;
-        if let Some(answer) = running::waiting(&url) {
-            let place = self.ask_place(tab, &path);
+        let mut held = running::waiting(&url);
+        // WebKitGTK reports downloads to the first view, so prefer the tab that is opening the file.
+        let opening = |t: &&Tab| t.url == url && t.title.is_empty() && t.view.is_some();
+        let tab = self.wins.iter().flat_map(|w| &w.tabs).find(opening).map_or(tab, |t| t.id);
+        let private = self.is_private(tab);
+        let handed = self.takes_over(id, &url, private);
+        if !handed && let Some(answer) = held.take() {
+            let place = self.final_place(tab, &path);
             if place.is_none() {
                 self.stopped.push((url.clone(), Instant::now()));
             }
@@ -45,15 +51,11 @@ impl App {
             wanted = place.is_some();
             path = place.unwrap_or(path);
         }
-        // WebKitGTK reports downloads to the first view, so prefer the tab that is opening the file.
-        let opening = |t: &&Tab| t.url == url && t.title.is_empty() && t.view.is_some();
-        let tab = self.wins.iter().flat_map(|w| &w.tabs).find(opening).map_or(tab, |t| t.id);
-        let private = self.is_private(tab);
         if wanted {
             self.active_downloads.insert(id, tab);
             self.progress.insert(id, (0, 0));
             running::place(id, &path);
-            self.store.add_download(Download { id, url, path, state: "active".into(), time: now(), private, verdict: String::new() });
+            self.store.add_download(Download { id, url: url.clone(), path, state: "active".into(), time: now(), private, page: self.page_of(tab, &url), verdict: String::new() });
         } else {
             running::forget(id);
         }
@@ -78,6 +80,29 @@ impl App {
         }
         self.changed = true;
         self.refresh("downloads");
+        if handed {
+            self.hand_over(id, held);
+        } else if wanted && !private && self.store.settings.downloader.is_empty() && Self::can_hand(id, &url) {
+            self.find_downloader();
+            self.ask_downloader(Some(id));
+        }
+    }
+
+    /// The page that a download was started from. A new tab for the file itself stands next to that page.
+    fn page_of(&self, tab: TabId, url: &str) -> String {
+        let Some(w) = self.wins.iter().find(|w| w.tab(tab).is_some()) else { return String::new() };
+        let at = w.index(tab);
+        let own = &w.tabs[at];
+        let page = if own.url != url { Some(own) } else { at.checked_sub(1).map(|i| &w.tabs[i]).filter(|_| own.title.is_empty()) };
+        page.map(|t| t.url.clone()).filter(|u| crate::address::is_web(u)).unwrap_or_default()
+    }
+
+    /// Where a download that the engine holds back goes, or nothing when the user does not want it.
+    pub(super) fn final_place(&mut self, tab: TabId, path: &Path) -> Option<PathBuf> {
+        if self.store.settings.ask_where {
+            return self.ask_place(tab, path);
+        }
+        Some(view::free_path(path.parent()?, &path.file_name()?.to_string_lossy()))
     }
 
     /// Lets the user choose the place of a file, starting in the folder of the last one. The download folder stays.
@@ -128,7 +153,9 @@ impl App {
         }
     }
 
-    fn finish(&mut self, id: u64, state: &str) {
+    pub(super) fn finish(&mut self, id: u64, state: &str) {
+        // This takes back a question that is still open in IngUn Downloader.
+        self.handing.remove(&id);
         running::forget(id);
         self.active_downloads.remove(&id);
         self.progress.remove(&id);
@@ -138,7 +165,7 @@ impl App {
             download.state = state.into();
             let private = download.private;
             for win in self.wins.iter_mut().filter(|w| w.host.private || !private) {
-                if state != "stopped" && !win.shelf {
+                if !matches!(state, "stopped" | "given") && !win.shelf {
                     win.news = if state == "done" { "done" } else { "failed" };
                 }
             }
@@ -216,7 +243,7 @@ impl App {
                 Look::Whole => (Self::hold as _, 5000),
                 _ => continue,
             };
-            if since.elapsed() >= Duration::from_millis(wait) && !self.held.contains(id) && !self.trying.contains(id) {
+            if since.elapsed() >= Duration::from_millis(wait) && !self.held.contains(id) && !self.trying.contains(id) && !self.handing.contains_key(id) {
                 over.push((*id, next));
             }
         }
@@ -307,23 +334,30 @@ impl App {
     }
 
     fn send_progress(&self, win: &Win) {
-        let items: Vec<_> = self.visible(win).filter(|d| !self.held.contains(&d.id)).filter_map(|d| self.progress.get(&d.id).map(|(got, all)| json!([d.id, got, all]))).collect();
+        let items: Vec<_> = self.visible(win).filter(|d| !self.held.contains(&d.id) && !self.waits(d.id)).filter_map(|d| self.progress.get(&d.id).map(|(got, all)| json!([d.id, got, all]))).collect();
         win.send(&json!({"type": "progress", "items": items}));
     }
 
+    /// Whether nothing happens until IngUn Downloader has answered.
+    fn waits(&self, id: u64) -> bool {
+        self.handing.contains_key(&id)
+    }
+
     pub(super) fn running_downloads(&self, win: &Win) -> usize {
-        self.visible(win).filter(|d| self.active_downloads.contains_key(&d.id) && !self.held.contains(&d.id)).count()
+        self.visible(win).filter(|d| self.active_downloads.contains_key(&d.id) && !self.held.contains(&d.id) && !self.waits(d.id)).count()
     }
 
     pub(super) fn download_items(&self, win: &Win, most: usize) -> Value {
         let ready = addons::ready(&self.store.settings.addons_off);
+        let hands = self.offers_downloader();
         let items = self.visible(win).take(most).map(|d| {
             let name = d.path.file_name().map(|n| n.to_string_lossy()).unwrap_or_default();
             let file = d.path.metadata();
             let (got, all) = self.progress.get(&d.id).copied().unwrap_or_default();
             json!({
-                "id": d.id, "name": name, "url": d.url, "state": if self.held.contains(&d.id) { "held" } else { &d.state }, "time": d.time, "verdict": d.verdict,
+                "id": d.id, "name": name, "url": d.url, "state": if self.held.contains(&d.id) { "held" } else if self.waits(d.id) { "asking" } else { &d.state }, "time": d.time, "verdict": d.verdict,
                 "exists": file.is_ok(), "size": file.map(|f| f.len()).unwrap_or(0), "got": got, "all": all,
+                "hand": hands && !self.waits(d.id) && matches!(d.state.as_str(), "active" | "failed" | "stopped") && !self.held.contains(&d.id) && Self::can_hand(d.id, &d.url),
                 "tasks": if d.state == "done" { addons::tasks(&name, &ready) } else { Vec::new() },
             })
         });
@@ -362,6 +396,11 @@ impl App {
                 self.refresh("downloads");
             }
             "downloadKeep" if self.held.contains(&id) => self.keep(id),
+            "downloadHand" if self.offers_downloader() && !self.waits(id) && !self.held.contains(&id) && Self::can_hand(id, &download.url) => self.hand_over(id, None),
+            "downloadStop" if self.waits(id) => {
+                let held = self.handing.remove(&id).and_then(|mut h| h.take_held());
+                self.leave(id, held, "stopped");
+            }
             "downloadStop" if self.active_downloads.contains_key(&id) => {
                 self.stopped.push((download.url.clone(), Instant::now()));
                 running::stop(id);
@@ -371,6 +410,7 @@ impl App {
                 let _ = std::fs::remove_file(path);
             }
             "downloadRemove" => {
+                self.handing.remove(&id);
                 self.store.downloads.retain(|d| d.id != id);
                 self.store.touch(File::Downloads);
                 self.refresh("downloads");

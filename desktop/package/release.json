@@ -1,36 +1,24 @@
 {
-  "version": "0.6.1",
+  "version": "0.7.0",
   "safe": "0.3.2",
   "notes": {
     "th": [
       {
-        "title": "ดาวน์โหลดไฟล์สำเร็จ (Windows)",
+        "title": "ทำงานร่วมกับ IngUn Downloader",
         "items": [
-          "ไฟล์ Word, Excel และไฟล์อื่นจากลิงก์ที่เปิดแท็บใหม่ไม่ค้างอีก รวมถึงลิงก์ที่ใช้ได้ครั้งเดียวและรายงานที่เว็บสร้างให้",
-          "ตัวติดตั้งที่ Windows ไม่รู้จักหรือเห็นว่าอันตรายจะถามว่าจะเก็บหรือลบ แทนที่จะค้างแล้วหายไป",
-          "ดาวน์โหลดที่เน็ตสะดุดกลางทางโหลดต่อในรายการเดิม"
-        ]
-      },
-      {
-        "title": "พิมพ์ PDF",
-        "items": [
-          "ปุ่มพิมพ์ในตัวอย่าง PDF บนหน้าเว็บเปิดหน้าพิมพ์ของ IngUn Browser เหมือนกด Ctrl+P (Windows)"
+          "เมื่อติดตั้ง IngUn Downloader ไว้ เบราว์เซอร์จะถามครั้งเดียวว่าจะให้แอพดาวน์โหลดแทนทุกครั้ง เฉพาะเมื่อคุณเลือก หรือไม่ใช้ เปลี่ยนได้ในการตั้งค่า",
+          "ปุ่มวิดีโอบนแถบเครื่องมือแสดงวิดีโอและเสียงที่ฝังในหน้าเว็บ และส่งให้แอพดาวน์โหลดเมื่อคุณเลือก (Android อยู่ในเมนู)",
+          "หน้าต่างส่วนตัวดาวน์โหลดเองเสมอ และถ้าแอพไม่ตอบ เบราว์เซอร์จะดาวน์โหลดให้ตามปกติ"
         ]
       }
     ],
     "en": [
       {
-        "title": "Downloads that finish (Windows)",
+        "title": "Works with IngUn Downloader",
         "items": [
-          "Word, Excel and other files from links that open a new tab no longer hang, including links that work only once and reports that a site makes for you",
-          "Installers that Windows does not know or finds dangerous ask whether to keep or delete them, instead of hanging and then disappearing",
-          "A download goes on in the same entry after the connection breaks"
-        ]
-      },
-      {
-        "title": "Printing PDF files",
-        "items": [
-          "The print button in PDF previews on web pages opens IngUn Browser's own print page, as Ctrl+P does (Windows)"
+          "With IngUn Downloader installed, the browser asks once whether the app takes over downloads always, only when you choose it, or never. You can change this in the settings",
+          "The video button in the toolbar lists the videos and music embedded in a page and hands over the ones you pick (in the menu on Android)",
+          "Private windows always download by themselves, and if the app does not answer, the browser downloads as usual"
         ]
       }
     ]
