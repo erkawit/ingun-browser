@@ -25,6 +25,10 @@ WINDOWS, MAC = sys.platform == "win32", sys.platform == "darwin"
 
 PAGES = {
     "/": "<title>หน้าแรกทดสอบ</title><link rel=icon href=/icon.svg><h1>แมว</h1><a id=next href=/two>two</a>",
+    "/scan-shop": "<title>Shop</title><p>Follow us on Facebook</p><form><input name=q><input type=password style='display:none'></form>",
+    "/scan-login": "<title>Facebook</title><form><input name=user><input type=password></form>",
+    "/scan-password": "<title>Old forum</title><form><input name=user><input type=password></form>",
+    "/scan-robot": "<title>Just a moment...</title><p>Verify you are human</p><ol style='display:none'><li>Press <b>Windows</b> + <b>R</b><li>Press <b>Ctrl</b> + <b>V</b><li>Press Enter</ol>",
     "/two": "<title>Two</title><p>second page</p>",
     "/tall": "<title>Tall</title><div style='height:5000px'>tall</div>",
     "/form": "<title>Form</title><input id=name>",
@@ -350,6 +354,16 @@ if grep -q DANGER "$3"; then rm "$3"; echo '{"result":"threat","name":"Test.Dang
         marks.append(mark.to_bytes(8, "big")[:5])
     (home / "defs/sites.bin").write_bytes(b"".join(sorted(marks)))
     (home / "app.json").write_text(json.dumps({"path": str(program), "browser": True}), "utf-8")
+    rules(folder, False)
+
+
+def rules(folder, strict):
+    """What IngUn Antivirus wants sites to be scanned for."""
+    all_rules = json.loads((pathlib.Path(__file__).resolve().parents[2] / "shared/lookalike.json").read_text("utf-8"))["rules"]
+    # The server of this test takes the place of a site somewhere else.
+    file = folder / "antivirus-home/web.json"
+    file.with_suffix(".new").write_text(json.dumps({**all_rules, "strict": strict}), "utf-8")
+    file.with_suffix(".new").replace(file)
 
 
 class CaseBlind(type(pathlib.Path())):
@@ -870,6 +884,44 @@ def main():
             screenshot(shots, "addons-checked")
             b.send("go", text="https://www.threat.ingun.example/")
             b.wait("a site on the newer list", lambda d: d["dump"]["problem"] == "crime")
+            # It scans sites that no list knows, by their names and by what their pages ask for.
+            why = lambda d: d["dump"]["problem"] == "crime" and d["dump"]["why"]
+            b.open(site + "/two", "Two")
+            b.send("go", text="https://kasikornbank-login.example/")
+            b.wait("a name that pretends", lambda d: why(d) == {"why": "fake", "name": "Kasikorn", "site": "kasikornbank.com"})
+            b.wait_eval("the real one", "document.querySelector('.real b')?.textContent", "kasikornbank.com", ui=True)
+            screenshot(shots, "scan-name")
+            b.eval("$('leaveCrime').click(),1", ui=True)
+            b.wait("back from it", lambda d: tab(d)["title"] == "Two" and not d["dump"]["problem"] and not tab(d)["loading"])
+            for page, want in [("shop", None), ("login", {"why": "fake", "name": "Facebook", "site": "facebook.com"}), ("robot", {"why": "command"}), ("password", {"why": "open"})]:
+                b.send("go", text=f"{site}/scan-{page}")
+                if not want:
+                    b.wait("an honest page", lambda d: tab(d)["title"] == "Shop" and not tab(d)["loading"])
+                    time.sleep(1)
+                    assert not b.dump()["dump"]["problem"]
+                    continue
+                b.wait("the page about " + page, lambda d: why(d) == want)
+                if page == "robot":
+                    screenshot(shots, "scan-page")
+                if page != "password":
+                    b.wait_eval("a way out", "!!$('leaveCrime')", True, ui=True)
+                    b.eval("$('leaveCrime').click(),1", ui=True)
+                    b.wait("back from " + page, lambda d: not d["dump"]["problem"] and tab(d)["title"] == "Shop" and not tab(d)["loading"])
+            b.wait_eval("a way past it", "$('passCrime')?.offsetWidth>0", True, ui=True)
+            b.eval("$('passCrime').click(),1", ui=True)
+            b.wait("the page after all", lambda d: not d["dump"]["problem"] and tab(d)["title"] == "Old forum" and not tab(d)["loading"])
+            time.sleep(1)
+            assert not b.dump()["dump"]["problem"]
+            rules(root / "apps", True)
+            b.send("go", text="https://93.184.216.34/")
+            b.wait("a number", lambda d: why(d) == {"why": "number"})
+            b.send("go", text="https://www.threat.ingun.example/")
+            b.wait("no way past with strict protection", lambda d: why(d) == {"why": "listed", "strict": True})
+            b.wait_eval("only one way out", "[!!$('leaveCrime'),!!$('passCrime')].join()", "true,false", ui=True)
+            b.send("passCrime")
+            time.sleep(1)
+            assert b.dump()["dump"]["problem"] == "crime"
+            rules(root / "apps", False)
             b.send("set", key="addons_off", value=["antivirus"])
             b.eval("$('leaveCrime').click(),1", ui=True)
             b.wait("back", lambda d: not d["dump"]["problem"])
