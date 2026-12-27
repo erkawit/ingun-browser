@@ -1184,7 +1184,7 @@ dependencies = [
 
 [[package]]
 name = "ingun-browser"
-version = "0.6.1"
+version = "0.7.0"
 dependencies = [
  "aes-gcm",
  "argon2",
@@ -1194,6 +1194,7 @@ dependencies = [
  "dirs",
  "getrandom",
  "gtk",
+ "idna",
  "image",
  "libloading",
  "miniz_oxide 0.8.9",
