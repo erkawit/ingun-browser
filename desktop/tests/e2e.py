@@ -1049,6 +1049,7 @@ def main():
 
         try:
             # The first download raises the question and goes on meanwhile. With "always" it goes to the app.
+            rest()
             page("ask")
             b.send("select", id=b.dump()["dump"]["active"])
             fetch()
@@ -1169,6 +1170,9 @@ def main():
             b.send("close")
             b.wait("no longer offered", lambda d: d["dump"]["url"] == site + "/watch" and d["dump"]["media"] == 0)
         finally:
+            # A failure here must not hold back the downloads of the steps after it.
+            b.send("downloader", do="no")
+            time.sleep(1)
             app.remove()
             if MAC:
                 shutil.rmtree(place.parent, ignore_errors=True)

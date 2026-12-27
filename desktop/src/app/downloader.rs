@@ -149,8 +149,8 @@ impl App {
             w.send(&json!({"type": "answered"}));
         }
         self.report_downloader();
-        // The download that raised the question has begun in the meantime.
-        if let Some(id) = download.filter(|_| wanted == "always") {
+        // The download that raised the question has begun in the meantime. If it is over, nobody has to get it again.
+        if let Some(id) = download.filter(|id| wanted == "always" && self.active_downloads.contains_key(id)) {
             self.hand_over(id, None);
         }
     }
