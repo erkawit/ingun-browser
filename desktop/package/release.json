@@ -1,8 +1,16 @@
 {
-  "version": "0.6.1",
+  "version": "0.7.0",
   "safe": "0.3.2",
   "notes": {
     "th": [
+      {
+        "title": "สแกนเว็บทุกครั้งที่เปิด",
+        "items": [
+          "เมื่อติดตั้ง IngUn Antivirus 0.3 ขึ้นไป จะหยุดก่อนเข้าเว็บที่แอบอ้างเป็นธนาคาร ขนส่ง หน่วยงานรัฐ และบริการดัง พร้อมบอกที่อยู่ของเว็บจริง",
+          "หยุดหน้าเว็บที่หลอกให้รันคำสั่ง และหน้าที่ขอรหัสผ่านโดยไม่เข้ารหัส",
+          "เปิดโหมดเข้มงวดได้ใน IngUn Antivirus ทุกอย่างตรวจในเครื่อง ไม่ส่งที่อยู่เว็บไปที่ใด"
+        ]
+      },
       {
         "title": "ดาวน์โหลดไฟล์สำเร็จ (Windows)",
         "items": [
@@ -19,6 +27,14 @@
       }
     ],
     "en": [
+      {
+        "title": "Every site is scanned",
+        "items": [
+          "With IngUn Antivirus 0.3 or later it stops before sites that pretend to be banks, parcel services, authorities and well-known services, and names the real address",
+          "It stops pages that want you to run a command, and those that ask for a password without encryption",
+          "Strict protection can be turned on in IngUn Antivirus. All of that happens on your device, and no address is sent anywhere"
+        ]
+      },
       {
         "title": "Downloads that finish (Windows)",
         "items": [

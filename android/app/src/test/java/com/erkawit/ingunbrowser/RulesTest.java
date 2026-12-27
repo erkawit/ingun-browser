@@ -69,7 +69,7 @@ public class RulesTest {
     }
 
     @Test
-    public void crimeSites() throws java.io.IOException {
+    public void crimeSites() throws Exception {
         Crime crime = new Crime(java.nio.ByteBuffer.wrap(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("../../shared/crime.bin"))));
         assertTrue(crime.stops("crime.ingun.example"));
         assertTrue(crime.stops("www.crime.ingun.example"));
@@ -84,6 +84,16 @@ public class RulesTest {
         crime.also(java.nio.ByteBuffer.wrap(THREAT));
         assertTrue(crime.stops("www.threat.ingun.example") && crime.stops("www.crime.ingun.example"));
         assertFalse(crime.stops("ingun.example"));
+        // Without rules only the lists count. With strict ones there is no way past the lists.
+        assertFalse(crime.stops("kasikornbank-login.com"));
+        String rules = "{\"strict\":true,\"lures\":[\"login\"],\"brands\":[{\"name\":\"K\",\"words\":[\"kasikornbank\"],\"sites\":[\"kasikornbank.com\"]}]}";
+        crime.scanFor(new Lookalike(new org.json.JSONObject(rules)));
+        assertTrue(crime.stops("kasikornbank-login.com") && !crime.isKnown("kasikornbank-login.com") && !crime.stops("kasikornbank.com"));
+        crime.allow("kasikornbank-login.com");
+        crime.allow("threat.ingun.example");
+        assertFalse(crime.stops("kasikornbank-login.com"));
+        assertTrue(crime.stops("threat.ingun.example"));
+        crime.scanFor(null);
         crime.also(null);
         assertFalse(crime.stops("threat.ingun.example"));
     }

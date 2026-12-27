@@ -10,7 +10,9 @@ pub mod update;
 
 use account::Account;
 use crate::{
-    Msg, Proxy, Source, TabId, WinId, addons, address, antivirus, crime, import, menu, pdf, platform, running,
+    Msg, Proxy, Source, TabId, WinId, addons, address, antivirus,
+    crime::{self, Why},
+    import, menu, pdf, platform, running,
     store::{Bookmark, File, SavedTab, SavedWindow, Store, now},
     view::{self, Host},
 };
@@ -58,6 +60,8 @@ struct Tab {
     playing: bool,
     /// "crash", "error" or "crime" when the interface shows a message in place of the page.
     problem: &'static str,
+    /// What is wrong with the site, when the problem is "crime".
+    why: Value,
     /// An address known for crime that was stopped, until it is clear whether the page itself was going there.
     stopped: String,
     /// The PDF file the interface shows for this tab.
@@ -95,6 +99,7 @@ impl Tab {
             muted: false,
             playing: false,
             problem: "",
+            why: Value::Null,
             stopped: String::new(),
             pdf: None,
             print: None,
@@ -988,6 +993,9 @@ impl App {
                         self.store.retitle(&url, &title);
                     }
                     self.session_changed = true;
+                    if !loading {
+                        self.scan(id);
+                    }
                 }
                 self.changed = true;
             }
@@ -1033,13 +1041,19 @@ impl App {
                     self.close_tab(win, id);
                 }
             }
+            Msg::Scanned(id, answer) => {
+                // The page may be gone by now, or another one.
+                if let Some((url, why)) = crime::scan(&answer).filter(|(url, _)| self.tab_mut(id).is_some_and(|t| t.view.is_some() && t.url == *url)) {
+                    self.show_crime(id, url, why);
+                }
+            }
             Msg::Crashed(id) => self.fail(id, "crash"),
             Msg::Crime { id, url, popup } => self.crime(id, url, popup),
             Msg::CrimeFrame(id, url, is_frame) => {
                 if let Some(tab) = self.tab_mut(id).filter(|t| t.stopped == url) {
                     tab.stopped.clear();
-                    if !is_frame {
-                        self.show_crime(id, url);
+                    if let Some(why) = crime::why(&url).filter(|_| !is_frame) {
+                        self.show_crime(id, url, why);
                     }
                 }
             }
@@ -1081,7 +1095,13 @@ impl App {
                     self.print(win, id);
                 }
             }
-            Msg::Page(id, url, body) => self.page_message(id, &url, &body),
+            Msg::Page(id, url, body) => {
+                self.page_message(id, &url, &body);
+                // A password field may come long after the page.
+                if body == r#"{"k":"field"}"# {
+                    self.scan(id);
+                }
+            }
             Msg::Update(news) => self.update_news(news),
             Msg::Offer(id) => self.offer(id),
             Msg::OfferAnswer(id, left) => self.offer_answer(id, left),
@@ -1183,6 +1203,9 @@ impl App {
         if let Some(tab) = self.tab_mut(id) {
             tab.run(&view::ads(blocks));
         }
+        if !started {
+            self.scan(id);
+        }
         self.changed = true;
         self.session_changed = true;
     }
@@ -1191,7 +1214,9 @@ impl App {
         let Some(tab) = self.tab_mut(id) else { return };
         if !tab.stopped.is_empty() {
             let url = std::mem::take(&mut tab.stopped);
-            return self.show_crime(id, url);
+            if let Some(why) = crime::why(&url) {
+                return self.show_crime(id, url, why);
+            }
         }
         tab.drop_view();
         if std::mem::take(&mut tab.quiet) {
@@ -1206,10 +1231,11 @@ impl App {
     /// The engines of macOS and Linux do not say whether a frame inside the page was going there. The page itself
     /// is not to blame for that, and the frame just stays empty.
     fn crime(&mut self, id: TabId, url: String, popup: bool) {
+        let Some(why) = crime::why(&url) else { return };
         if popup {
             let Some(win) = self.owner(id) else { return };
             if let Some(new) = self.add_tab(win, HOME, Some(id), true) {
-                self.show_crime(new, url);
+                self.show_crime(new, url, why);
             }
             return;
         }
@@ -1217,7 +1243,7 @@ impl App {
         let Some(tab) = self.tab_mut(id) else { return };
         // A tab that was only now on its way there may have no page yet, which would never answer.
         if cfg!(windows) || url::Url::parse(&tab.url).is_ok_and(|to| to.as_str() == url) {
-            return self.show_crime(id, url);
+            return self.show_crime(id, url, why);
         }
         let Some(view) = &tab.view else { return };
         let script = format!("[...document.querySelectorAll('iframe,frame')].some(f=>f.src==={})", json!(url));
@@ -1227,7 +1253,19 @@ impl App {
         });
     }
 
-    fn show_crime(&mut self, id: TabId, url: String) {
+    /// Has the page looked at, if IngUn Antivirus gave rules for that.
+    fn scan(&mut self, id: TabId) {
+        if antivirus::rules().is_none() {
+            return;
+        }
+        let proxy = self.proxy.clone();
+        let Some(view) = self.tab_mut(id).filter(|t| address::is_web(&t.url)).and_then(|t| t.view.as_ref()) else { return };
+        let _ = view.evaluate_script_with_callback(view::PAGE_SCAN, move |answer| {
+            let _ = proxy.send_event(Msg::Scanned(id, answer));
+        });
+    }
+
+    fn show_crime(&mut self, id: TabId, url: String, why: Why) {
         let Some(tab) = self.tab_mut(id) else { return };
         let before = std::mem::replace(&mut tab.url, url);
         tab.drop_view();
@@ -1238,6 +1276,7 @@ impl App {
         tab.icon.clear();
         tab.quiet = false;
         tab.problem = "crime";
+        tab.why = why.to_json();
         self.changed = true;
         self.session_changed = true;
         if let Some(win) = self.owner(id) {
@@ -1295,6 +1334,7 @@ impl App {
                 })).collect::<Vec<_>>(),
                 "url": tab.url,
                 "problem": tab.problem,
+                "why": if tab.problem == "crime" { &tab.why } else { &Value::Null },
                 "pdf": tab.pdf.is_some(),
                 "print": tab.print.is_some(),
                 "printsFile": tab.prints_file(),

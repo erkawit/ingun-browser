@@ -11,6 +11,7 @@ import android.os.Looper;
 import android.os.ParcelFileDescriptor;
 import android.util.Log;
 import android.widget.Toast;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -19,10 +20,12 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
+import org.json.JSONException;
+import org.json.JSONObject;
 
 /**
- * IngUn Antivirus as an add-on: its list of dangerous sites, which is newer than the one in this app, and its check of
- * finished downloads. The browser copies the list and searches it by itself, so no address leaves the browser.
+ * IngUn Antivirus as an add-on: its list of dangerous sites, which is newer than the one in this app, its rules for
+ * sites that no list knows yet, and its check of finished downloads. The browser copies the list and the rules and uses them by itself, so no address leaves the browser.
  */
 final class Antivirus {
     private static final String AUTHORITY = "com.ingun.antivirus.guard";
@@ -41,13 +44,28 @@ final class Antivirus {
         return guard != null && guard.packageName.equals("com.ingun.antivirus");
     }
 
-    /** Takes over the list in the background, at most once an hour unless something changed. */
+    /** Takes over the rules, and the list at most once an hour unless something changed. In the background. */
     static void refresh(Context context, Crime crime, boolean now) {
+        Context all = context.getApplicationContext();
+        new Thread(() -> crime.scanFor(rules(all))).start();
         long time = android.os.SystemClock.elapsedRealtime();
         if (!now && copied != 0 && time - copied < HOUR) return;
         copied = time;
         Context app = context.getApplicationContext();
         new Thread(() -> crime.also(list(app))).start();
+    }
+
+    /** How the app wants sites to be scanned. Versions that have no rules give none. */
+    private static Lookalike rules(Context context) {
+        if (!ready(context)) return null;
+        try (InputStream in = context.getContentResolver().openInputStream(Uri.withAppendedPath(GUARD, "web")); ByteArrayOutputStream text = new ByteArrayOutputStream()) {
+            if (in == null) return null;
+            PdfActivity.copy(in, text);
+            return new Lookalike(new JSONObject(text.toString("UTF-8")));
+        } catch (IOException | JSONException | RuntimeException e) {
+            Log.w("IngUn", "no rules from IngUn Antivirus", e);
+            return null;
+        }
     }
 
     private static synchronized ByteBuffer list(Context context) {
