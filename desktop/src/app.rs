@@ -1714,6 +1714,14 @@ impl App {
             }
             "consent" => self.consent_command(win, command),
             "update" => self.update_command(win, command),
+            #[cfg(target_os = "linux")]
+            "defaultBrowser" => {
+                let ok = platform::make_default_browser();
+                if let Some(w) = self.win(win) {
+                    w.send(&json!({"type": "madeDefault", "ok": ok}));
+                }
+            }
+            #[cfg(not(target_os = "linux"))]
             "defaultBrowser" => platform::default_browser_settings(),
             _ => {}
         }

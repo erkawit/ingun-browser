@@ -9,6 +9,8 @@ import pathlib
 import sys
 
 FILES = {"windows": "IngUn-Browser-Setup-x64.exe", "windows-portable": "IngUn-Browser-Portable-x64.exe", "macos": "IngUn-Browser-macOS-universal.dmg"}
+for machine, short in (("x86_64", "x64"), ("aarch64", "arm64")):
+    FILES |= {f"linux-{kind}-{machine}": f"IngUn-Browser-Linux-{short}.{ending}" for kind, ending in (("deb", "deb"), ("rpm", "rpm"), ("tar", "tar.gz"))}
 
 folder, version = pathlib.Path(sys.argv[1]), sys.argv[2]
 release = json.loads(pathlib.Path(__file__).with_name("release.json").read_text("utf-8"))

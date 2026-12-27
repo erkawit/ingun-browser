@@ -1,0 +1,9 @@
+#!/bin/sh
+set -e
+if [ "$1" = remove ]; then
+    update-alternatives --remove x-www-browser /usr/bin/ingun-browser
+    if [ -e /etc/apparmor.d/ingun-browser ]; then
+        if aa-enabled --quiet 2> /dev/null; then apparmor_parser -R /etc/apparmor.d/ingun-browser || true; fi
+        rm -f /etc/apparmor.d/ingun-browser
+    fi
+fi

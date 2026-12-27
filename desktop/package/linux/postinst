@@ -1,0 +1,10 @@
+#!/bin/sh
+set -e
+# Older versions of AppArmor do not know this kind of profile, and need none.
+if [ "$1" = configure ] && [ -e /etc/apparmor.d/abi/4.0 ]; then
+    cp /usr/lib/ingun-browser/apparmor /etc/apparmor.d/ingun-browser
+    if aa-enabled --quiet 2> /dev/null; then apparmor_parser -r -T -W /etc/apparmor.d/ingun-browser || true; fi
+fi
+if [ "$1" = configure ]; then
+    update-alternatives --install /usr/bin/x-www-browser x-www-browser /usr/bin/ingun-browser 40
+fi

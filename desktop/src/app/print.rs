@@ -98,6 +98,8 @@ impl App {
         if !platform::OWN_PRINT || (tab.view.is_some() && !cfg!(windows)) {
             if let Some(view) = &tab.view {
                 let _ = view.print();
+            } else {
+                self.print_with_dialog(win, id);
             }
             return;
         }
@@ -109,6 +111,14 @@ impl App {
         if let Some(w) = self.win(win) {
             let _ = w.ui.focus();
         }
+    }
+
+    /// Prints a PDF file with the dialog of the system.
+    fn print_with_dialog(&self, win: WinId, id: TabId) {
+        let Some(w) = self.win(win) else { return };
+        let Some(tab) = w.tab(id) else { return };
+        let pages: Vec<_> = tab.sheets().iter().filter_map(|(doc, page, size)| Some((pdf::asker(*doc)?, *page, *size))).collect();
+        platform::print_dialog(&w.host.window, &tab.title, pages);
     }
 
     /// The window of a tab, if the user sees the tab and it is not printing yet.
@@ -238,9 +248,7 @@ impl App {
             }
             "system" => {
                 if tab.prints_file() {
-                    let sheets = tab.sheets();
-                    let pages: Vec<_> = sheets.iter().filter_map(|(doc, page, size)| Some((pdf::asker(*doc)?, *page, *size))).collect();
-                    platform::print_dialog(&w.host.window, &tab.title, pages);
+                    self.print_with_dialog(win, id);
                     self.end_print(win, id);
                 } else {
                     self.end_print(win, id);

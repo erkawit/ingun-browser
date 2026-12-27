@@ -1,4 +1,4 @@
-//! IngUn Browser for Windows and macOS (Linux is supported for development).
+//! IngUn Browser for Windows, macOS and Linux.
 //!
 //! The interface is one small web view that fills the window. Each awake tab is another web view
 //! placed on top of it, below the toolbar. Built-in pages such as the start page and settings are
@@ -126,6 +126,8 @@ fn main() {
     if arguments.next().is_some_and(|a| a == pdf::WORKER) {
         return pdf::work(std::path::Path::new(&arguments.next().unwrap_or_default()));
     }
+    #[cfg(target_os = "linux")]
+    platform::protect();
     update::wait_for_old();
     let dir = data_dir();
     let urls: Vec<String> = std::env::args().skip(1).filter(|a| !a.starts_with('-')).map(|a| from_argument(&a)).collect();

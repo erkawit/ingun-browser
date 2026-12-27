@@ -83,6 +83,7 @@ rfd = { version = "0.18", default-features = false }
 [target.'cfg(target_os = "linux")'.dependencies]
 wry = { version = "0.58", features = ["linux-body"] }
 gtk = "0.19"
+libc = "0.2"
 webkit2gtk = "3"
 cairo-rs = "0.22"
 webkit2gtk-sys = "3"

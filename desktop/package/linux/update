@@ -1,0 +1,21 @@
+#!/bin/sh
+# Installs a package that the app has loaded: update FILE SHA256. The app runs this as root through pkexec.
+set -eu
+umask 022
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+format=$(cat /usr/lib/ingun-browser/format)
+# The user could still change the file, so root checks and installs a copy of its own.
+folder=$(mktemp -d /var/tmp/ingun-browser.XXXXXX)
+trap 'rm -rf "$folder"' EXIT
+chmod 755 "$folder"
+new=$folder/ingun-browser.$format
+head -c 209715200 -- "$1" > "$new"
+echo "$2  $new" | sha256sum -c --status
+case $format in
+deb) DEBIAN_FRONTEND=noninteractive apt-get install -y "$new" ;;
+rpm)
+    if command -v dnf > /dev/null; then dnf install -y "$new"
+    elif command -v zypper > /dev/null; then zypper --non-interactive install --allow-unsigned-rpm "$new"
+    else rpm -U "$new"; fi ;;
+esac
