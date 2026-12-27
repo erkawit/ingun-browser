@@ -553,7 +553,7 @@ public class BrowserActivity extends Activity {
     }
 
     /** The engine's own identity without the marker that makes sites refuse embedded views. */
-    private String agent(boolean desktop) {
+    String agent(boolean desktop) {
         String agent = WebSettings.getDefaultUserAgent(this).replace("; wv)", ")").replaceAll("Version/\\S+ ", "").replaceAll(" Build/[^;)]+", "");
         return desktop ? agent.replaceFirst("\\([^)]*\\)", "(X11; Linux x86_64)").replace(" Mobile ", " ") : agent;
     }
@@ -918,13 +918,23 @@ public class BrowserActivity extends Activity {
     }
 
     void showList(boolean bookmarks) {
-        EditText search = new EditText(this);
-        TextView clear = bookmarks ? null : action(R.string.clear, v -> confirm(R.string.history, () -> {
+        TextView clear = bookmarks ? null : action(R.string.clear, v -> confirm(R.string.history, 0, () -> {
             session.store.clearHistory();
             showList(false);
         }));
         LinearLayout content = openPage(bookmarks ? R.string.bookmarks : R.string.history, clear);
-        search.setHint(android.R.string.search_go);
+        LinearLayout rows = ui.column();
+        EditText[] search = new EditText[1];
+        Runnable fill = () -> fillList(rows, bookmarks, search[0].getText().toString());
+        search[0] = searchField(content, getString(android.R.string.search_go), fill);
+        content.addView(rows, Ui.wide(Ui.WRAP));
+        fill.run();
+    }
+
+    /** A field above a list. The list follows what is typed. */
+    EditText searchField(LinearLayout content, String hint, Runnable changed) {
+        EditText search = new EditText(this);
+        search.setHint(hint);
         search.setSingleLine();
         search.setTextSize(15);
         search.setTextColor(ui.color(R.color.ink));
@@ -934,9 +944,6 @@ public class BrowserActivity extends Activity {
         LinearLayout.LayoutParams params = Ui.wide(ui.dp(44));
         params.setMargins(ui.dp(14), ui.dp(4), ui.dp(14), ui.dp(8));
         content.addView(search, params);
-        LinearLayout rows = ui.column();
-        content.addView(rows, Ui.wide(Ui.WRAP));
-        Runnable fill = () -> fillList(rows, bookmarks, search.getText().toString());
         search.addTextChangedListener(new TextWatcher() {
             @Override
             public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
@@ -946,10 +953,10 @@ public class BrowserActivity extends Activity {
 
             @Override
             public void afterTextChanged(Editable s) {
-                fill.run();
+                changed.run();
             }
         });
-        fill.run();
+        return search;
     }
 
     private void fillList(LinearLayout rows, boolean bookmarks, String query) {
@@ -969,10 +976,11 @@ public class BrowserActivity extends Activity {
         }
     }
 
-    private void confirm(int title, Runnable run) {
+    /** Asks before something is cleared. The note may be 0. */
+    void confirm(int title, int note, Runnable run) {
         new AlertDialog.Builder(this)
             .setTitle(title)
-            .setMessage(title == R.string.clear_data ? getString(R.string.clear_data_note) : null)
+            .setMessage(note == 0 ? null : getString(note))
             .setNegativeButton(R.string.cancel, null)
             .setPositiveButton(R.string.clear, (d, w) -> run.run())
             .show();
@@ -1015,7 +1023,7 @@ public class BrowserActivity extends Activity {
         }).addView(keep);
         for (Addons app : Addons.values()) addonSetting(content, app);
         downloaderSetting(content);
-        setting(content, getString(R.string.clear_data), getString(R.string.clear_data_note), v -> confirm(R.string.clear_data, this::clearData));
+        setting(content, getString(R.string.clear_data), getString(R.string.clear_data_note), v -> confirm(R.string.clear_data, R.string.clear_data_note, this::clearData));
         setting(content, getString(R.string.default_browser), null, v -> requestDefault());
         android.content.pm.PackageInfo engine = WebView.getCurrentWebViewPackage();
         setting(content, getString(R.string.app_name),

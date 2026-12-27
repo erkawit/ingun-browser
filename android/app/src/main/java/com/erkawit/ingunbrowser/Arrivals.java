@@ -39,6 +39,12 @@ public final class Arrivals extends BroadcastReceiver {
         new Thread(() -> settle(context.getApplicationContext())).start();
     }
 
+    /** Stops a download that is still running, and removes the empty file at the place that the user chose for it. */
+    static void cancel(Context context, long id) {
+        context.getSystemService(DownloadManager.class).remove(id);
+        settle(context);
+    }
+
     @Override
     public void onReceive(Context context, Intent intent) {
         if (!DownloadManager.ACTION_DOWNLOAD_COMPLETE.equals(intent.getAction())) return;
@@ -67,8 +73,12 @@ public final class Arrivals extends BroadcastReceiver {
             long id = Long.parseLong(key);
             Uri place = Uri.parse(entry[0]);
             int state = DownloadManager.STATUS_FAILED;
+            boolean canceled = true;
             try (Cursor row = downloads.query(new DownloadManager.Query().setFilterById(id))) {
-                if (row != null && row.moveToFirst()) state = row.getInt(row.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
+                if (row != null && row.moveToFirst()) {
+                    state = row.getInt(row.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
+                    canceled = false;
+                }
             }
             if (state != DownloadManager.STATUS_SUCCESSFUL && state != DownloadManager.STATUS_FAILED) continue;
             boolean arrived = state == DownloadManager.STATUS_SUCCESSFUL;
@@ -83,7 +93,7 @@ public final class Arrivals extends BroadcastReceiver {
             } catch (SecurityException e) {
                 // It was never kept.
             }
-            if (refused) continue;
+            if (refused || canceled) continue;
             String note = saved ? context.getString(R.string.saved, entry[1]) : context.getString(R.string.download_failed);
             new Handler(Looper.getMainLooper()).post(() -> Toast.makeText(context, note, Toast.LENGTH_SHORT).show());
         }

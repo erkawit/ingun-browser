@@ -56,6 +56,14 @@ final class Downloads {
         });
     }
 
+    /** Starts a failed download again. Nothing else happens if the app may not write to the Download folder. */
+    static void retry(BrowserActivity browser, String url, String name, String type, Runnable started) {
+        browser.withStorage(() -> {
+            start(browser, null, CookieManager.getInstance(), url, browser.agent(false), name, type, null, null);
+            started.run();
+        });
+    }
+
     /** Without a place, the file goes to the Download folder. */
     private static void start(Context context, WebView view, CookieManager cookies, String url, String agent, String name, String type, String page, Uri place) {
         if (url.startsWith("data:")) {
