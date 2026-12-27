@@ -141,14 +141,23 @@ final class Lookalike {
         return false;
     }
 
+    /** Without these letters at both ends. */
+    private static String trim(String text, String letters) {
+        int start = 0;
+        int end = text.length();
+        while (start < end && letters.indexOf(text.charAt(start)) >= 0) start++;
+        while (end > start && letters.indexOf(text.charAt(end - 1)) >= 0) end--;
+        return text.substring(start, end);
+    }
+
     /** "login", "24", "login24" */
     private boolean isLure(String part) {
-        String word = part.replaceAll("^[0-9]+|[0-9]+$", "");
+        String word = trim(part, "0123456789");
         return !part.isEmpty() && word.isEmpty() || lures.contains(word);
     }
 
     private boolean isJoined(String rest, String word, boolean any) {
-        return rest.length() > 1 && (any && word.length() > 5 || isLure(rest.replaceAll("^-+|-+$", "")));
+        return rest.length() > 1 && (any && word.length() > 5 || isLure(trim(rest, "-")));
     }
 
     /** Whether a name puts a known word to use for deceit. */
