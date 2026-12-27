@@ -1,66 +1,22 @@
 {
-  "version": "0.7.0",
+  "version": "0.8.0",
   "safe": "0.3.2",
   "notes": {
     "th": [
-      {
-        "title": "สแกนเว็บทุกครั้งที่เปิด",
-        "items": [
-          "เมื่อติดตั้ง IngUn Antivirus 0.3 ขึ้นไป จะหยุดก่อนเข้าเว็บที่แอบอ้างเป็นธนาคาร ขนส่ง หน่วยงานรัฐ และบริการดัง พร้อมบอกที่อยู่ของเว็บจริง",
-          "หยุดหน้าเว็บที่หลอกให้รันคำสั่ง และหน้าที่ขอรหัสผ่านโดยไม่เข้ารหัส",
-          "เปิดโหมดเข้มงวดได้ใน IngUn Antivirus ทุกอย่างตรวจในเครื่อง ไม่ส่งที่อยู่เว็บไปที่ใด"
-        ]
-      },
       {
         "title": "มีรุ่น Linux แล้ว",
         "items": [
           "ไฟล์ .deb สำหรับ Ubuntu, Debian และ Linux Mint ไฟล์ .rpm สำหรับ Fedora และ openSUSE และ .tar.gz สำหรับระบบอื่น",
           "ใช้ได้ทั้งเครื่อง x64 และ ARM64 และอัปเดตได้ในโปรแกรมเหมือนบน Windows และ Mac"
         ]
-      },
-      {
-        "title": "ดาวน์โหลดไฟล์สำเร็จ (Windows)",
-        "items": [
-          "ไฟล์ Word, Excel และไฟล์อื่นจากลิงก์ที่เปิดแท็บใหม่ไม่ค้างอีก รวมถึงลิงก์ที่ใช้ได้ครั้งเดียวและรายงานที่เว็บสร้างให้",
-          "ตัวติดตั้งที่ Windows ไม่รู้จักหรือเห็นว่าอันตรายจะถามว่าจะเก็บหรือลบ แทนที่จะค้างแล้วหายไป",
-          "ดาวน์โหลดที่เน็ตสะดุดกลางทางโหลดต่อในรายการเดิม"
-        ]
-      },
-      {
-        "title": "พิมพ์ PDF",
-        "items": [
-          "ปุ่มพิมพ์ในตัวอย่าง PDF บนหน้าเว็บเปิดหน้าพิมพ์ของ IngUn Browser เหมือนกด Ctrl+P (Windows)"
-        ]
       }
     ],
     "en": [
-      {
-        "title": "Every site is scanned",
-        "items": [
-          "With IngUn Antivirus 0.3 or later it stops before sites that pretend to be banks, parcel services, authorities and well-known services, and names the real address",
-          "It stops pages that want you to run a command, and those that ask for a password without encryption",
-          "Strict protection can be turned on in IngUn Antivirus. All of that happens on your device, and no address is sent anywhere"
-        ]
-      },
       {
         "title": "Now for Linux",
         "items": [
           "A .deb file for Ubuntu, Debian and Linux Mint, an .rpm file for Fedora and openSUSE, and a .tar.gz file for others",
           "For x64 and ARM64 computers, with updates inside the app as on Windows and Mac"
-        ]
-      },
-      {
-        "title": "Downloads that finish (Windows)",
-        "items": [
-          "Word, Excel and other files from links that open a new tab no longer hang, including links that work only once and reports that a site makes for you",
-          "Installers that Windows does not know or finds dangerous ask whether to keep or delete them, instead of hanging and then disappearing",
-          "A download goes on in the same entry after the connection breaks"
-        ]
-      },
-      {
-        "title": "Printing PDF files",
-        "items": [
-          "The print button in PDF previews on web pages opens IngUn Browser's own print page, as Ctrl+P does (Windows)"
         ]
       }
     ]

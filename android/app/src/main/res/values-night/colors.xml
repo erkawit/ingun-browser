@@ -9,4 +9,6 @@
     <color name="line">#3A2D55</color>
     <color name="accent">#C08BFF</color>
     <color name="warn">#FF9B85</color>
+    <color name="good">#62D68C</color>
+    <color name="odd">#FFC168</color>
 </resources>
