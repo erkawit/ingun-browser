@@ -362,7 +362,7 @@ class Downloader:
             source.write_text(r'''using System; using System.IO; using System.Text; using System.Threading;
 class P { static void Main(string[] a) {
   string job = new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false)).ReadLine();
-  File.AppendAllText(@"JOBS", string.Join(" ", a) + "\n" + job + "\n");
+  using (var one = new Mutex(false, "ingun-e2e-jobs")) { one.WaitOne(); File.AppendAllText(@"JOBS", string.Join(" ", a) + "\n" + job + "\n"); one.ReleaseMutex(); }
   if (job.Contains("\"kind\":\"state\"")) { Console.WriteLine("{\"v\":1,\"state\":\"accepted\"}"); return; }
   Console.WriteLine("{\"v\":1,\"state\":\"asking\"}"); Console.Out.Flush();
   while (!File.Exists(@"ANSWER")) Thread.Sleep(100);
@@ -1045,7 +1045,8 @@ def main():
             return b.wait(path, lambda d: len(d["downloads"]) == count + 1)
 
         def page(n):
-            b.open(f"{site}/two?{n}", "Two")
+            b.send("go", text=f"{site}/two?{n}")
+            b.wait(n, lambda d: tab(d)["url"] == f"{site}/two?{n}" and tab(d)["title"] == "Two" and not tab(d)["loading"])
 
         try:
             # The first download raises the question and goes on meanwhile. With "always" it goes to the app.
