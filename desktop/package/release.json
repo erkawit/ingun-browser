@@ -10,6 +10,13 @@
           "ปุ่มวิดีโอบนแถบเครื่องมือแสดงวิดีโอและเสียงที่ฝังในหน้าเว็บ และส่งให้แอพดาวน์โหลดเมื่อคุณเลือก (Android อยู่ในเมนู)",
           "หน้าต่างส่วนตัวดาวน์โหลดเองเสมอ และถ้าแอพไม่ตอบ เบราว์เซอร์จะดาวน์โหลดให้ตามปกติ"
         ]
+      },
+      {
+        "title": "ใช้สะดวกขึ้น",
+        "items": [
+          "เปิดครั้งแรกแบบขยายเต็มจอบนคอมพิวเตอร์ และจำไว้ถ้าคุณย่อหน้าต่าง",
+          "หน้าดาวน์โหลดบน Android จัดกลุ่มตามวัน ค้นหาได้ แสดงความคืบหน้า และลองใหม่ได้"
+        ]
       }
     ],
     "en": [
@@ -19,6 +26,13 @@
           "With IngUn Downloader installed, the browser asks once whether the app takes over downloads always, only when you choose it, or never. You can change this in the settings",
           "The video button in the toolbar lists the videos and music embedded in a page and hands over the ones you pick (in the menu on Android)",
           "Private windows always download by themselves, and if the app does not answer, the browser downloads as usual"
+        ]
+      },
+      {
+        "title": "Easier to use",
+        "items": [
+          "Opens maximized the first time on computers, and remembers if you make the window smaller",
+          "Downloads on Android are grouped by day, with search, progress and a way to try again"
         ]
       }
     ]
