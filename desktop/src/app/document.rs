@@ -8,6 +8,8 @@ use std::{collections::HashSet, path::PathBuf};
 
 /// The files a tab shows pages of. The first is the one it was opened with.
 pub(super) struct Shown {
+    /// Differs each time a file is shown, so that the interface also starts over when it is the same one again.
+    turn: TabId,
     files: Vec<File>,
     /// Files that wait for their password.
     locked: Vec<File>,
@@ -26,6 +28,10 @@ struct File {
 pub(super) type Leaf = (TabId, u32, [f64; 2]);
 
 impl Shown {
+    pub(super) fn turn(&self) -> TabId {
+        self.turn
+    }
+
     fn untouched(&self) -> Vec<(TabId, u32)> {
         self.files.first().map(|f| (0..f.sizes.len() as u32).map(|p| (f.id, p)).collect()).unwrap_or_default()
     }
@@ -60,7 +66,7 @@ impl Tab {
         self.title = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         self.icon.clear();
         let file = File { id: self.id, path, password: String::new(), sizes: Vec::new() };
-        self.pdf = Some(Shown { files: vec![file], locked: Vec::new(), pages: Vec::new() });
+        self.pdf = Some(Shown { turn: view::new_tab_id(), files: vec![file], locked: Vec::new(), pages: Vec::new() });
     }
 
     pub(super) fn leave_pdf(&mut self) {

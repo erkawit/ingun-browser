@@ -11,7 +11,7 @@ use tao::window::Window;
 use wry::{
     NewWindowResponse, PageLoadEvent, PermissionResponse, Rect, WebContext, WebView, WebViewBuilder,
     dpi::{LogicalPosition, LogicalSize},
-    http::Response,
+    http::{HeaderMap, HeaderValue, Response, header::CACHE_CONTROL},
 };
 
 /// Opens Ctrl/Cmd/middle clicks in a new tab. The size marks the tab as a background tab,
@@ -182,7 +182,16 @@ pub fn build_ui(host: &Rc<Host>) -> wry::Result<WebView> {
     Ok(view)
 }
 
-pub fn build_tab(host: &Rc<Host>, id: TabId, url: &str) -> wry::Result<WebView> {
+/// How to load a page again.
+#[derive(Clone, Copy)]
+pub enum Again {
+    /// Ask the site whether the copy that the engine kept is still right.
+    Check,
+    /// Do not use that copy.
+    Anew,
+}
+
+pub fn build_tab(host: &Rc<Host>, id: TabId, url: &str, again: Option<Again>) -> wry::Result<WebView> {
     let mut context = host.context.borrow_mut();
     let builder = WebViewBuilder::new_with_web_context(&mut context).with_visible(false);
     if !cfg!(windows) {
@@ -190,7 +199,14 @@ pub fn build_tab(host: &Rc<Host>, id: TabId, url: &str) -> wry::Result<WebView> 
     }
     // The hooks have to be there before the first page, which may be a PDF.
     let view = finish_tab(host, id, platform::configure(builder, host, false))?;
-    view.load_url(url)?;
+    // To the engine this is a first visit, for which it would take its own copy as long as the site allows.
+    match again {
+        Some(again) => {
+            let wish = HeaderValue::from_static(if matches!(again, Again::Anew) { "no-cache" } else { "max-age=0" });
+            view.load_url_with_headers(url, HeaderMap::from_iter([(CACHE_CONTROL, wish)]))?;
+        }
+        None => view.load_url(url)?,
+    }
     Ok(view)
 }
 

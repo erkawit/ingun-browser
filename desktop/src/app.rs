@@ -15,7 +15,7 @@ use crate::{
     crime::{self, Why},
     import, menu, pdf, platform, running,
     store::{Bookmark, File, SavedTab, SavedWindow, Store, now},
-    view::{self, Host},
+    view::{self, Again, Host},
 };
 use serde_json::{Value, json};
 use std::{
@@ -88,6 +88,8 @@ struct Tab {
     protected: bool,
     /// Scroll position to return to after waking.
     scroll: Option<(f64, f64)>,
+    /// The user asked to load a tab without a view again: how its next view treats copies that the engine kept.
+    again: Option<Again>,
 }
 
 impl Tab {
@@ -120,6 +122,7 @@ impl Tab {
             media: Vec::new(),
             protected: false,
             scroll: None,
+            again: None,
         }
     }
 
@@ -664,10 +667,11 @@ impl App {
         if tab.view.is_some() || tab.pdf.is_some() || address::is_internal(&tab.url) || !tab.problem.is_empty() {
             return;
         }
+        let again = tab.again.take();
         if let Some(path) = pdf::local_file(&tab.url) {
             return tab.show_pdf(path);
         }
-        match view::build_tab(&host, id, &tab.url) {
+        match view::build_tab(&host, id, &tab.url, again) {
             Ok(view) => {
                 platform::apply_filter(&view);
                 if tab.muted {
@@ -750,6 +754,7 @@ impl App {
         let Some(tab) = self.win_mut(win).and_then(|w| w.tab_mut(id)) else { return };
         tab.problem = "";
         tab.scroll = None;
+        tab.again = None;
         tab.leave_pdf();
         match &tab.view {
             Some(view) if !address::is_internal(url) && pdf::local_file(url).is_none() => {
@@ -800,10 +805,11 @@ impl App {
         let Some(tab) = self.win_mut(win).and_then(|w| w.tab_mut(id)) else { return };
         tab.problem = "";
         match &tab.view {
-            Some(_) if hard => tab.run("location.reload(true)"),
+            Some(view) if hard => platform::reload_all(view),
             Some(view) => drop(view.reload()),
             None => {
                 tab.leave_pdf();
+                tab.again = Some(if hard { Again::Anew } else { Again::Check });
                 self.show_again(win, id);
             }
         }
@@ -1393,7 +1399,7 @@ impl App {
                 "url": tab.url,
                 "problem": tab.problem,
                 "why": if tab.problem == "crime" { &tab.why } else { &Value::Null },
-                "pdf": tab.pdf.is_some(),
+                "pdf": tab.pdf.as_ref().map_or(0, document::Shown::turn),
                 "print": tab.print.is_some(),
                 "printsFile": tab.prints_file(),
                 "edited": tab.edited(),

@@ -51,7 +51,7 @@ function drawPrint() {
     for (const { target, isIntersecting } of seen) {
       const { clientWidth: width, dataset } = target.firstChild ?? target;
       if (!isIntersecting) target.querySelector('img')?.remove();
-      else if (!target.querySelector('img')) target.firstChild.append(el('img', { alt: '', draggable: false, src: `pdf/${dataset.key}?w=${Math.round(width * devicePixelRatio)}` }));
+      else if (!target.querySelector('img')) target.firstChild.append(el('img', { alt: '', draggable: false, src: pictureOf(dataset.key, width * devicePixelRatio) }));
     }
   }, { root: list, rootMargin: '60% 0px' });
   $('page').classList.add('printing');

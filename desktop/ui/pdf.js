@@ -23,6 +23,8 @@ function leavePdf() {
 }
 
 const keyOf = ([doc, page]) => doc + '/' + page;
+// The engine keeps pictures by their address, so a file that is shown again needs new ones.
+const pictureOf = (key, width) => `pdf/${key}?w=${Math.round(width)}&t=${state.pdf}`;
 const tool = (name, text, run) => el('button', { type: 'button', title: text, ariaLabel: text, onclick: run }, icon(name));
 function pdfOpened(info) {
   if (info.error === 'password') {
@@ -115,7 +117,7 @@ function makeThumbs(side) {
     for (const { target, isIntersecting } of seen) {
       const box = target.firstChild;
       if (!isIntersecting) box.replaceChildren();
-      else if (!box.firstChild) box.append(el('img', { alt: '', draggable: false, src: `pdf/${target.dataset.key}?w=${Math.round(120 * devicePixelRatio)}` }));
+      else if (!box.firstChild) box.append(el('img', { alt: '', draggable: false, src: pictureOf(target.dataset.key, 120 * devicePixelRatio) }));
     }
   }, { root: list, rootMargin: '50% 0px' });
   side.append(el('div', { className: 'tools' }, tool('plus', t('pdfAdd'), () => file.click()), pdf.side.remove, pdf.side.take, pdf.side.count, file), list, el('p', {}, t('pdfHint')));
@@ -285,7 +287,7 @@ function fillLeaf(i) {
     // The old picture stays until the sharper one is there.
     leaf.querySelectorAll('img').forEach(n => { if (n !== image) n.remove(); });
     if (pdf && !leaf.querySelector('.words')) askPdf('text', { doc, page });
-  }, src: `pdf/${doc}/${page}?w=${width}` });
+  }, src: pictureOf(keyOf([doc, page]), width) });
   leaf.prepend(image);
   leaf.querySelector('.words')?.remove();
 }

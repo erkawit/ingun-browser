@@ -301,6 +301,11 @@ pub fn apply_filter(view: &WebView) {
     }
 }
 
+/// Loads a page again with everything in it, past what the engine kept.
+pub fn reload_all(view: &WebView) {
+    unsafe { view.webview().reloadFromOrigin() };
+}
+
 /// WebKit lowers the priority of hidden views by itself.
 pub fn set_background(_view: &WebView, _background: bool) {}
 

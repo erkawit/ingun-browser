@@ -203,6 +203,11 @@ pub fn apply_filter(view: &WebView) {
     }
 }
 
+/// Loads a page again with everything in it, past what the engine kept.
+pub fn reload_all(view: &WebView) {
+    view.webview().reload_bypass_cache();
+}
+
 pub fn set_background(_view: &WebView, _background: bool) {}
 
 pub fn freeze(_view: &WebView) {}
