@@ -49,12 +49,10 @@ pub fn ask(on: bool) {
     ASK.set(on);
 }
 
-/// The development build for Linux always saves to the download folder.
 pub fn asking() -> bool {
-    ASK.get() && !cfg!(target_os = "linux")
+    ASK.get()
 }
 
-#[cfg_attr(target_os = "linux", allow(dead_code))]
 pub fn wait(url: String, answer: Answer) {
     WAITING.with_borrow_mut(|w| w.push((url, answer)));
 }

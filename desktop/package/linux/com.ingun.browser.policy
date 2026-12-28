@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN" "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <vendor>IngUn Browser</vendor>
+  <vendor_url>https://ingun-browser.vercel.app/</vendor_url>
+  <icon_name>ingun-browser</icon_name>
+  <action id="com.ingun.browser.update">
+    <description>Update IngUn Browser</description>
+    <description xml:lang="th">อัปเดต IngUn Browser</description>
+    <message>Enter the password to install the new version of IngUn Browser</message>
+    <message xml:lang="th">ใส่รหัสผ่านเพื่อติดตั้ง IngUn Browser รุ่นใหม่</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/ingun-browser/update</annotate>
+  </action>
+</policyconfig>

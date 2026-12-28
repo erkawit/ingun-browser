@@ -110,7 +110,7 @@ const TEXT = {
   checking: ['IngUn Antivirus กำลังตรวจ', 'IngUn Antivirus is checking'], clean: ['ตรวจแล้ว ปลอดภัย', 'Checked, no threat'], taken: ['อันตราย ย้ายไปกักกันแล้ว', 'Threat, moved to quarantine'], threat: ['อันตราย อย่าเปิด', 'Threat, do not open'], suspicious: ['น่าสงสัย', 'Suspicious'], explorerNote: ['ปุ่มเปิดโฟลเดอร์ในหน้าดาวน์โหลดจะเปิดใน IngUn Explorer', 'The folder button of a download opens IngUn Explorer'],
   compressNote: ['แตกไฟล์ที่ดาวน์โหลด หรือบีบอัดและล็อกก่อนส่งต่อ', 'Unpacks downloads, or compresses and locks them before you send them on'], mediaNote: ['เล่นเพลงและวิดีโอที่ดาวน์โหลด', 'Plays downloaded music and videos'],
   notInstalled: ['ยังไม่ได้ติดตั้งในเครื่องนี้', 'Not installed on this computer'], visit: ['ไปที่เว็บไซต์', 'Website'],
-  about: ['เกี่ยวกับ', 'About'], isDefault: ['ตั้งเป็นเบราว์เซอร์หลัก', 'Make this the default browser'], openSettings: ['เปิดการตั้งค่าของระบบ', 'Open system settings'], version: ['เวอร์ชัน', 'Version'],
+  about: ['เกี่ยวกับ', 'About'], isDefault: ['ตั้งเป็นเบราว์เซอร์หลัก', 'Make this the default browser'], openSettings: ['เปิดการตั้งค่าของระบบ', 'Open system settings'], makeDefault: ['ตั้งเป็นเบราว์เซอร์หลัก', 'Make default'], madeDefault: ['ตั้งเป็นเบราว์เซอร์หลักแล้ว', 'This is now the default browser'], notDefault: ['ตั้งไม่สำเร็จ ตั้งได้ในการตั้งค่าของระบบ', 'That did not work. You can choose it in the system settings'], version: ['เวอร์ชัน', 'Version'],
 };
 let thai = navigator.language.startsWith('th');
 const t = key => TEXT[key][thai ? 0 : 1];
@@ -714,7 +714,7 @@ function drawSettings({ values, engines, downloadDir, version, engine, system, a
       el('div', { className: 'app' }, el('img', { src: 'logo.png', alt: '' }), el('div', {}, el('b', {}, 'IngUn Browser'), el('span', {}, t('tagline')),
         el('small', {}, `${t('version')} ${version} · ${{ windows: 'WebView2', macos: 'WebKit' }[system] || 'WebKitGTK'} ${engine}`))),
       row(t('updates'), t('updatesNote'), el('button', { id: 'checkUpdate', className: 'btn', onclick: e => { e.currentTarget.disabled = true; $('checked').textContent = t('checkingUpdate'); post('update', { do: 'check' }); } }, t('checkUpdate')), el('span', { id: 'checked', role: 'status' })),
-      row(t('isDefault'), t('defaultNote'), el('button', { className: 'btn', onclick: () => post('defaultBrowser') }, t('openSettings')))),
+      row(t('isDefault'), t('defaultNote'), el('button', { className: 'btn', onclick: () => post('defaultBrowser') }, t(system === 'linux' ? 'makeDefault' : 'openSettings')), el('span', { id: 'madeDefault', role: 'status' }))),
   ];
   const links = [['look', 'eye'], ['speed', 'bolt'], ['browsing', 'globe'], ['privacy', 'shield'], ['apps', 'pack'], ['about', 'info']].map(([name, sign], i) =>
     el('button', { onclick: () => { pressed = i; $('set-' + name).scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); page.onscroll(); } }, icon(sign), t(name)));
@@ -756,6 +756,7 @@ function receive(message) {
     case 'update': showUpdate(message); break;
     case 'updateProgress': drawUpdateProgress(message.percent); break;
     case 'consentFailed': consentFailed(); break;
+    case 'madeDefault': if ($('madeDefault')) $('madeDefault').textContent = t(message.ok ? 'madeDefault' : 'notDefault'); break;
     case 'updateChecked': updateChecked(message.result); break;
     case 'progress': drawProgress(message.items); break;
     case 'ask': drawAsk(message); break;
