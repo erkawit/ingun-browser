@@ -24,6 +24,11 @@ impl Handing {
     pub(super) fn take_held(&mut self) -> Option<Answer> {
         self.held.take()
     }
+
+    /// Whether the engine waits for the answer.
+    pub(super) fn is_held(&self) -> bool {
+        self.held.is_some()
+    }
 }
 
 impl Drop for Handing {

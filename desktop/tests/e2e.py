@@ -1173,6 +1173,9 @@ def main():
         finally:
             # A failure here must not hold back the downloads of the steps after it.
             b.send("downloader", do="no")
+            for x in b.dump()["downloads"]:
+                if x["state"] == "active":
+                    b.send("downloadStop", id=x["id"])
             time.sleep(1)
             app.remove()
             if MAC:

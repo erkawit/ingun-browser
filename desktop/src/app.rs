@@ -44,6 +44,8 @@ type Target = EventLoopWindowTarget<Msg>;
 
 struct Tab {
     id: TabId,
+    /// The tab with the page that opened this one.
+    opener: Option<TabId>,
     url: String,
     title: String,
     icon: String,
@@ -92,6 +94,7 @@ impl Tab {
     fn new(id: TabId, url: &str) -> Self {
         Self {
             id,
+            opener: None,
             url: url.into(),
             title: String::new(),
             icon: String::new(),
@@ -678,7 +681,8 @@ impl App {
 
     fn add_tab(&mut self, win: WinId, url: &str, after: Option<TabId>, show: bool) -> Option<TabId> {
         let w = self.win_mut(win)?;
-        let tab = Tab::new(view::new_tab_id(), url);
+        let mut tab = Tab::new(view::new_tab_id(), url);
+        tab.opener = after;
         let id = tab.id;
         let at = after.map_or(w.tabs.len(), |t| w.index(t) + 1);
         let pinned = w.tabs.iter().filter(|t| t.pinned).count();
@@ -1324,6 +1328,7 @@ impl App {
         platform::apply_filter(&view);
         platform::set_background(&view, background);
         let mut tab = Tab::new(id, if url.is_empty() { "about:blank" } else { url });
+        tab.opener = Some(opener);
         tab.loading = !url.is_empty() && url != "about:blank";
         tab.trail = vec![tab.url.clone()];
         tab.view = Some(view);

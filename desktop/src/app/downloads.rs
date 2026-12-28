@@ -1,6 +1,6 @@
 //! The list of downloads and how far the running ones are.
 
-use super::{App, HOME, Tab, Win, now, platform};
+use super::{App, HOME, Tab, Win, downloader::Handing, now, platform};
 use crate::{Msg, TabId, WinId, addons, antivirus, running::{self, Look}, store::{Download, File, aside}, view};
 use serde_json::{Value, json};
 use std::{path::{Path, PathBuf}, time::{Duration, Instant}};
@@ -88,12 +88,13 @@ impl App {
         }
     }
 
-    /// The page that a download was started from. A new tab for the file itself stands next to that page.
+    /// The page that a download was started from. A new tab for the file itself shows nothing, so there it is the page
+    /// that opened the tab. A link from another app comes from no page.
     fn page_of(&self, tab: TabId, url: &str) -> String {
         let Some(w) = self.wins.iter().find(|w| w.tab(tab).is_some()) else { return String::new() };
-        let at = w.index(tab);
-        let own = &w.tabs[at];
-        let page = if own.url != url { Some(own) } else { at.checked_sub(1).map(|i| &w.tabs[i]).filter(|_| own.title.is_empty()) };
+        let own = &w.tabs[w.index(tab)];
+        let blank = own.title.is_empty() && !own.can_go_back();
+        let page = if blank { own.opener.and_then(|o| w.tab(o)) } else { Some(own).filter(|t| t.url != url) };
         page.map(|t| t.url.clone()).filter(|u| crate::address::is_web(u)).unwrap_or_default()
     }
 
@@ -143,7 +144,9 @@ impl App {
             self.stopped.remove(at);
             return;
         }
-        let running = |d: &&mut Download| d.state == "active" && (path.as_ref() == Some(&d.path) || d.url == url);
+        // One that waits for IngUn Downloader cannot be complete, even if it has the same address.
+        let waits = |id| ok && self.handing.get(&id).is_some_and(Handing::is_held);
+        let running = |d: &&mut Download| d.state == "active" && !waits(d.id) && (path.as_ref() == Some(&d.path) || d.url == url);
         if let Some(download) = self.store.downloads.iter_mut().find(running) {
             if let Some(path) = path.clone() {
                 download.path = path;
