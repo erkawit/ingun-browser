@@ -389,6 +389,7 @@ impl App {
             .with_title("IngUn Browser")
             .with_inner_size(LogicalSize::new(w.max(420.0), h.max(320.0)))
             .with_min_inner_size(LogicalSize::new(420.0, 320.0))
+            .with_maximized(self.store.settings.maximized)
             .with_theme(self.theme())
             .with_window_icon(icon)
             .build(target);
@@ -512,7 +513,24 @@ impl App {
         }
     }
 
+    /// Remembers whether the user keeps the window maximized, for the next one that opens.
+    fn note_size(&mut self) {
+        let mut normal = self.wins.iter().filter(|w| !w.host.private);
+        let Some(win) = normal.clone().find(|w| w.host.id == self.focused).or_else(|| normal.next()) else { return };
+        let window = &win.host.window;
+        // A full screen or minimized window does not tell what it goes back to.
+        if window.fullscreen().is_some() || window.is_minimized() {
+            return;
+        }
+        let maximized = window.is_maximized();
+        if maximized != self.store.settings.maximized {
+            self.store.settings.maximized = maximized;
+            self.store.touch(File::Settings);
+        }
+    }
+
     fn save_session(&mut self) {
+        self.note_size();
         self.store.session = self.wins.iter().filter(|w| !w.host.private).map(Win::saved).collect();
         self.store.touch(File::Session);
         self.session_changed = false;
@@ -1511,8 +1529,14 @@ impl App {
                 let url = address::resolve(text("text"), &engine);
                 self.go(win, id, &url);
             }
-            "window" => self.open_window(target, false, SavedWindow { tabs: vec![self.home_tab()], active: 0 }),
-            "private" => self.open_window(target, true, SavedWindow::default()),
+            "window" => {
+                self.note_size();
+                self.open_window(target, false, SavedWindow { tabs: vec![self.home_tab()], active: 0 });
+            }
+            "private" => {
+                self.note_size();
+                self.open_window(target, true, SavedWindow::default());
+            }
             "close" => self.close_tab(win, id),
             "closeOthers" => {
                 let others: Vec<TabId> = w.tabs.iter().filter(|t| t.id != id && !t.pinned).map(|t| t.id).collect();
@@ -1934,12 +1958,14 @@ impl App {
         } else if command["dump"].is_boolean() {
             let state: Value = serde_json::from_str(&win.last_state).unwrap_or_default();
             println!("{}", json!({
-                "dump": state, "windows": self.wins.len(), "size": win.host.size(),
+                "dump": state, "windows": self.wins.len(), "size": win.host.size(), "maximized": win.host.window.is_maximized(),
                 "awake": self.wins.iter().flat_map(|w| &w.tabs).filter(|t| t.view.is_some()).count(),
                 "history": self.store.history, "downloads": self.store.downloads, "top": win.top,
                 "ready": win.ready,
                 "frozen": self.wins.iter().flat_map(|w| &w.tabs).filter(|t| t.frozen).count(),
             }));
+        } else if let Some(on) = command["maximize"].as_bool() {
+            win.host.window.set_maximized(on);
         } else if command["freeze"].is_boolean() {
             self.freeze_pins(Duration::ZERO);
         } else if command["sweep"].is_boolean() {
