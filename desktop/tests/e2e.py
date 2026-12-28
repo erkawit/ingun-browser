@@ -1027,6 +1027,7 @@ def main():
         # macOS does not find apps in the folder for temporary files.
         place = (pathlib.Path(tempfile.mkdtemp(prefix="ingun-e2e-", dir=pathlib.Path.home())) if MAC else root) / "apps"
         app = Downloader(place)
+        earlier = set(downloads.iterdir())
         last = lambda d: d["downloads"][-1]
         waiting = "document.querySelectorAll('.group .file.asking').length"
 
@@ -1180,6 +1181,9 @@ def main():
             app.remove()
             if MAC:
                 shutil.rmtree(place.parent, ignore_errors=True)
+        # Later steps count on the names that are taken.
+        for file in set(downloads.iterdir()) - earlier:
+            file.unlink()
         for x in b.dump()["downloads"]:
             if x["path"].split("/")[-1].split("\\")[-1].startswith("slow") or x["state"] != "done":
                 b.send("downloadRemove", id=x["id"])
