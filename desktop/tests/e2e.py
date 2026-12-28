@@ -415,6 +415,29 @@ def main():
 
     b = Browser(binary, profile)
 
+    def resize(on):
+        b.write({"maximize": on})
+        b.wait("the other size", lambda d: d["maximized"] == on)
+        time.sleep(1)
+
+    def first_window():
+        d = b.wait("a maximized window", lambda d: d["maximized"])
+        b.wait_eval("an interface as large as the window", f"Math.abs(innerWidth-{d['size'][0]})<2&&Math.abs(innerHeight-{d['size'][1]})<2", True, ui=True)
+
+    def leave_smaller():
+        large = b.dump()["size"]
+        resize(False)
+        small = b.dump()["size"]
+        assert small[0] * small[1] < large[0] * large[1], (small, large)
+
+    def opens_smaller():
+        time.sleep(1)
+        assert not b.dump()["maximized"], "the size the user chose was forgotten"
+        resize(True)
+
+    def opens_maximized():
+        b.wait("maximized again", lambda d: d["maximized"])
+
     def consent():
         b.wait("the question", lambda d: d["dump"]["consent"]["asks"])
         b.wait_eval("a window for it", "!$('consent').hidden&&$('chrome').inert&&$('page').inert", True, ui=True)
@@ -1320,13 +1343,14 @@ def main():
         screenshot(shots, "link-from-app")
 
     for name, run in [
-        ("ask before keeping passwords", consent), ("start page", start_page), ("navigate", navigate), ("toolbar buttons", toolbar_buttons), ("in-page address", in_page_address), ("tabs", tabs),
+        ("first window", first_window), ("ask before keeping passwords", consent), ("start page", start_page), ("navigate", navigate), ("toolbar buttons", toolbar_buttons), ("in-page address", in_page_address), ("tabs", tabs),
         ("sleeping tabs", sleeping), ("popup blocking", popups), ("bookmarks", bookmarks), ("address bar", address_bar),
         ("shortcuts", shortcuts), ("edit menu", edit_menu), ("printing", printing), ("printing previews", printing_previews), ("find in page", find), ("zoom", zoom), ("downloads", download), ("documents and programs", office_files), ("other IngUn apps", addons), ("ask where to save", ask_where), ("ad blocking", blocking), ("gambling advertisements", gambling), ("fraud sites", crime), ("capture", capture), ("pdf", pdf), ("account", account), ("stop keeping passwords", stop_keeping), ("theme", theme),
         ("private window", private), ("history", history), ("dead link", dead_link), ("second launch", second_launch),
     ]:
         step(name, run)
 
+    step("leave the window smaller", leave_smaller)
     step("quit", b.quit)
     b = Browser(binary, profile)
 
@@ -1362,8 +1386,10 @@ def main():
         b.send("clear", history=True, downloads=True, site=True)
         b.wait("cleared", lambda d: not d["history"] and not d["downloads"])
     step("restore session", restored)
+    step("window as it was left", opens_smaller)
     step("quit with a pinned tab", b.quit)
     b = Browser(binary, profile)
+    step("maximized as it was left", opens_maximized)
     step("pinned tabs ready", ready_pins)
     step("quit again", b.quit)
     b = Browser(binary, profile, site + "/moved")

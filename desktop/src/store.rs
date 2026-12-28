@@ -34,6 +34,8 @@ pub struct Settings {
     /// Sites where blocking is turned off.
     pub block_off: Vec<String>,
     pub bookmark_bar: bool,
+    /// Windows open as large as the screen allows, until the user leaves one at another size.
+    pub maximized: bool,
     /// Small pictures of the pages next to a PDF.
     pub pdf_thumbs: bool,
     /// Whether the user lets the browser keep passwords and keys: "yes", "no" or empty until they were asked.
@@ -64,6 +66,7 @@ impl Default for Settings {
             block: true,
             block_off: Vec::new(),
             bookmark_bar: true,
+            maximized: true,
             pdf_thumbs: true,
             consent: String::new(),
             download_dir: String::new(),

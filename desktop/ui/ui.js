@@ -671,8 +671,11 @@ function generate() {
   return out.join('');
 }
 
+/** The part of the settings that was pressed in the list on the left. */
+let pressed = -1;
 function drawSettings({ values, engines, downloadDir, version, engine, system, account: has, sources, addons }) {
-  const page = $('page'), top = page.querySelector('.prefs') ? page.scrollTop : 0;
+  const page = $('page'), again = page.querySelector('.prefs'), top = again ? page.scrollTop : 0;
+  if (!again) pressed = -1;
   const set = (key, value) => post('set', { key, value });
   const row = (title, note, control) => el('label', { className: 'set' }, el('div', {}, title, note ? el('small', {}, note) : null), control);
   const choice = (key, options) => el('select', { onchange: e => set(key, e.target.value) }, ...options.map(([value, text]) => el('option', { value, selected: values[key] === value }, text)));
@@ -713,14 +716,16 @@ function drawSettings({ values, engines, downloadDir, version, engine, system, a
       row(t('updates'), t('updatesNote'), el('button', { id: 'checkUpdate', className: 'btn', onclick: e => { e.currentTarget.disabled = true; $('checked').textContent = t('checkingUpdate'); post('update', { do: 'check' }); } }, t('checkUpdate')), el('span', { id: 'checked', role: 'status' })),
       row(t('isDefault'), t('defaultNote'), el('button', { className: 'btn', onclick: () => post('defaultBrowser') }, t('openSettings')))),
   ];
-  const links = [['look', 'eye'], ['speed', 'bolt'], ['browsing', 'globe'], ['privacy', 'shield'], ['apps', 'pack'], ['about', 'info']].map(([name, sign]) =>
-    el('button', { onclick: () => $('set-' + name).scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }) }, icon(sign), t(name)));
+  const links = [['look', 'eye'], ['speed', 'bolt'], ['browsing', 'globe'], ['privacy', 'shield'], ['apps', 'pack'], ['about', 'info']].map(([name, sign], i) =>
+    el('button', { onclick: () => { pressed = i; $('set-' + name).scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); page.onscroll(); } }, icon(sign), t(name)));
   page.replaceChildren(el('section', { className: 'prefs' }, el('nav', {}, el('h1', {}, t('settings')), ...links), el('div', {}, ...parts)));
   // The list on the left follows the page.
   page.onscroll = () => {
     if (!parts[0].isConnected) return void (page.onscroll = null);
     const end = page.scrollTop + page.clientHeight >= page.scrollHeight - 4;
-    const now = end ? parts.length - 1 : Math.max(0, parts.filter(p => p.getBoundingClientRect().top - page.getBoundingClientRect().top < 120).length - 1);
+    const first = Math.max(0, parts.filter(p => p.getBoundingClientRect().top - page.getBoundingClientRect().top < 120).length - 1);
+    // In a large window the last parts cannot reach the top, so the one that was pressed counts there.
+    const now = !end ? first : pressed > first ? pressed : page.scrollTop ? parts.length - 1 : first;
     links.forEach((link, i) => link.classList.toggle('on', i === now));
   };
   page.scrollTop = top;
