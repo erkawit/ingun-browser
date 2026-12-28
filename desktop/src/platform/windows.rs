@@ -292,6 +292,11 @@ pub fn prepare_filter(settings: &Settings, proxy: &Proxy) {
 
 pub fn apply_filter(_view: &WebView) {}
 
+/// Loads a page again with everything in it, past what the engine kept.
+pub fn reload_all(view: &WebView) {
+    devtools(&view.webview(), w!("Page.reload"), &json!({"ignoreCache": true}), |_| {});
+}
+
 /// Hidden tabs hand memory back to the system but keep running.
 pub fn set_background(view: &WebView, background: bool) {
     let _ = view.set_memory_usage_level(if background { MemoryUsageLevel::Low } else { MemoryUsageLevel::Normal });

@@ -130,10 +130,10 @@ pub fn keep(name: &str, bytes: &[u8]) -> Option<PathBuf> {
     Some(path)
 }
 
-/// The page picture for a path such as `/pdf/3/0?w=900`.
+/// The page picture for a path such as `/pdf/3/0?w=900&t=7`, where the end only tells pictures apart.
 pub fn picture(path: &str, query: &str, reply: impl FnOnce(Vec<u8>) + Send + 'static) {
     let mut parts = path.trim_start_matches("/pdf/").split('/').map(str::parse::<u32>);
-    let width = query.strip_prefix("w=").and_then(|w| w.parse::<u32>().ok());
+    let width = query.split('&').find_map(|q| q.strip_prefix("w=")?.parse::<u32>().ok());
     match (parts.next(), parts.next(), width) {
         (Some(Ok(tab)), Some(Ok(page)), Some(width)) => ask(tab, json!({"do": "picture", "page": page, "width": width}), reply),
         _ => reply(Vec::new()),
