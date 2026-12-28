@@ -106,7 +106,7 @@ It runs a downloaded file only if its size and SHA-256 match. `desktop/tests/upd
 
 On Android `Updates.java` does the same while the app is on the screen, without curl. It hands the file to Android's package
 installer, which asks the user each time and refuses a file that is signed with another key. The first time, the user also has to
-allow the app to install others. Versions before 0.9.0 cannot do this and need one last download by hand. `android/update.sh`
+allow the app to install others. Versions before 0.10.0 cannot do this and need one last download by hand. `android/update.sh`
 updates an installed app for real.
 
 ### The installers

@@ -1,43 +1,21 @@
 {
-  "version": "0.9.0",
+  "version": "0.10.0",
   "safe": "0.3.2",
   "notes": {
     "th": [
       {
-        "title": "ทำงานร่วมกับ IngUn Downloader",
-        "items": [
-          "เมื่อติดตั้ง IngUn Downloader ไว้ เบราว์เซอร์จะถามครั้งเดียวว่าจะให้แอพดาวน์โหลดแทนทุกครั้ง เฉพาะเมื่อคุณเลือก หรือไม่ใช้ เปลี่ยนได้ในการตั้งค่า",
-          "ปุ่มวิดีโอบนแถบเครื่องมือแสดงวิดีโอและเสียงที่ฝังในหน้าเว็บ และส่งให้แอพดาวน์โหลดเมื่อคุณเลือก (Android อยู่ในเมนู)",
-          "หน้าต่างส่วนตัวดาวน์โหลดเองเสมอ และถ้าแอพไม่ตอบ เบราว์เซอร์จะดาวน์โหลดให้ตามปกติ"
-        ]
-      },
-      {
-        "title": "ใช้สะดวกขึ้น",
+        "title": "ปลอดภัยและอัปเดตง่ายขึ้น",
         "items": [
           "เตือนก่อนเข้าเว็บพนันทั้งจากลิงก์และที่อยู่ที่พิมพ์เอง เข้าต่อได้ถ้าต้องการ และปิดได้ในการตั้งค่า",
-          "เปิดครั้งแรกแบบขยายเต็มจอบนคอมพิวเตอร์ และจำไว้ถ้าคุณย่อหน้าต่าง",
-          "เมื่อมี IngUn Antivirus จะตรวจโปรแกรมที่ Windows ไม่รู้จักแล้วเก็บให้เองโดยไม่ถาม เปิดให้ถามทุกครั้งได้ในการตั้งค่า (Windows)",
-          "หน้าดาวน์โหลดบน Android จัดกลุ่มตามวัน ค้นหาได้ แสดงความคืบหน้า และลองใหม่ได้",
           "แอปบน Android แจ้งเมื่อมีรุ่นใหม่ และดาวน์โหลดกับอัปเดตได้ในแอป เริ่มใช้ได้ตั้งแต่รุ่นถัดจากนี้"
         ]
       }
     ],
     "en": [
       {
-        "title": "Works with IngUn Downloader",
-        "items": [
-          "With IngUn Downloader installed, the browser asks once whether the app takes over downloads always, only when you choose it, or never. You can change this in the settings",
-          "The video button in the toolbar lists the videos and music embedded in a page and hands over the ones you pick (in the menu on Android)",
-          "Private windows always download by themselves, and if the app does not answer, the browser downloads as usual"
-        ]
-      },
-      {
-        "title": "Easier to use",
+        "title": "Safer, and easier to update",
         "items": [
           "Warns before gambling sites, from links and typed addresses alike. You can go on anyway, or turn it off in the settings",
-          "Opens maximized the first time on computers, and remembers if you make the window smaller",
-          "With IngUn Antivirus, programs that Windows does not know are checked and kept without a question. A setting brings the question back (Windows)",
-          "Downloads on Android are grouped by day, with search, progress and a way to try again",
           "The Android app tells you about new versions and updates inside the app, starting with the version after this one"
         ]
       }
