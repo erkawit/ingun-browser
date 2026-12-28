@@ -162,14 +162,15 @@ mod tests {
 
     #[cfg(unix)]
     fn answers(script: &str) -> Outcome {
-        use std::os::unix::fs::PermissionsExt;
         static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
         let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let app = std::env::temp_dir().join(format!("ingun-handoff-{}-{n}", std::process::id()));
         let file = program(&app);
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-        std::fs::write(&file, format!("#!/bin/sh\n{script}\n")).unwrap();
-        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
+        // Another process writes it. A program that a test next to this one starts just then would inherit the open
+        // file from here, and Linux does not run a file that is open for writing.
+        let write = r#"printf '#!/bin/sh\n%s\n' "$1" > "$2" && chmod 755 "$2""#;
+        assert!(Command::new("sh").args(["-c", write, "sh", script]).arg(&file).status().unwrap().success());
         let (tx, rx) = mpsc::channel();
         let messenger = give(&app, &json!({"v": 1, "url": "https://a.example/"}), move |o| tx.send(o).unwrap());
         let outcome = rx.recv_timeout(Duration::from_secs(20)).unwrap();
