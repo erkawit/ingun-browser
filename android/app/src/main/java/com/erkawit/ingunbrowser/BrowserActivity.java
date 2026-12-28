@@ -99,6 +99,8 @@ public class BrowserActivity extends Activity {
     ImageButton key;
     ImageButton home;
     ImageButton reload;
+    /** Is there while a new version of the app waits. */
+    private ImageButton renew;
     ProgressBar progress;
     FrameLayout page;
     private LinearLayout findBar;
@@ -147,7 +149,7 @@ public class BrowserActivity extends Activity {
             if (session.active == null) session.active = session.tabs.isEmpty() ? addTab("", false, null) : session.tabs.get(0);
             show(session.active);
         }
-        if (!Consent.asked(session.store)) Consent.ask(this, () -> {});
+        if (!Consent.asked(session.store)) Consent.ask(this, () -> Updates.get(this).greet());
     }
 
     @Override
@@ -180,12 +182,14 @@ public class BrowserActivity extends Activity {
     protected void onStart() {
         super.onStart();
         Antivirus.refresh(this, session.crime, false);
+        if (hasTabs()) Updates.get(this).attach(this);
         for (Tab tab : session.tabs) if (tab.view != null) tab.view.onResume();
     }
 
     @Override
     protected void onStop() {
         super.onStop();
+        Updates.get(this).detach(this);
         session.save();
         session.account.backup();
         CookieManager.getInstance().flush();
@@ -196,6 +200,7 @@ public class BrowserActivity extends Activity {
     protected void onDestroy() {
         // Views belong to this activity. The tabs stay in the session and wake in the next one.
         for (Tab tab : session.tabs) tab.sleep();
+        Updates.get(this).leave(this);
         handler.removeCallbacksAndMessages(null);
         super.onDestroy();
     }
@@ -263,6 +268,10 @@ public class BrowserActivity extends Activity {
         reload = ui.button(R.drawable.ic_reload, R.string.reload, v -> reload());
         field.addView(reload, new LinearLayout.LayoutParams(ui.dp(42), ui.dp(42)));
         bar.addView(field, new LinearLayout.LayoutParams(0, ui.dp(42), 1));
+
+        renew = ui.button(R.drawable.ic_download, R.string.update_new, v -> Updates.get(this).show());
+        renew.setVisibility(View.GONE);
+        bar.addView(renew, new LinearLayout.LayoutParams(ui.dp(42), ui.dp(48)));
 
         count = ui.text("1", 13, R.color.ink);
         count.setGravity(Gravity.CENTER);
@@ -363,6 +372,9 @@ public class BrowserActivity extends Activity {
         boolean typing = address.hasFocus();
         home.setVisibility(hasTabs() && !typing ? View.VISIBLE : View.GONE);
         tool(home, ink, !tab.url.isEmpty());
+        Updates updates = Updates.get(this);
+        renew.setVisibility(hasTabs() && !typing && updates.release() != null ? View.VISIBLE : View.GONE);
+        renew.setImageTintList(ColorStateList.valueOf(secret ? ink : ui.color(updates.isUrgent() ? R.color.warn : R.color.accent)));
         reload.setVisibility(typing ? View.GONE : View.VISIBLE);
         tool(reload, ink, !tab.url.isEmpty() && tab.crime == null);
         reload.setImageResource(loaded < 100 ? R.drawable.ic_close : R.drawable.ic_reload);
@@ -1026,6 +1038,10 @@ public class BrowserActivity extends Activity {
         downloaderSetting(content);
         setting(content, getString(R.string.clear_data), getString(R.string.clear_data_note), v -> confirm(R.string.clear_data, R.string.clear_data_note, this::clearData));
         setting(content, getString(R.string.default_browser), null, v -> requestDefault());
+        setting(content, getString(R.string.update_check), getString(R.string.update_check_note), v -> {
+            toast(R.string.update_checking);
+            Updates.get(this).check(this::toast);
+        });
         android.content.pm.PackageInfo engine = WebView.getCurrentWebViewPackage();
         setting(content, getString(R.string.app_name),
             getString(R.string.version, version(), engine == null ? "?" : engine.versionName), null);
