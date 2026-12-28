@@ -505,7 +505,8 @@ def main():
         time.sleep(1)
 
     def first_window():
-        d = b.wait("a maximized window", lambda d: d["maximized"])
+        # The engine starts for the first time on this computer, which took over 40 seconds once on Windows.
+        d = b.wait("a maximized window", lambda d: d["maximized"], 90)
         b.wait_eval("an interface as large as the window", f"Math.abs(innerWidth-{d['size'][0]})<2&&Math.abs(innerHeight-{d['size'][1]})<2", True, ui=True)
 
     def leave_smaller():
