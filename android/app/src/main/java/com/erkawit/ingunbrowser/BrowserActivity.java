@@ -1025,6 +1025,7 @@ public class BrowserActivity extends Activity {
             session.applySettings();
             for (Tab tab : session.tabs) block(tab);
         });
+        toggle(content, R.string.gambling, "gambling", true, session::applySettings);
         android.widget.Switch keep = new android.widget.Switch(this);
         keep.setChecked(Consent.given(store));
         keep.setClickable(false);
@@ -1237,7 +1238,7 @@ public class BrowserActivity extends Activity {
 
     // ---- Sites known for crime ----
 
-    /** Looks at an open page, if IngUn Antivirus gave rules for that. */
+    /** Looks at an open page, for gambling and for what IngUn Antivirus gave rules for. */
     void scan(Tab tab) {
         if (tab.view == null || tab.crime != null || !session.crime.scans() || !Address.isWeb(tab.url)) return;
         tab.view.evaluateJavascript(session.pageScript, answer -> {
@@ -1280,6 +1281,7 @@ public class BrowserActivity extends Activity {
         Lookalike.Reason why = tab.scanned != null ? tab.scanned : session.crime.isKnown(host) ? null : session.crime.why(host);
         int[] texts = why == null ? new int[] {R.string.crime_title, R.string.crime_note} : why.isFake() ? new int[] {R.string.crime_fake, R.string.crime_fake_note} : switch (why.what) {
             case Lookalike.COMMAND -> new int[] {R.string.crime_command, R.string.crime_command_note};
+            case Crime.GAMBLING -> new int[] {R.string.crime_gambling, R.string.crime_gambling_note};
             case Lookalike.OPEN -> new int[] {R.string.crime_open, R.string.crime_open_note};
             case Lookalike.PLAIN -> new int[] {R.string.crime_plain, R.string.crime_plain_note};
             default -> new int[] {R.string.crime_number, R.string.crime_number_note};
@@ -1308,7 +1310,8 @@ public class BrowserActivity extends Activity {
             stopped(tab, null);
             if (tab.view != null && !open) tab.view.loadUrl(url);
         });
-        TextView by = ui.text(getString(session.crime.isFinal(host) ? R.string.crime_final : R.string.crime_by), 13, R.color.dim);
+        boolean bets = why != null && why.what.equals(Crime.GAMBLING);
+        TextView by = ui.text(getString(session.crime.isFinal(host) ? R.string.crime_final : bets ? R.string.crime_gambling_by : R.string.crime_by), 13, R.color.dim);
         if (session.crime.isFinal(host)) pass.setVisibility(View.GONE);
         else if (why == null) by.setVisibility(View.GONE);
         if (real.length() == 0) real.setVisibility(View.GONE);

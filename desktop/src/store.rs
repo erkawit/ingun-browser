@@ -31,6 +31,8 @@ pub struct Settings {
     /// Load pinned tabs at the start and keep them loaded.
     pub ready_pins: bool,
     pub block: bool,
+    /// Ask before gambling sites.
+    pub gambling: bool,
     /// Sites where blocking is turned off.
     pub block_off: Vec<String>,
     pub bookmark_bar: bool,
@@ -69,6 +71,7 @@ impl Default for Settings {
             memory: "balanced".into(),
             ready_pins: true,
             block: true,
+            gambling: true,
             block_off: Vec::new(),
             bookmark_bar: true,
             maximized: true,

@@ -15,7 +15,8 @@
 - แท็บ เปิดแท็บที่ปิดไปแล้วกลับมา คืนแท็บเดิมเมื่อเปิดโปรแกรม และหน้าต่างส่วนตัว
 - พักแท็บที่ไม่ได้ใช้โดยอัตโนมัติเพื่อคืนหน่วยความจำ เลือกได้สามระดับ: ประหยัดสุด สมดุล หรือปิด
 - บล็อกตัวติดตามและโฆษณา ปิดเป็นรายเว็บไซต์ได้
-- ซ่อนโฆษณาเว็บพนันในเว็บต่างๆ และกันหน้าเว็บเปิดเว็บพนันเอง การเข้าเว็บด้วยตัวเองไม่ถูกปิดกั้น
+- ซ่อนโฆษณาเว็บพนันในเว็บต่างๆ และกันหน้าเว็บเปิดเว็บพนันเอง
+- เตือนก่อนเข้าเว็บพนัน โดยดูจากชื่อเว็บและข้อความในหน้า ตรวจในเครื่อง เข้าต่อได้ถ้าต้องการ และปิดได้ในการตั้งค่า
 - หยุดก่อนเข้าเว็บที่อยู่ในรายชื่อเว็บหลอกลวงและฟิชชิงกว่า 280,000 เว็บ รายชื่ออยู่ในแอป จึงไม่มีการส่งที่อยู่เว็บไปตรวจที่ใด
 - บุ๊กมาร์ก ประวัติ ค้นหาในหน้า ซูม พิมพ์ และเต็มจอ
 - ดาวน์โหลดพร้อมวงแหวนความคืบหน้าบนปุ่ม เมนู 5 ไฟล์ล่าสุด และหน้ารวมที่ค้นหาได้ (Windows, macOS และ Linux)
@@ -138,7 +139,8 @@ print button opens the app's print page, except for files with a password or lim
 ### Gambling advertisements and fraud sites
 
 `shared/gambling.js` runs in each page and hides links, pictures and frames that lead to a gambling site. `gambling.txt` lists
-the parts of addresses that give such a site away. `shared/crime.bin` holds 5-byte hashes of known scam, fraud and phishing
+the parts of addresses that give such a site away. The browser also asks before it opens a site with such a name, or with a
+page that `shared/page.js` finds to sell gambling in Thai. Names like `word888` are too common among honest sites to count alone. `shared/crime.bin` holds 5-byte hashes of known scam, fraud and phishing
 hosts. `python3 shared/crime.py FOLDER` makes it again from the public domain lists of blocklistproject, without the million
 most visited sites. Run it before a release to bring the list up to date.
 

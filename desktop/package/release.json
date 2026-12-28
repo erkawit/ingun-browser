@@ -14,6 +14,7 @@
       {
         "title": "ใช้สะดวกขึ้น",
         "items": [
+          "เตือนก่อนเข้าเว็บพนันทั้งจากลิงก์และที่อยู่ที่พิมพ์เอง เข้าต่อได้ถ้าต้องการ และปิดได้ในการตั้งค่า",
           "เปิดครั้งแรกแบบขยายเต็มจอบนคอมพิวเตอร์ และจำไว้ถ้าคุณย่อหน้าต่าง",
           "เมื่อมี IngUn Antivirus จะตรวจโปรแกรมที่ Windows ไม่รู้จักแล้วเก็บให้เองโดยไม่ถาม เปิดให้ถามทุกครั้งได้ในการตั้งค่า (Windows)",
           "หน้าดาวน์โหลดบน Android จัดกลุ่มตามวัน ค้นหาได้ แสดงความคืบหน้า และลองใหม่ได้",
@@ -33,6 +34,7 @@
       {
         "title": "Easier to use",
         "items": [
+          "Warns before gambling sites, from links and typed addresses alike. You can go on anyway, or turn it off in the settings",
           "Opens maximized the first time on computers, and remembers if you make the window smaller",
           "With IngUn Antivirus, programs that Windows does not know are checked and kept without a question. A setting brings the question back (Windows)",
           "Downloads on Android are grouped by day, with search, progress and a way to try again",

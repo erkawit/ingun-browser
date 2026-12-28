@@ -53,6 +53,26 @@ pub fn should_block(request_host: &str, page_host: &str, allowed_sites: &[String
     domains().any(|d| within(request_host, d) && !within(page_host, d))
 }
 
+/// Whether a host is that of a gambling site. The signs in the words are explained in `gambling.txt`.
+pub fn is_gambling(host: &str) -> bool {
+    thread_local!(static WORDS: String = gambling_words());
+    let host = host.as_bytes();
+    // The end of a word, or its start.
+    let edge = |at: Option<&u8>| at.is_none_or(|b| b.is_ascii_digit() || b"-._".contains(b));
+    let fits = |word: &str, start: usize| {
+        let mut at = start;
+        word.bytes().all(|sign| match sign {
+            b'^' => at == 0 || edge(host.get(at - 1)),
+            b'$' => edge(host.get(at)),
+            _ => {
+                at += 1;
+                host.get(at - 1).is_some_and(|b| if sign == b'#' { b.is_ascii_digit() } else { *b == sign })
+            }
+        })
+    };
+    WORDS.with(|words| words.split(' ').any(|word| (0..host.len()).any(|start| fits(word, start))))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -71,6 +91,17 @@ mod tests {
         let words = gambling_words();
         assert!(words.split(' ').count() > 80);
         assert!(words.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b" -^$#".contains(&b)));
+    }
+
+    #[test]
+    fn gambling_sites() {
+        for bad in ["ufa168.example", "www.pgslot99.example", "casino.example", "1xbet.example", "my-huay.example", "slot88.example", "poker.example"] {
+            assert!(is_gambling(bad), "{bad}");
+        }
+        // The last ones have names that say nothing, so their pages have to.
+        for fine in ["google.com", "alphabet.example", "pokerogue.net", "wetten.overheid.nl", "timeslot.example", "office365.com", "word888.example", ""] {
+            assert!(!is_gambling(fine), "{fine}");
+        }
     }
 
     #[test]
