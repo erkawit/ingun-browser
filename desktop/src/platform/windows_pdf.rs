@@ -212,10 +212,11 @@ pub fn hook_viewer(webview: &ICoreWebView2, id: u32, proxy: &crate::Proxy) -> Re
             LAST_VIEWER.set(session.clone());
             in_session(webview, &session, w!("Runtime.enable"), &json!({}), |_| {});
             in_session(webview, &session, w!("Runtime.addBinding"), &json!({"name": "ingunPrint"}), |_| {});
-            in_session(webview, &session, w!("Runtime.evaluate"), &json!({"expression": VIEWER_SCRIPT}), |_| {});
             in_session(webview, &session, w!("Target.setAutoAttach"), &json!({"autoAttach": true, "waitForDebuggerOnStart": false, "flatten": true}), |_| {});
         } else if let Some(viewer) = viewers.iter_mut().find(|v| !parent.is_empty() && v.session == parent) {
             viewer.frame = session;
+            // The app reads the file through this frame, so until now the button could only be the engine's own.
+            in_session(webview, &viewer.session, w!("Runtime.evaluate"), &json!({"expression": VIEWER_SCRIPT}), |_| {});
         }
     }))?;
     let known = viewers.clone();
