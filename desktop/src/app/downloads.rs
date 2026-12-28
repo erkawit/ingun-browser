@@ -1,6 +1,6 @@
 //! The list of downloads and how far the running ones are.
 
-use super::{App, HOME, Tab, Win, downloader::Handing, now, platform};
+use super::{App, HOME, Win, downloader::Handing, now, platform};
 use crate::{Msg, TabId, WinId, addons, antivirus, running::{self, Look}, store::{Download, File, aside}, view};
 use serde_json::{Value, json};
 use std::{path::{Path, PathBuf}, time::{Duration, Instant}};
@@ -37,9 +37,6 @@ impl App {
         let mut path = path;
         let mut wanted = true;
         let mut held = running::waiting(&url);
-        // WebKitGTK reports downloads to the first view, so prefer the tab that is opening the file.
-        let opening = |t: &&Tab| t.url == url && t.title.is_empty() && t.view.is_some();
-        let tab = self.wins.iter().flat_map(|w| &w.tabs).find(opening).map_or(tab, |t| t.id);
         let private = self.is_private(tab);
         let handed = self.takes_over(id, &url, private);
         if !handed && let Some(answer) = held.take() {

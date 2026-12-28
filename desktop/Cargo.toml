@@ -1,6 +1,6 @@
 [package]
 name = "ingun-browser"
-version = "0.8.0"
+version = "0.9.0"
 edition = "2024"
 default-run = "ingun-browser"
 description = "IngUn Browser: a lightweight browser on the system web engine"
@@ -84,6 +84,7 @@ rfd = { version = "0.18", default-features = false }
 [target.'cfg(target_os = "linux")'.dependencies]
 wry = { version = "0.58", features = ["linux-body"] }
 gtk = "0.19"
+libc = "0.2"
 webkit2gtk = "3"
 cairo-rs = "0.22"
 webkit2gtk-sys = "3"

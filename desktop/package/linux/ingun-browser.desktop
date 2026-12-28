@@ -1,0 +1,20 @@
+[Desktop Entry]
+Type=Application
+Name=IngUn Browser
+GenericName=Web Browser
+GenericName[th]=เว็บเบราว์เซอร์
+Comment=A lightweight web browser
+Comment[th]=เว็บเบราว์เซอร์น้ำหนักเบา
+Exec=ingun-browser %U
+Icon=ingun-browser
+Terminal=false
+StartupNotify=true
+StartupWMClass=ingun-browser
+Categories=Network;WebBrowser;
+MimeType=text/html;application/xhtml+xml;x-scheme-handler/http;x-scheme-handler/https;application/pdf;
+Actions=private;
+
+[Desktop Action private]
+Name=New private window
+Name[th]=หน้าต่างส่วนตัวใหม่
+Exec=ingun-browser --private

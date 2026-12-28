@@ -117,7 +117,7 @@ const TEXT = {
   hand: ['ดาวน์โหลดด้วย IngUn Downloader', 'Download with IngUn Downloader'], asking: ['รอคำตอบใน IngUn Downloader', 'Waiting for IngUn Downloader'], given: ['ส่งให้ IngUn Downloader แล้ว', 'Handed to IngUn Downloader'],
   mediaFound: ['วิดีโอหรือเสียงในหน้านี้ที่ดาวน์โหลดได้', 'Videos and music on this page to download'],
   notInstalled: ['ยังไม่ได้ติดตั้งในเครื่องนี้', 'Not installed on this computer'], visit: ['ไปที่เว็บไซต์', 'Website'],
-  about: ['เกี่ยวกับ', 'About'], isDefault: ['ตั้งเป็นเบราว์เซอร์หลัก', 'Make this the default browser'], openSettings: ['เปิดการตั้งค่าของระบบ', 'Open system settings'], version: ['เวอร์ชัน', 'Version'],
+  about: ['เกี่ยวกับ', 'About'], isDefault: ['ตั้งเป็นเบราว์เซอร์หลัก', 'Make this the default browser'], openSettings: ['เปิดการตั้งค่าของระบบ', 'Open system settings'], makeDefault: ['ตั้งเป็นเบราว์เซอร์หลัก', 'Make default'], madeDefault: ['ตั้งเป็นเบราว์เซอร์หลักแล้ว', 'This is now the default browser'], notDefault: ['ตั้งไม่สำเร็จ ตั้งได้ในการตั้งค่าของระบบ', 'That did not work. You can choose it in the system settings'], version: ['เวอร์ชัน', 'Version'],
 };
 let thai = navigator.language.startsWith('th');
 const t = key => TEXT[key][thai ? 0 : 1];
@@ -735,7 +735,7 @@ function drawSettings({ values, engines, downloadDir, version, engine, system, a
       el('div', { className: 'app' }, el('img', { src: 'logo.png', alt: '' }), el('div', {}, el('b', {}, 'IngUn Browser'), el('span', {}, t('tagline')),
         el('small', {}, `${t('version')} ${version} · ${{ windows: 'WebView2', macos: 'WebKit' }[system] || 'WebKitGTK'} ${engine}`))),
       row(t('updates'), t('updatesNote'), el('button', { id: 'checkUpdate', className: 'btn', onclick: e => { e.currentTarget.disabled = true; $('checked').textContent = t('checkingUpdate'); post('update', { do: 'check' }); } }, t('checkUpdate')), el('span', { id: 'checked', role: 'status' })),
-      row(t('isDefault'), t('defaultNote'), el('button', { className: 'btn', onclick: () => post('defaultBrowser') }, t('openSettings')))),
+      row(t('isDefault'), t('defaultNote'), el('button', { className: 'btn', onclick: () => post('defaultBrowser') }, t(system === 'linux' ? 'makeDefault' : 'openSettings')), el('span', { id: 'madeDefault', role: 'status' }))),
   ];
   const links = [['look', 'eye'], ['speed', 'bolt'], ['browsing', 'globe'], ['privacy', 'shield'], ['apps', 'pack'], ['about', 'info']].map(([name, sign], i) =>
     el('button', { onclick: () => { pressed = i; $('set-' + name).scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); page.onscroll(); } }, icon(sign), t(name)));
@@ -746,7 +746,7 @@ function drawSettings({ values, engines, downloadDir, version, engine, system, a
     const end = page.scrollTop + page.clientHeight >= page.scrollHeight - 4;
     const first = Math.max(0, parts.filter(p => p.getBoundingClientRect().top - page.getBoundingClientRect().top < 120).length - 1);
     // In a large window the last parts cannot reach the top, so the one that was pressed counts there.
-    const now = !end ? first : pressed > first ? pressed : page.scrollTop ? parts.length - 1 : first;
+    const now = !end ? first : pressed >= first ? pressed : page.scrollTop ? parts.length - 1 : first;
     links.forEach((link, i) => link.classList.toggle('on', i === now));
   };
   page.scrollTop = top;
@@ -778,6 +778,7 @@ function receive(message) {
     case 'update': showUpdate(message); break;
     case 'updateProgress': drawUpdateProgress(message.percent); break;
     case 'consentFailed': consentFailed(); break;
+    case 'madeDefault': if ($('madeDefault')) $('madeDefault').textContent = t(message.ok ? 'madeDefault' : 'notDefault'); break;
     case 'updateChecked': updateChecked(message.result); break;
     case 'progress': drawProgress(message.items); break;
     case 'ask': drawAsk(message); break;

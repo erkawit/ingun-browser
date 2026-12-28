@@ -1,0 +1,9 @@
+# Ubuntu 23.10 and later let only known programs make the sandbox that web pages run in.
+abi <abi/4.0>,
+include <tunables/global>
+
+profile ingun-browser /usr/lib/ingun-browser/ingun-browser flags=(unconfined) {
+  userns,
+
+  include if exists <local/ingun-browser>
+}

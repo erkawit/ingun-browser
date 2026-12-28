@@ -16,7 +16,7 @@ fn main() {
         let (version, _) = facts.trim().split_once(' ').expect("version and size");
         println!("cargo:rustc-cfg=has_pdfium\ncargo:rustc-env=PDFIUM_VERSION={version}");
         fs::copy(packed, Path::new(&env::var("OUT_DIR").unwrap()).join("pdfium.z")).expect("copying PDFium");
-    } else if os == "windows" && env::var("PROFILE").as_deref() == Ok("release") {
+    } else if (os == "windows" || os == "linux") && env::var("PROFILE").as_deref() == Ok("release") {
         panic!("run python package/pdfium.py first; a release needs the PDF viewer");
     }
 

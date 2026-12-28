@@ -216,6 +216,24 @@ fn finish_tab(host: &Rc<Host>, id: TabId, builder: WebViewBuilder) -> wry::Resul
     let builder = builder.with_initialization_script_for_main_only(ERROR_SCRIPT, true);
     #[cfg(windows)]
     let builder = builder.with_initialization_script_for_main_only(platform::PRINT_SCRIPT, false);
+    // Linux has its own way in `platform`.
+    let builder = if cfg!(target_os = "linux") {
+        builder
+    } else {
+        builder
+            .with_download_started_handler(move |url, path| {
+                let Some(host) = downloads.upgrade() else { return false };
+                let name = download_name(path, &url);
+                // Without its final place yet when the user is asked for it.
+                *path = if running::asking() { host.download_dir.borrow().join(name) } else { free_path(&host.download_dir.borrow(), &name) };
+                let download = new_download_id();
+                let _ = start.send_event(Msg::DownloadStart { tab: id, id: download, url, path: path.clone() });
+                true
+            })
+            .with_download_completed_handler(move |url, path, ok| {
+                let _ = end.send_event(Msg::DownloadEnd { url, path, ok });
+            })
+    };
     let builder = builder
         .with_initialization_script_for_main_only(PAGE_SCRIPT, true)
         .with_initialization_script_for_main_only(LOGIN_SCRIPT, true)
@@ -250,18 +268,6 @@ fn finish_tab(host: &Rc<Host>, id: TabId, builder: WebViewBuilder) -> wry::Resul
             }
             true
         })
-        .with_download_started_handler(move |url, path| {
-            let Some(host) = downloads.upgrade() else { return false };
-            let name = download_name(path, &url);
-            // Without its final place yet when the user is asked for it.
-            *path = if running::asking() { host.download_dir.borrow().join(name) } else { free_path(&host.download_dir.borrow(), &name) };
-            let download = new_download_id();
-            let _ = start.send_event(Msg::DownloadStart { tab: id, id: download, url, path: path.clone() });
-            true
-        })
-        .with_download_completed_handler(move |url, path, ok| {
-            let _ = end.send_event(Msg::DownloadEnd { url, path, ok });
-        })
         .with_new_window_req_handler(move |url, features| {
             let Some(host) = opener.upgrade() else { return NewWindowResponse::Deny };
             if !platform::popup_allowed() {
@@ -291,7 +297,7 @@ fn finish_tab(host: &Rc<Host>, id: TabId, builder: WebViewBuilder) -> wry::Resul
     Ok(view)
 }
 
-fn download_name(suggested: &std::path::Path, url: &str) -> String {
+pub fn download_name(suggested: &std::path::Path, url: &str) -> String {
     let from_url = || {
         url::Url::parse(url).ok()?.path_segments()?.next_back().filter(|s| !s.is_empty()).map(str::to_owned)
     };

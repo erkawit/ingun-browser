@@ -193,7 +193,7 @@ pub fn install(folder: &Path, release: &Release) -> io::Result<Next> {
         clear(folder);
         return Err(e);
     }
-    system::install(&path, held)
+    system::install(&path, held, asset)
 }
 
 /// A new version waits for the one that started it to end.
@@ -253,7 +253,7 @@ mod system {
         File::options().read(true).share_mode(READ_ONLY_FOR_OTHERS).open(path)
     }
 
-    pub fn install(path: &Path, held: File) -> io::Result<Next> {
+    pub fn install(path: &Path, held: File, _asset: &Asset) -> io::Result<Next> {
         if kind() == "windows" {
             // It closes this app, installs without a window and opens the new version.
             Command::new(path).arg("--update").arg(if is_ours(HKEY_CURRENT_USER) { "/CURRENTUSER" } else { "/ALLUSERS" }).spawn()?;
@@ -323,7 +323,7 @@ mod system {
         }
     }
 
-    pub fn install(path: &Path, _held: File) -> io::Result<Next> {
+    pub fn install(path: &Path, _held: File, _asset: &Asset) -> io::Result<Next> {
         let own = std::env::current_exe()?;
         let app = own.ancestors().nth(3).filter(|p| p.extension().is_some_and(|e| e == "app")).ok_or_else(|| io::Error::other("not in an app bundle"))?;
         let folder = app.parent().ok_or_else(|| io::Error::other("no folder"))?;
@@ -360,13 +360,21 @@ mod system {
     pub fn wait(_: u32) {}
 }
 
-/// Development only: an update is loaded and then only noted.
+/// A package is installed by the system's package manager, which asks for the password. The app from the archive replaces its own file.
 #[cfg(target_os = "linux")]
 mod system {
     use super::*;
+    use std::{sync::LazyLock, time::Instant};
+
+    /// The packages have a file next to the app that names their format.
+    static FORMAT: LazyLock<String> = LazyLock::new(|| {
+        let near = std::env::current_exe().ok().and_then(|own| fs::read_to_string(own.with_file_name("format")).ok());
+        near.map(|f| f.trim().to_owned()).filter(|f| f == "deb" || f == "rpm").unwrap_or_else(|| "tar".into())
+    });
+    static KIND: LazyLock<String> = LazyLock::new(|| format!("linux-{}-{}", *FORMAT, std::env::consts::ARCH));
 
     pub fn kind() -> &'static str {
-        "linux"
+        &KIND
     }
 
     pub fn curl() -> PathBuf {
@@ -379,14 +387,42 @@ mod system {
         File::open(path)
     }
 
-    pub fn install(path: &Path, _held: File) -> io::Result<Next> {
-        fs::write(path.with_extension("installed"), "")?;
-        Ok(None)
+    fn run(command: &mut Command) -> io::Result<()> {
+        let status = command.stdin(Stdio::null()).stdout(Stdio::null()).status()?;
+        if status.success() { Ok(()) } else { Err(io::Error::other(format!("{command:?} ended with {status}"))) }
+    }
+
+    pub fn install(path: &Path, _held: File, asset: &Asset) -> io::Result<Next> {
+        // Asked for first: once the file is replaced, the system gives another name.
+        let own = std::env::current_exe()?;
+        if *FORMAT == "tar" {
+            let new = own.with_extension("new");
+            let folder = path.with_extension("unpacked");
+            let _ = fs::remove_dir_all(&folder);
+            fs::create_dir_all(&folder)?;
+            // The archive also has the menu entry and the icon, which stay as they are.
+            let done = run(Command::new("tar").arg("-xzf").arg(path).arg("-C").arg(&folder).arg("ingun-browser/ingun-browser"))
+                .and_then(|()| fs::copy(folder.join("ingun-browser/ingun-browser"), &new))
+                .and_then(|_| fs::rename(&new, &own));
+            let _ = fs::remove_dir_all(&folder);
+            done.inspect_err(|_| drop(fs::remove_file(&new)))?;
+        } else {
+            // The helper runs as root. It makes a copy that only root can change and compares that with the sum.
+            run(Command::new("pkexec").arg(own.with_file_name("update")).arg(path).arg(&asset.sha256))?;
+        }
+        let mut next = Command::new(own);
+        next.arg(format!("--after={}", std::process::id()));
+        Ok(Some(next))
     }
 
     pub fn tidy() {}
 
-    pub fn wait(_: u32) {}
+    pub fn wait(id: u32) {
+        let (place, start) = (PathBuf::from(format!("/proc/{id}")), Instant::now());
+        while place.exists() && start.elapsed() < Duration::from_secs(15) {
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    }
 }
 
 #[cfg(test)]

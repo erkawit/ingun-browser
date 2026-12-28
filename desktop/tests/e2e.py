@@ -882,8 +882,6 @@ def main():
 
     def office_files():
         """Documents from links that open a tab, a connection that breaks and a program that SmartScreen does not know."""
-        if not (WINDOWS or MAC):
-            return
 
         def fresh(n):
             # The engine asks before a page saves a second file without a click of a person.
@@ -900,7 +898,7 @@ def main():
             done(name)
             assert (downloads / name).stat().st_size == 5000
             b.wait("back at the page", lambda d: len(d["dump"]["tabs"]) == 1 and tab(d)["title"] == "Two" and d["dump"]["downloads"] == 0)
-        if MAC:
+        if not WINDOWS:
             return
         fresh("broken")
         link("/broken.xlsx")
@@ -1099,37 +1097,35 @@ def main():
             rest()
             # The next one waits for the app, with the token and the cookies that scripts cannot see.
             b.open(site + "/watch", "Watch")
-            fetch("/file.bin" if WINDOWS or MAC else "/slow.bin")
+            fetch("/file.bin")
             job = app.heard(3)
             assert job["token"] == "t0ken" and "ticket=yes" in job["cookie"] and job["title"] == "Watch", job
             time.sleep(6 if WINDOWS else 1)
             b.send("open", url="ingun:downloads")
             b.wait_eval("a row that waits", waiting, 1, ui=True)
             screenshot(shots, "downloader-waiting")
-            if WINDOWS or MAC:
-                assert not list(downloads.glob("file*.bin")) or not pathlib.Path(last(b.dump())["path"]).stat().st_size == 0
+            assert not list(downloads.glob("file*.bin")) or not pathlib.Path(last(b.dump())["path"]).stat().st_size == 0
             before = {p.name for p in downloads.iterdir()}
             app.say("browser")
             rest()
             d = b.wait("the browser goes on", lambda d: last(d)["state"] == "done")
             saved = pathlib.Path(last(d)["path"])
-            assert saved.stat().st_size == (5000 if WINDOWS or MAC else 10 * STEP) and (not (WINDOWS or MAC) or saved.name not in before), saved
+            assert saved.stat().st_size == 5000 and saved.name not in before, saved
             for t in b.dump()["dump"]["tabs"][1:]:
                 b.send("close", id=t["id"])
             # A file that the user does not want after all, from a link that opens a tab.
-            if WINDOWS or MAC:
-                b.open(site + "/links", "Links")
-                files = {p.name for p in downloads.iterdir()}
-                b.eval("document.getElementById('file').click(),1")
-                job = app.heard(4)
-                assert job["url"].endswith(("/file.bin", "/moved")) and job["page"] == site + "/links", job
-                app.say("cancelled")
-                b.wait("cancelled", lambda d: last(d)["state"] == "stopped" and len(d["dump"]["tabs"]) == 1)
-                b.eval("document.getElementById('file').click(),1")
-                app.heard(5)
-                app.say("browser")
-                d = b.wait("the same link in the browser", lambda d: last(d)["state"] == "done")
-                assert pathlib.Path(last(d)["path"]).stat().st_size == 5000 and pathlib.Path(last(d)["path"]).name not in files
+            b.open(site + "/links", "Links")
+            files = {p.name for p in downloads.iterdir()}
+            b.eval("document.getElementById('file').click(),1")
+            job = app.heard(4)
+            assert job["url"].endswith(("/file.bin", "/moved")) and job["page"] == site + "/links", job
+            app.say("cancelled")
+            b.wait("cancelled", lambda d: last(d)["state"] == "stopped" and len(d["dump"]["tabs"]) == 1)
+            b.eval("document.getElementById('file').click(),1")
+            app.heard(5)
+            app.say("browser")
+            d = b.wait("the same link in the browser", lambda d: last(d)["state"] == "done")
+            assert pathlib.Path(last(d)["path"]).stat().st_size == 5000 and pathlib.Path(last(d)["path"]).name not in files
             # Forms cannot be asked again, so they stay here.
             count = len(app.jobs.read_text("utf-8").splitlines()) // 2
             page("form")
@@ -1215,8 +1211,6 @@ def main():
         b.wait("one tab", lambda d: len(d["dump"]["tabs"]) == 1)
 
     def ask_where():
-        if not (WINDOWS or MAC):
-            return
         other = downloads / "other"
         other.mkdir()
         b.send("set", key="ask_where", value=True)
@@ -1649,7 +1643,7 @@ def main():
     b = Browser(binary, profile, site + "/moved")
 
     def started_by_link():
-        b.wait("file from the link", lambda d: d["downloads"] and d["downloads"][-1]["path"].endswith(f"file ({6 if WINDOWS or MAC else 5}).bin") and d["downloads"][-1]["state"] == "done")
+        b.wait("file from the link", lambda d: d["downloads"] and d["downloads"][-1]["path"].endswith("file (6).bin") and d["downloads"][-1]["state"] == "done")
         b.wait_eval("menu by itself", "document.querySelectorAll('#shelf:not([hidden]) .file').length > 0", True, ui=True)
 
     step("started by a link to a file", started_by_link)

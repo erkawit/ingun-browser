@@ -1,25 +1,25 @@
 {
 const $ = id => document.getElementById(id), all = q => document.querySelectorAll(q), root = document.documentElement, R = window.RELEASE, RAM = window.RAM;
-if (!R.published) for (const p of [R.windows, R.mac, R.android]) p.url = p.portable = p.size = "";
+if (!R.published) for (const p of [R.windows, R.mac, R.linux, R.android]) p.url = p.portable = p.size = "";
 const EN = {
   skip:"Skip to content", n1:"Why it is light", n2:"Web engine", n3:"Features", n4:"Themes", n5:"Download", n7:"User guide",
-  h1:"The whole web, without weighing down your device", sub:"IngUn Browser is a web browser for Windows, Mac and Android, designed to keep the app small and RAM use low.",
+  h1:"The whole web, without weighing down your device", sub:"IngUn Browser is a web browser for Windows, Mac, Linux and Android, designed to keep the app small and RAM use low.",
   cta:"See development status", src:"Source code on GitHub", cap:"Mock-up of the app with sample sites. Try switching, closing or opening tabs",
   soi1:"Chicken khao soi in rich coconut broth", soi2:"20 min prep, 40 min simmer, serves 4",
-  a1:"Tabs you are not looking at should rest", a2:"Most of a browser’s RAM goes to pages left open. IngUn Browser puts unused tabs to sleep, then reloads the page when you come back.", a3:"Choose from three levels. Tabs that play sound or hold text you typed keep running. The times shown are for Windows and Mac.", a4:"Rest unused tabs",
+  a1:"Tabs you are not looking at should rest", a2:"Most of a browser’s RAM goes to pages left open. IngUn Browser puts unused tabs to sleep, then reloads the page when you come back.", a3:"Choose from three levels. Tabs that play sound or hold text you typed keep running. The times shown are for Windows, Mac and Linux.", a4:"Rest unused tabs",
   v1:"Never", v2:"Balanced (5 min)", v3:"Save most (1 min)", n6:"RAM results",
   r1:"The start page uses 62 MB of RAM", r2:"We compared it with Chrome, Edge and Firefox on the same Windows setup. The start page and a PDF use the least of the four. With five sites open, the saving comes from resting tabs. With no resting tabs it uses about as much as Chrome and slightly more than Edge.",
   r3:"Measured on 24 December 2026 with app version 0.2.0 on GitHub Actions Windows machines, with new profiles, median of 3 runs. The start page and the PDF were measured 20 seconds after opening and the five sites after 45 seconds, except the row with resting tabs, measured after about 2 minutes. The sites were Wikipedia, GitHub, BBC News, MDN and Hacker News. Results on your device may differ.", r4:"See the measuring script",
   e1:"It uses the web engine your device already has", e2:"Most browsers carry a large engine of their own. IngUn Browser uses the one the system provides, so the app is smaller and the engine gets its security updates along with the system.",
-  e3:"Built on Chromium like Microsoft Edge, and updates itself automatically", e4:"The same engine as Safari, updated with macOS", e5:"Built on Chromium and updated through Google Play",
-  e6:"The trade-off: Firefox add-ons will not work, and pages may look slightly different between Mac and Windows.",
-  f1:"The tools you need, familiar from Firefox", f2:"What the first version has on Windows, Mac and Android. Some things work differently on each system.",
+  e3:"Built on Chromium like Microsoft Edge, and updates itself automatically", e4:"The same engine as Safari, updated with macOS", e5:"Built on Chromium and updated through Google Play", e7:"WebKit for Linux, updated with your distribution",
+  e6:"The trade-off: Firefox add-ons will not work, and pages may look slightly different between Windows and Mac or Linux.",
+  f1:"The tools you need, familiar from Firefox", f2:"What the first version has on Windows, Mac, Linux and Android. Some things work differently on each system.",
   g1:"Tabs", g1a:"Reopen your tabs when the app starts", g1b:"Reopen a tab you just closed", g1c:"Rest unused tabs", g1d:"Pinned tabs come back instantly, for about 14 MB of RAM each", g2:"Search and save", g2a:"One box for addresses and searches", g2b:"Bookmarks and history", g2c:"Download progress and file list", g2d:"Can ask where to save each download",
-  g3:"Privacy", g3a:"Private window that keeps no history once closed", g3b:"Block ads and trackers, with an off switch per site", g3e:"Hide gambling ads on other websites", g3f:"Warn before sites on a list of fraud sites", g3c:"Clear browsing data", g3d:"Tells you about new versions and updates inside the app on Windows and Mac", g4:"Reading", g4a:"Find words in a page", g4b:"Zoom pages in and out", g4c:"Light and dark themes",
+  g3:"Privacy", g3a:"Private window that keeps no history once closed", g3b:"Block ads and trackers, with an off switch per site", g3e:"Hide gambling ads on other websites", g3f:"Warn before sites on a list of fraud sites", g3c:"Clear browsing data", g3d:"Tells you about new versions and updates inside the app on Windows, Mac and Linux", g4:"Reading", g4a:"Find words in a page", g4b:"Zoom pages in and out", g4c:"Light and dark themes",
   g5:"An account on your device", g5d:"Asks before it keeps passwords and keys", g5a:"Passwords stored encrypted on your device", g5b:"Recovery code and backup file for moving devices", g5c:"Import bookmarks and passwords from other browsers",
-  g6:"PDF and saving pages", g6a:"Built-in PDF viewer, can be the default on Windows", g6b:"Print web pages and PDF files, with a built-in preview on Windows", g6c:"Capture a whole page as PNG or PDF", g6d:"Merge, split, delete and reorder PDF pages on Windows",
+  g6:"PDF and saving pages", g6a:"Built-in PDF viewer, can be the default on Windows", g6b:"Print web pages and PDF files, with a built-in preview on Windows", g6c:"Capture a whole page as PNG or PDF", g6d:"Merge, split, delete and reorder PDF pages on Windows and Linux",
   k0:"Firefox-style shortcuts on your computer", l1:"Light by day, dark by night", l2:"Choose a theme, or follow your device’s setting. Press a picture to try it on this page.",
-  d1:"The first version is in development", d2:"The app passes its automated tests on Windows, Mac and Android, but it is not open for download yet.", d3:"Follow progress on GitHub", d4:"Read the user guide",
+  d1:"The first version is in development", d2:"The app passes its automated tests on Windows, Mac, Linux and Android, but it is not open for download yet.", d3:"Follow progress on GitHub", d4:"Read the user guide",
   o0:"If your computer warns you the first time", o1:"The warning appears because the installer does not have a publisher certificate from Microsoft or Apple yet. Only open files you downloaded from this page.",
   o2:"Open the installer. If a blue window says Windows protected your PC, press More info", o3:"Check that the file name is IngUn-Browser-Setup-x64.exe, then press Run anyway",
   o4:"Open the app once. When your Mac says it cannot be opened, press Done", o5:"Open System Settings, choose Privacy & Security and scroll down to Security", o6:"Press Open Anyway and enter your Mac password",
@@ -92,10 +92,16 @@ function drawModes() {
   $("modes").innerHTML = ["light", "dark"].map(t => `<button type="button" class="mode" data-t="${t}"><span class="mini"><span class="mt"><i></i><i></i><i></i></span><span class="url">${icon("shield")}<span>nan-trip.example</span></span><svg class="pic" aria-hidden="true"><use href="#s-nan"/></svg><span class="mx">${SITES.nan.h()}<small>${SITES.nan.p()}</small></span></span><span class="lab">${icon(t === "light" ? "sun" : "moon")}${t === "light" ? T("โทนสว่าง", "Light") : T("โทนมืด", "Dark")}</span></button>`).join("");
 }
 
+// The button is the .deb file for x64. The other files are links below it.
+function linuxFiles(p) {
+  const row = (name, f) => `<p>${name}: ${[["deb", ".deb"], ["rpm", ".rpm"], ["tar", ".tar.gz"]].filter(([k]) => f[k]).map(([k, n]) => `<a href="${f[k]}">${n}</a>`).join(", ")}</p>`;
+  return `<p>${T(".deb สำหรับ Ubuntu, Debian และ Mint, .rpm สำหรับ Fedora และ openSUSE, .tar.gz สำหรับระบบอื่น", ".deb for Ubuntu, Debian and Mint, .rpm for Fedora and openSUSE, .tar.gz for others")}</p>${row("x64", { deb: p.url, rpm: p.rpm, tar: p.tar })}${p.arm ? row("ARM64", p.arm) : ""}`;
+}
+
 // Downloads, from release.js
 function drawGet() {
-  const P = [["Windows", R.windows, "WebView2"], ["Mac", R.mac, "WebKit"], ["Android", R.android, "Android WebView"]], ready = P.some(p => p[1].url);
-  $("get").innerHTML = P.map(([n, p, eng]) => `<div><h3>${n}</h3><p>${[p.requires || T(`ใช้ ${eng}`, `Uses ${eng}`), p.size].filter(Boolean).join(", ")}</p>${p.url ? `<a class="btn" href="${p.url}">${T("ดาวน์โหลด", "Download")} ${R.version}</a>${p.portable ? `<p><a href="${p.portable}">${T("รุ่นพกพา ไม่ต้องติดตั้ง", "Portable version, no installation")}</a></p>` : ""}` : `<span class="st">${ready ? T("เปิดให้ดาวน์โหลดภายหลัง", "Coming later") : T("กำลังพัฒนา", "In development")}</span>`}</div>`).join("");
+  const P = [["Windows", R.windows, "WebView2"], ["Mac", R.mac, "WebKit"], ["Linux", R.linux, "WebKitGTK"], ["Android", R.android, "Android WebView"]], ready = P.some(p => p[1].url);
+  $("get").innerHTML = P.map(([n, p, eng]) => `<div><h3>${n}</h3><p>${[p.requires || T(`ใช้ ${eng}`, `Uses ${eng}`), p.size].filter(Boolean).join(", ")}</p>${p.url ? `<a class="btn" href="${p.url}">${T("ดาวน์โหลด", "Download")} ${R.version}</a>${p.portable ? `<p><a href="${p.portable}">${T("รุ่นพกพา ไม่ต้องติดตั้ง", "Portable version, no installation")}</a></p>` : ""}${p.rpm ? linuxFiles(p) : ""}` : `<span class="st">${ready ? T("เปิดให้ดาวน์โหลดภายหลัง", "Coming later") : T("กำลังพัฒนา", "In development")}</span>`}</div>`).join("");
   $("notes").href = R.repo; $("first-open").hidden = !ready;
   if (!ready) return;
   const later = P.filter(p => !p[1].url).map(p => p[0]).join(", ");
@@ -111,7 +117,7 @@ function draw() {
   $("lang").textContent = lang === "en" ? "ไทย" : "English"; $("lang").lang = lang === "en" ? "th" : "en";
   $("theme").setAttribute("aria-label", T("โทนสี", "Theme")); $("os").setAttribute("aria-label", T("ระบบ", "System"));
   $("theme").children[0].setAttribute("aria-label", T("โทนสว่าง", "Light")); $("theme").children[1].setAttribute("aria-label", T("โทนมืด", "Dark"));
-  document.title = T("IngUn Browser | เว็บเบราว์เซอร์สำหรับ Windows, Mac และ Android", "IngUn Browser | Web browser for Windows, Mac and Android");
+  document.title = T("IngUn Browser | เว็บเบราว์เซอร์สำหรับ Windows, Mac, Linux และ Android", "IngUn Browser | Web browser for Windows, Mac, Linux and Android");
   drawWin(); drawNaps(); drawBars(); drawKeys(); drawModes(); drawGet(); drawTheme();
 }
 for (const a of all("[data-repo]")) a.href = R.repo;

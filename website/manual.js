@@ -2,9 +2,9 @@
 const $ = id => document.getElementById(id), root = document.documentElement;
 const store = (k, v) => { try { if (v === undefined) return localStorage[k]; localStorage[k] = v } catch {} };
 const { GROUPS, PAGES, TOUR, KEYS } = window.MANUAL;
-const DEVICES = [["windows", "Windows"], ["mac", "Mac"], ["android", "Android"]];
+const DEVICES = [["windows", "Windows"], ["mac", "Mac"], ["linux", "Linux"], ["android", "Android"]];
 let lang = store("lang") === "en" ? "en" : "th";
-let device = store("manualDevice"); if (!DEVICES.some(d => d[0] === device)) device = /Android/i.test(navigator.userAgent) ? "android" : /Mac/i.test(navigator.userAgent) ? "mac" : "windows";
+let device = store("manualDevice"); if (!DEVICES.some(d => d[0] === device)) device = /Android/i.test(navigator.userAgent) ? "android" : /Mac/i.test(navigator.userAgent) ? "mac" : /Linux/i.test(navigator.userAgent) ? "linux" : "windows";
 let read = new Set((store("manualRead") || "").split(",").filter(id => PAGES.slice(1).some(p => p.id === id)));
 const TOTAL = PAGES.length - 1; // the welcome page is not a chapter
 let page = PAGES[0];
@@ -39,7 +39,7 @@ const MAC = { "Ctrl+Tab": "⌃Tab", "Ctrl+Shift+Tab": "⌃⇧Tab", "Ctrl+Shift+Q
 const keyText = s => device !== "mac" ? s : MAC[s] || s.replace("Ctrl+", "⌘").replace("Shift+", "⇧").replace("Alt+", "⌥");
 /* [[Ctrl+F]] is a key, {{Copy}} a button in the app. */
 const inline = s => s.replace(/\[\[(.+?)\]\]/g, (_, k) => `<kbd>${keyText(k)}</kbd>`).replace(/\{\{(.+?)\}\}/g, `<b class="ui">$1</b>`);
-const RELEASE = window.RELEASE || {}, NOW = { closed: !RELEASE.published, open: !!RELEASE.published, noandroid: !(RELEASE.published && RELEASE.android && RELEASE.android.url) };
+const RELEASE = window.RELEASE || {}, NOW = { closed: !RELEASE.published, open: !!RELEASE.published, nolinux: !(RELEASE.published && RELEASE.linux && RELEASE.linux.url), noandroid: !(RELEASE.published && RELEASE.android && RELEASE.android.url) };
 const plain = s => { const d = new DOMParser().parseFromString(inline(s), "text/html"); d.querySelectorAll("[data-p],[data-if]").forEach(e => { if (e.dataset.p && !e.dataset.p.includes(device) || e.dataset.if && !NOW[e.dataset.if]) e.remove() }); return d.body };
 
 /* Pictures are made from the app's own interface, one for each language and theme. */
@@ -47,7 +47,7 @@ const picture = f => {
   const n = f.dataset.shot, phone = n.startsWith("android"), size = phone ? [760, 1560] : n.startsWith("install") ? [1472, 928] : [1600, 1024], fr = el("div", "fr");
   if (phone) f.classList.add("ph");
   ["light", "dark"].forEach(t => { const m = new Image(...size); m.className = t === "light" ? "lt" : "dk"; m.loading = "lazy"; m.alt = f.dataset.alt; m.src = `img/manual/${n}-${lang}-${t}.webp`; fr.append(m) });
-  const more = phone ? L(" (ภาพจำลอง)", " (illustration)") : device === "mac" && n !== "install-mac" ? L(" (ภาพจากรุ่น Windows บน Mac ต่างกันเล็กน้อย)", " (from the Windows version; a Mac looks slightly different)") : "";
+  const more = phone ? L(" (ภาพจำลอง)", " (illustration)") : device === "mac" && n !== "install-mac" ? L(" (ภาพจากรุ่น Windows บน Mac ต่างกันเล็กน้อย)", " (from the Windows version; a Mac looks slightly different)") : device === "linux" ? L(" (ภาพจากรุ่น Windows บน Linux ต่างกันเล็กน้อย)", " (from the Windows version; Linux looks slightly different)") : "";
   f.prepend(fr); f.append(el("figcaption", "", f.dataset.alt + more)); return fr;
 };
 

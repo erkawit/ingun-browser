@@ -1,16 +1,19 @@
 #!/usr/bin/env python3
-"""Updates the app from a server of its own: python3 update.py <app built with testing> [screenshot folder] [Setup.exe or .dmg]
+"""Updates the app from a server of its own: python3 update.py <app built with testing> [screenshot folder] [Setup.exe, .dmg or .deb]
 
 With the installer, the app is really installed, updated and opened again. Only for test machines.
 """
 import hashlib
 import http.server
+import io
 import json
 import os
 import pathlib
+import platform
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import threading
 import time
@@ -23,6 +26,7 @@ package = pathlib.Path(sys.argv[3]).absolute() if len(sys.argv) > 3 else None
 if shots:
     pathlib.Path(shots).mkdir(parents=True, exist_ok=True)
 root = pathlib.Path(tempfile.mkdtemp(prefix="ingun-update-"))
+LINUX = not (WINDOWS or MAC)
 NOTES = json.loads(pathlib.Path(__file__).parent.with_name("package").joinpath("release.json").read_text("utf-8"))["notes"]
 
 
@@ -33,7 +37,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             data = b"<!doctype html><title>Page</title><body style='background:#cfe'>page"
         elif self.path == "/latest/download/update.json":
             asset = {"name": server.name, "size": len(server.file), "sha256": hashlib.sha256(server.file).hexdigest()}
-            kinds = ("linux", "macos", "windows", "windows-portable")
+            kinds = (*(f"linux-{kind}-{platform.machine()}" for kind in ("deb", "rpm", "tar")), "macos", "windows", "windows-portable")
             data = json.dumps({"version": server.version, "safe": server.safe, "date": "2026-12-24", "notes": NOTES, "files": dict.fromkeys(kinds, asset)}).encode()
         elif self.path == f"/download/v{server.version}/{server.name}" and not server.broken:
             data = server.file
@@ -187,6 +191,15 @@ def end(app):
     until("the app ends", lambda: not alive(app))
 
 
+def archive(program):
+    """The program as the archive for Linux has it."""
+    data, facts = io.BytesIO(), tarfile.TarInfo("ingun-browser/ingun-browser")
+    facts.size, facts.mode = len(program), 0o755
+    with tarfile.open(fileobj=data, mode="w:gz", compresslevel=1) as tar:
+        tar.addfile(facts, io.BytesIO(program))
+    return data.getvalue()
+
+
 def portable():
     """The portable app takes the place of its own file and opens again."""
     folder = root / "portable"
@@ -194,9 +207,10 @@ def portable():
     app = folder / "IngUnPortable.exe"
     shutil.copy(binary, app)
     # The same program with a different size stands for the new version.
-    server.file = binary.read_bytes() + b"new version"
+    new = binary.read_bytes() + b"new version"
+    server.file = new if WINDOWS else archive(new)
     through(app, root / "portable-profile")
-    until("the new file is there", lambda: app.exists() and app.stat().st_size == len(server.file))
+    until("the new file is there", lambda: app.exists() and app.stat().st_size == len(new))
     until("the new version runs", lambda: alive(app))
     time.sleep(4)
     end(app)
@@ -206,7 +220,10 @@ def portable():
 def installed():
     """The app as people install it."""
     server.name, server.file = package.name, package.read_bytes()
-    if WINDOWS:
+    if LINUX:
+        app = pathlib.Path("/usr/lib/ingun-browser/ingun-browser")
+        subprocess.run(["sudo", "apt-get", "install", "-y", str(package)], check=True, stdout=subprocess.DEVNULL)
+    elif WINDOWS:
         subprocess.run([str(package), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER"], check=True)
         app = pathlib.Path(os.environ["LOCALAPPDATA"], "Programs", "IngUn Browser", "IngUnBrowser.exe")
     else:
@@ -216,7 +233,10 @@ def installed():
         app = folder / "IngUn Browser.app" / "Contents" / "MacOS" / "ingun-browser"
     until("the app is there", app.exists)
     # The test drives its own build in that place, which the update then replaces.
-    shutil.copy(binary, app)
+    if LINUX:
+        subprocess.run(["sudo", "cp", "--remove-destination", str(binary), str(app)], check=True)
+    else:
+        shutil.copy(binary, app)
     size = app.stat().st_size
     through(app, root / "installed-profile")
     until("the new version is there", lambda: app.exists() and app.stat().st_size != size, 120)
@@ -228,17 +248,15 @@ def installed():
     if WINDOWS:
         subprocess.run([str(app.with_name("unins000.exe")), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"], check=True)
         until("the app is gone", lambda: not app.exists())
+    elif LINUX:
+        subprocess.run(["sudo", "apt-get", "remove", "-y", "ingun-browser"], check=True, stdout=subprocess.DEVNULL)
+        assert not app.parent.exists() and not pathlib.Path("/etc/apparmor.d/ingun-browser").exists()
     else:
         subprocess.run(["codesign", "--verify", "--strict", str(app.parents[2])], check=True)
         assert [p.name for p in (root / "Applications").iterdir()] == ["IngUn Browser.app"]
 
 
-def noted():
-    through(binary, root / "noted")
-    assert (root / "noted" / "update" / "update.installed").exists()
-
-
-tests = [installed] if package else [asks, urgent] + ([portable] if WINDOWS else [] if MAC else [noted])
+tests = [installed] if package else [asks, urgent] + ([] if MAC else [portable])
 if only := os.environ.get("ONLY"):
     tests = [test for test in tests if test.__name__ == only]
 failed = []
