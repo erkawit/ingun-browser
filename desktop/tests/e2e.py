@@ -45,6 +45,7 @@ PAGES = {
     # What catching PDF files leaves to the engine's viewer: files in a page, from a form in a new tab, and made by the page.
     "/preview": """<title>Preview</title><iframe id=f src=/doc.pdf width=900 height=400></iframe><form id=form method=post action=/doc.pdf target=_blank></form>
         <script>const made = () => fetch('/doc.pdf').then(r => r.blob()).then(b => { location = URL.createObjectURL(b) })</script>""",
+    "/report": "<title>Report</title><iframe src=/report.pdf width=900 height=400></iframe>",
     "/limits": "<title>Limits</title><iframe id=f src=/locked.pdf width=900 height=400></iframe>",
     "/across": "<title>Across</title><iframe src=http://127.0.0.2:%PORT%/doc.pdf width=900 height=400></iframe>",
     "/dialog": "<title>Dialog</title>",
@@ -75,7 +76,7 @@ PAGES = {
 }
 
 
-def make_pdf(pages):
+def make_pdf(pages, size="612 792"):
     """A PDF with one line of text per page and a link from the first page to the last."""
     objects = ["<</Type/Catalog/Pages 2 0 R>>", ""]
     kids = []
@@ -84,7 +85,7 @@ def make_pdf(pages):
         kids.append(f"{page} 0 R")
         link = f"/Annots[<</Type/Annot/Subtype/Link/Rect[72 690 300 730]/Border[0 0 0]/Dest[{len(pages) * 2 + 1} 0 R/Fit]>>]" if i == 0 else ""
         objects += [
-            f"<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Resources<</Font<</F<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>>>>>/Contents {page + 1} 0 R{link}>>",
+            f"<</Type/Page/Parent 2 0 R/MediaBox[0 0 {size}]/Resources<</Font<</F<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>>>>>/Contents {page + 1} 0 R{link}>>",
             f"<</Length {len(content)}>>\nstream\n{content}\nendstream",
         ]
     objects[1] = f"<</Type/Pages/Kids[{' '.join(kids)}]/Count {len(pages)}>>"
@@ -114,6 +115,11 @@ OFFICE = {
     "xls": "application/vnd.ms-excel",
 }
 PDF = make_pdf([f"Page number {n}" for n in range(1, 41)])
+
+
+def make_report(edition):
+    """A file whose second edition has another text and another shape."""
+    return make_pdf([f"Edition {edition}"], "612 792" if edition % 2 else "792 612")
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -169,6 +175,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             except OSError:
                 pass
             return
+        elif path == "/report.pdf":
+            # The engine may keep it for an hour, but the file on the server changes before that.
+            self.server.reports += 1
+            kind, body, extra = "application/pdf", make_report(self.server.edition), {"Cache-Control": "max-age=3600"}
         elif path in ("/doc.pdf", "/saved.pdf", "/paper", "/locked.pdf"):
             # The mark of a file with limits, which the engine itself does not see in a comment.
             kind, body = "application/pdf", PDF + (b"%/Encrypt\n" if path == "/locked.pdf" else b"")
@@ -470,6 +480,7 @@ def main():
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     server.ads = 0
     server.given = set()
+    server.reports, server.edition = 0, 1
     server.steps = threading.Semaphore(0)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     site = f"http://127.0.0.1:{server.server_port}"
@@ -1398,6 +1409,43 @@ def main():
         b.wait("PDF download", lambda d: any(x["path"].endswith("saved.pdf") and x["state"] == "done" for x in d["downloads"]))
         b.send("close")
 
+    def pdf_reload():
+        """Loading a PDF again shows what is in the file now, not what was there when it was opened."""
+        def shows(edition):
+            b.wait_eval(f"text of edition {edition}", "document.querySelector('#leaf0 .words')?.innerText.trim()", f"Edition {edition}", ui=True)
+            shape = "(i=>i?.complete&&i.naturalWidth>0?i.naturalWidth>i.naturalHeight:null)(document.querySelector('%s img'))"
+            for place in ("#leaf0", ".thumb"):
+                b.wait_eval(f"picture of edition {edition}", shape % place, edition % 2 == 0, ui=True)
+
+        server.edition = 1
+        b.send("open", url=site + "/report.pdf")
+        b.wait("report", lambda d: d["dump"]["url"].endswith("/report.pdf") and not tab(d)["loading"])
+        for edition, how in enumerate(("reload", "hardReload"), 2):
+            if WINDOWS:
+                shows(edition - 1)
+            before, server.edition = server.reports, edition
+            b.send(how)
+            b.wait(f"the file asked for again by {how}", lambda d: server.reports > before and not tab(d)["loading"])
+            if WINDOWS:
+                shows(edition)
+        if WINDOWS:
+            # WebKit takes its own copy for a frame even then.
+            b.open(site + "/report", "Report")
+            time.sleep(1)
+            before = server.reports
+            b.send("hardReload")
+            b.wait("the file in a page asked for again", lambda d: server.reports > before)
+        b.send("close")
+        if not MAC:
+            file = root / "report.pdf"
+            file.write_bytes(make_report(1))
+            b.send("open", url=file.as_uri())
+            shows(1)
+            file.write_bytes(make_report(2))
+            b.send("reload")
+            shows(2)
+            b.send("close")
+
     def edit_pdf(file):
         """Pages come in from another file, go, change places and end up in new files."""
         extra = json.dumps(base64.b64encode(make_pdf(["Extra one", "Extra two"])).decode())
@@ -1611,7 +1659,7 @@ def main():
     for name, run in [
         ("first window", first_window), ("ask before keeping passwords", consent), ("start page", start_page), ("navigate", navigate), ("toolbar buttons", toolbar_buttons), ("in-page address", in_page_address), ("tabs", tabs),
         ("sleeping tabs", sleeping), ("popup blocking", popups), ("bookmarks", bookmarks), ("address bar", address_bar),
-        ("shortcuts", shortcuts), ("edit menu", edit_menu), ("printing", printing), ("printing previews", printing_previews), ("find in page", find), ("zoom", zoom), ("downloads", download), ("documents and programs", office_files), ("other IngUn apps", addons), ("IngUn Downloader", downloader), ("ask where to save", ask_where), ("ad blocking", blocking), ("gambling advertisements", gambling), ("fraud sites", crime), ("capture", capture), ("pdf", pdf), ("account", account), ("stop keeping passwords", stop_keeping), ("theme", theme),
+        ("shortcuts", shortcuts), ("edit menu", edit_menu), ("printing", printing), ("printing previews", printing_previews), ("find in page", find), ("zoom", zoom), ("downloads", download), ("documents and programs", office_files), ("other IngUn apps", addons), ("IngUn Downloader", downloader), ("ask where to save", ask_where), ("ad blocking", blocking), ("gambling advertisements", gambling), ("fraud sites", crime), ("capture", capture), ("pdf", pdf), ("pdf again", pdf_reload), ("account", account), ("stop keeping passwords", stop_keeping), ("theme", theme),
         ("private window", private), ("history", history), ("dead link", dead_link), ("second launch", second_launch),
     ]:
         step(name, run)
