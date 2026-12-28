@@ -1,11 +1,18 @@
 #!/bin/sh
-# Updates the installed app for real on the connected device: sh update.sh <app.apk> <test.apk> <newer app.apk>
-# The three files are signed with the same key.
+# Updates the installed app for real on the connected device, and removes a copy that is there.
 set -eu
 app=com.erkawit.ingunbrowser
-adb install -r "$1"
-adb install -r "$2"
-adb push "$3" /data/local/tmp/newer.apk
+debug=app/build/outputs/apk/debug/app-debug.apk
+# Built one after the other, so that both are signed with the same key. Android refuses the update otherwise.
+newer=$(mktemp)
+./gradlew --console=plain -q -Pnewer assembleDebug
+cp $debug "$newer"
+./gradlew --console=plain -q assembleDebug assembleDebugAndroidTest
+adb uninstall $app > /dev/null || true
+adb install $debug
+adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb push "$newer" /data/local/tmp/newer.apk
+rm "$newer"
 adb shell chmod 644 /data/local/tmp/newer.apk
 # Stands for the person who allows this in the settings of Android.
 adb shell appops set $app REQUEST_INSTALL_PACKAGES allow

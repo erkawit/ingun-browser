@@ -298,9 +298,6 @@ jobs:
           ./gradlew --console=plain testDebugUnitTest lintDebug assembleRelease assembleDebugAndroidTest
           mkdir -p ../dist
           cp app/build/outputs/apk/release/app-release.apk ../dist/IngUn-Browser-Android.apk
-          ./gradlew --console=plain -Pnewer assembleDebug
-          cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/newer.apk"
-          ./gradlew --console=plain assembleDebug
           rm -f "$RUNNER_TEMP/release.jks"
           ls -l ../dist
       - name: Allow hardware acceleration
@@ -323,7 +320,7 @@ jobs:
             ./smoke.sh ../shots ../dist/IngUn-Browser-Android.apk
             adb uninstall com.erkawit.ingunbrowser
             ./gradlew --console=plain connectedDebugAndroidTest || { grep -h -A12 "<failure" app/build/outputs/androidTest-results/connected/debug/*.xml; adb pull /sdcard/Download ../shots/tests; exit 1; }
-            ./update.sh app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk "$RUNNER_TEMP/newer.apk"
+            ./update.sh || { adb pull /sdcard/Download ../shots/tests; exit 1; }
             adb pull /sdcard/Download ../shots/tests
       - uses: actions/upload-artifact@v7
         if: always()
