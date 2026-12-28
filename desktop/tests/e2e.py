@@ -1208,7 +1208,7 @@ def main():
         for file in set(downloads.iterdir()) - earlier:
             file.unlink()
         for x in b.dump()["downloads"]:
-            if x["path"].split("/")[-1].split("\\")[-1].startswith("slow") or x["state"] != "done":
+            if not pathlib.Path(x["path"]).exists() or x["path"].split("/")[-1].split("\\")[-1].startswith("slow") or x["state"] != "done":
                 b.send("downloadRemove", id=x["id"])
         for t in b.dump()["dump"]["tabs"][1:]:
             b.send("close", id=t["id"])
