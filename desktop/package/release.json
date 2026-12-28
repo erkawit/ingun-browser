@@ -9,6 +9,13 @@
           "ไฟล์ .deb สำหรับ Ubuntu, Debian และ Linux Mint ไฟล์ .rpm สำหรับ Fedora และ openSUSE และ .tar.gz สำหรับระบบอื่น",
           "ใช้ได้ทั้งเครื่อง x64 และ ARM64 และอัปเดตได้ในโปรแกรมเหมือนบน Windows และ Mac"
         ]
+      },
+      {
+        "title": "ใช้สะดวกขึ้น",
+        "items": [
+          "เปิดครั้งแรกแบบขยายเต็มจอบนคอมพิวเตอร์ และจำไว้ถ้าคุณย่อหน้าต่าง",
+          "หน้าดาวน์โหลดบน Android จัดกลุ่มตามวัน ค้นหาได้ แสดงความคืบหน้า และลองใหม่ได้"
+        ]
       }
     ],
     "en": [
@@ -17,6 +24,13 @@
         "items": [
           "A .deb file for Ubuntu, Debian and Linux Mint, an .rpm file for Fedora and openSUSE, and a .tar.gz file for others",
           "For x64 and ARM64 computers, with updates inside the app as on Windows and Mac"
+        ]
+      },
+      {
+        "title": "Easier to use",
+        "items": [
+          "Opens maximized the first time on computers, and remembers if you make the window smaller",
+          "Downloads on Android are grouped by day, with search, progress and a way to try again"
         ]
       }
     ]
