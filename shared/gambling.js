@@ -66,7 +66,7 @@
     if (wall.has(site(a.hostname)) && numbered(a)) {
       drop(a);
     } else if (leads(a)) {
-      if (picture || a.style.backgroundImage || says(a.textContent)) drop(a);
+      if (picture || a.style.backgroundImage.includes('url(') || says(a.textContent)) drop(a);
     } else if (picture && picture.nodeName === 'IMG') {
       // A short link does not say where it leads, but the banner does.
       const file = picture.currentSrc || picture.src;
