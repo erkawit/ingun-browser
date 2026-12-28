@@ -9,14 +9,18 @@ import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Pattern;
 
 /**
  * Sites known for scams, fraud and phishing. The list is made by shared/crime.py. It is searched where it lies in the
  * app's file, so it takes next to no memory. With IngUn Antivirus, sites are also scanned for signs that no list is needed
  * for: the address before it is opened, and the page once it is there. All of that happens on this phone.
+ * Gambling sites are known by parts of their names and by what their pages say, unless the user turned that off.
  * WebView asks from background threads, so nothing here moves a position.
  */
 final class Crime {
+    /** What is wrong with a gambling site. The other reasons are in Lookalike. */
+    static final String GAMBLING = "gambling";
     /** Bytes of the hash that the list keeps. */
     private static final int SIZE = 5;
     private final ByteBuffer list;
@@ -24,6 +28,8 @@ final class Crime {
     private volatile ByteBuffer more;
     /** What IngUn Antivirus scans sites for, or null without it. */
     private volatile Lookalike rules;
+    /** Finds the names of gambling sites, or null when the user wants no question before them. */
+    private volatile Pattern gambling;
     /** Sites the user chose to open anyway, until the app ends. */
     private final Set<String> allowed = ConcurrentHashMap.newKeySet();
 
@@ -46,20 +52,25 @@ final class Crime {
 
     /** What is wrong with the name of a site that is on no list, or null. */
     Lookalike.Reason why(String host) {
+        if (host.isEmpty() || allowed.contains(host)) return null;
         Lookalike scan = rules;
-        return scan == null || host.isEmpty() || allowed.contains(host) ? null : scan.name(host);
+        Lookalike.Reason odd = scan == null ? null : scan.name(host);
+        Pattern bets = gambling;
+        return odd == null && bets != null && bets.matcher(host).find() ? new Lookalike.Reason(GAMBLING, "") : odd;
     }
 
     /** What is wrong with an open page, by what page.js says about it, or null. */
     Lookalike.Reason why(String url, org.json.JSONObject page) {
-        Lookalike scan = rules;
         String host = Address.host(url);
-        return scan == null || !Address.isWeb(url) || allowed.contains(host) ? null : scan.page(host, url.startsWith("https:"), page);
+        if (!Address.isWeb(url) || allowed.contains(host)) return null;
+        Lookalike scan = rules;
+        Lookalike.Reason odd = scan == null ? null : scan.page(host, url.startsWith("https:"), page);
+        return odd == null && gambling != null && page.optBoolean("gambling") ? new Lookalike.Reason(GAMBLING, "") : odd;
     }
 
     /** Whether pages have to be looked at. */
     boolean scans() {
-        return rules != null;
+        return rules != null || gambling != null;
     }
 
     /** With strict protection there is no way past the lists. */
@@ -83,6 +94,17 @@ final class Crime {
 
     void scanFor(Lookalike rules) {
         this.rules = rules;
+    }
+
+    /** Asks before gambling sites, by the words of gambling.txt, or no longer with null. */
+    void avoid(String words) {
+        if (words == null) {
+            gambling = null;
+            return;
+        }
+        // The signs are explained in gambling.txt.
+        String parts = words.replace("$", "(?:\\z|[-._\\d])").replace("^", "(?:\\A|[-._\\d])").replace("#", "\\d");
+        gambling = Pattern.compile(parts.replace(' ', '|'));
     }
 
     void allow(String host) {

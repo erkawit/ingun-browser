@@ -1,5 +1,5 @@
 // Hides advertisements for gambling sites on other sites, and stops pages from opening such sites by themselves.
-// A link that the user can read and chooses to follow keeps working, and nothing happens on a gambling site itself.
+// A link that the user can read stays, and the browser asks before it opens one. Nothing happens on a gambling site itself.
 (words, on) => {
   if (!/^https?:$/.test(location.protocol)) return () => {};
   let host, text;
@@ -29,9 +29,12 @@
     return [...rest.matchAll(/https?:\/\/([^/?#&:]+)/g)].some(m => away(m[1]) && bad(m[1].toLowerCase()));
   };
 
+  /** The site of a picture that leads to a name such as "word888". Honest sites have such names too, so one alone says nothing. */
+  const numbered = a => away(a.hostname) && /^[a-z-]{3,}\d{3}\./.test(site(a.hostname)) && a.querySelector('img,video,picture') ? site(a.hostname) : '';
+
   // What was hidden, so that it can come back when blocking is turned off for the site.
   let hidden = [];
-  const gone = new WeakSet(), done = new WeakSet();
+  const gone = new WeakSet(), done = new WeakSet(), walls = new Set(), none = new Set();
   const hide = node => {
     hidden.push([new WeakRef(node), node.style.getPropertyValue('display'), node.style.getPropertyPriority('display')]);
     gone.add(node);
@@ -57,10 +60,12 @@
     for (let box = node.parentElement, i = 0; i < 4 && box && box !== document.body && !/^(MAIN|ARTICLE|FORM|TD|HTML)$/.test(box.nodeName) && empty(box); box = box.parentElement, i++) hide(box);
   };
 
-  const link = a => {
+  const link = (a, wall) => {
     if (!away(a.hostname)) return void done.add(a);
     const picture = a.querySelector('img,video,iframe,picture');
-    if (leads(a)) {
+    if (wall.has(site(a.hostname)) && numbered(a)) {
+      drop(a);
+    } else if (leads(a)) {
       if (picture || a.style.backgroundImage || says(a.textContent)) drop(a);
     } else if (picture && picture.nodeName === 'IMG') {
       // A short link does not say where it leads, but the banner does.
@@ -70,7 +75,11 @@
     }
   };
   const look = () => {
-    for (const a of document.links) if (!done.has(a) && !gone.has(a) && a.hostname !== undefined && a.style) link(a);
+    const links = [...document.links].filter(a => !done.has(a) && !gone.has(a) && a.hostname !== undefined && a.style);
+    // Banners of three such sites on one page are a wall of advertisements.
+    for (const a of links) walls.add(numbered(a));
+    walls.delete('');
+    for (const a of links) link(a, walls.size > 2 ? walls : none);
     for (const f of document.getElementsByTagName('iframe')) {
       if (gone.has(f) || !/^https?:/.test(f.src)) continue;
       if (leads(new URL(f.src))) drop(f);

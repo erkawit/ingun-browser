@@ -81,6 +81,7 @@
     <string name="engine">เครื่องมือค้นหา</string>
     <string name="ask_where">ถามที่เก็บไฟล์ก่อนดาวน์โหลด</string>
     <string name="block">บล็อกโฆษณาและตัวติดตาม</string>
+    <string name="gambling">เตือนก่อนเข้าเว็บพนัน</string>
     <string name="clear_data">ล้างข้อมูลการท่องเว็บ</string>
     <string name="clear_data_note">ลบประวัติ คุกกี้ และแคช คุณจะออกจากระบบทุกเว็บ</string>
     <string name="cleared">ล้างแล้ว</string>
@@ -208,6 +209,9 @@
     <string name="crime_plain_note">ผู้อื่นในเครือข่ายอาจอ่านหรือเปลี่ยนหน้าเว็บนี้ได้ โหมดเข้มงวดจึงหยุดไว้ก่อน</string>
     <string name="crime_number">เว็บนี้ไม่มีชื่อ มีแต่หมายเลข</string>
     <string name="crime_number_note">เว็บทั่วไปไม่เปิดด้วยหมายเลข IP แต่เว็บอันตรายมักใช้ โหมดเข้มงวดจึงหยุดไว้ก่อน</string>
+    <string name="crime_gambling">หยุดไว้ก่อน เว็บนี้น่าจะเป็นเว็บพนัน</string>
+    <string name="crime_gambling_note">เว็บพนันที่ไม่มีใบอนุญาตผิดกฎหมายในไทย และหลายเว็บใช้หลอกเอาเงินหรือข้อมูลส่วนตัว อย่าโอนเงินหรือกรอกเลขบัญชี</string>
+    <string name="crime_gambling_by">ตรวจในเครื่องนี้ ไม่ได้ส่งที่อยู่เว็บไปที่ใด ปิดคำเตือนนี้ได้ในการตั้งค่า</string>
     <string name="crime_real">เว็บจริงคือ %1$s</string>
     <string name="crime_pass_odd">ฉันรู้จักเว็บนี้ เข้าเฉพาะครั้งนี้</string>
     <string name="crime_final">โหมดเข้มงวดของ IngUn Antivirus ไม่ให้เข้าเว็บในรายชื่ออันตราย</string>

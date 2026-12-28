@@ -345,7 +345,7 @@ impl App {
         platform::prepare_filter(&self.store.settings, &self.proxy);
         running::ask(self.holds_downloads());
         self.find_downloader();
-        self.use_antivirus();
+        self.protect();
         self.rebuild_menu_bar();
         let session = std::mem::take(&mut self.store.session);
         if private {
@@ -1219,6 +1219,10 @@ impl App {
         if tab.view.is_none() {
             return;
         }
+        // On macOS and Linux nothing stopped the way there, because a frame in the page may have been going.
+        if started && let Some(why @ Why::Gambling) = crime::why(url) {
+            return self.show_crime(id, url.into(), why);
+        }
         tab.loading = started;
         tab.problem = "";
         if started {
@@ -1309,9 +1313,9 @@ impl App {
         });
     }
 
-    /// Has the page looked at, if IngUn Antivirus gave rules for that.
+    /// Has the page looked at, for gambling and for what IngUn Antivirus gave rules for.
     fn scan(&mut self, id: TabId) {
-        if antivirus::rules().is_none() {
+        if !crime::scans() {
             return;
         }
         let proxy = self.proxy.clone();
@@ -1856,14 +1860,15 @@ impl App {
 
     fn settings_changed(&mut self) {
         running::ask(self.holds_downloads());
-        self.use_antivirus();
+        self.protect();
         self.store.touch(File::Settings);
         self.backup_soon();
         self.changed = true;
         self.refresh("settings");
     }
 
-    fn use_antivirus(&self) {
+    fn protect(&self) {
+        crime::avoid_gambling(self.store.settings.gambling);
         antivirus::turn(!self.store.settings.addons_off.iter().any(|a| a == "antivirus"));
     }
 

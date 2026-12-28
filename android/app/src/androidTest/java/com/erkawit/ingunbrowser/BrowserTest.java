@@ -402,6 +402,33 @@ public class BrowserTest {
     }
 
     @Test
+    public void asksBeforeGamblingSites() throws IOException {
+        open("news");
+        eval("document.getElementById('plain').click()");
+        waitFor("warning after a link", a -> a.session.active.crime != null && a.findViewById(R.id.warning) != null);
+        screen("gambling-warning");
+        press(R.string.crime_leave);
+        waitForPage("news");
+        waitFor("no warning", a -> a.session.active.crime == null && a.findViewById(R.id.warning) == null);
+        String site = "https://word888.example/";
+        String body = "<title>WORD888</title><p>สล็อต บาคาร่า สมัครสมาชิก</p>";
+        app.onActivity(a -> a.session.active.view.loadDataWithBaseURL(site, body, "text/html", "utf-8", site));
+        waitFor("warning about the page", a -> a.session.active.scanned != null && a.findViewById(R.id.warning) != null);
+        press(R.string.crime_pass_odd);
+        waitFor("let through", a -> a.session.active.crime == null && a.findViewById(R.id.warning) == null);
+        app.onActivity(a -> {
+            a.session.store.settings.edit().putBoolean("gambling", false).commit();
+            a.session.applySettings();
+        });
+        assertFalse(get(a -> a.session.crime.stops("ufa168.example")));
+        app.onActivity(a -> {
+            a.session.store.settings.edit().putBoolean("gambling", true).commit();
+            a.session.applySettings();
+        });
+        assertTrue(get(a -> a.session.crime.stops("ufa168.example")));
+    }
+
+    @Test
     public void stopsAtFraudSites() throws IOException {
         open("news");
         app.onActivity(a -> a.go("https://crime.ingun.example/login"));
