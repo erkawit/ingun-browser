@@ -220,6 +220,18 @@ public class BrowserTest {
         target.close(true);
     }
 
+    /** A finger on a page, which the engine tells from a click that a script makes. */
+    private static void tap(View page) {
+        int[] corner = new int[2];
+        TEST.runOnMainSync(() -> page.getLocationOnScreen(corner));
+        long now = SystemClock.uptimeMillis();
+        for (int action : new int[] {MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP}) {
+            MotionEvent touch = MotionEvent.obtain(now, SystemClock.uptimeMillis(), action, corner[0] + 200, corner[1] + 600, 0);
+            TEST.sendPointerSync(touch);
+            touch.recycle();
+        }
+    }
+
     private <T> T get(Function<BrowserActivity, T> read) {
         AtomicReference<T> value = new AtomicReference<>();
         app.onActivity(a -> value.set(read.apply(a)));
@@ -399,6 +411,36 @@ public class BrowserTest {
             a.block(a.session.active);
         });
         waitForEval("shown()", "\"text,plain,box,frame\"");
+    }
+
+    @Test
+    public void asksBeforeGamblingSites() throws IOException {
+        open("news");
+        // Over the whole page, so that the finger hits it. Clicks that a script makes do not open such sites at all.
+        eval("document.getElementById('plain').style='position:fixed;inset:0;background:#fce'");
+        SystemClock.sleep(500);
+        tap(get(a -> a.session.active.view));
+        waitFor("warning after a link", a -> a.session.active.crime != null && a.findViewById(R.id.warning) != null);
+        screen("gambling-warning");
+        press(R.string.crime_leave);
+        waitForPage("news");
+        waitFor("no warning", a -> a.session.active.crime == null && a.findViewById(R.id.warning) == null);
+        String site = "https://word888.example/";
+        String body = "<title>WORD888</title><p>สล็อต บาคาร่า สมัครสมาชิก</p>";
+        app.onActivity(a -> a.session.active.view.loadDataWithBaseURL(site, body, "text/html", "utf-8", site));
+        waitFor("warning about the page", a -> a.session.active.scanned != null && a.findViewById(R.id.warning) != null);
+        press(R.string.crime_pass_odd);
+        waitFor("let through", a -> a.session.active.crime == null && a.findViewById(R.id.warning) == null);
+        app.onActivity(a -> {
+            a.session.store.settings.edit().putBoolean("gambling", false).commit();
+            a.session.applySettings();
+        });
+        assertFalse(get(a -> a.session.crime.stops("ufa168.example")));
+        app.onActivity(a -> {
+            a.session.store.settings.edit().putBoolean("gambling", true).commit();
+            a.session.applySettings();
+        });
+        assertTrue(get(a -> a.session.crime.stops("ufa168.example")));
     }
 
     @Test
@@ -680,14 +722,7 @@ public class BrowserTest {
         screen("app-window");
 
         // A tap, because the engine treats pages that a script left on its own differently.
-        int[] corner = new int[2];
-        TEST.runOnMainSync(() -> window.session.active.view.getLocationOnScreen(corner));
-        long now = SystemClock.uptimeMillis();
-        for (int action : new int[] {MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP}) {
-            MotionEvent touch = MotionEvent.obtain(now, SystemClock.uptimeMillis(), action, corner[0] + 200, corner[1] + 600, 0);
-            TEST.sendPointerSync(touch);
-            touch.recycle();
-        }
+        tap(window.session.active.view);
         waitUntil("the address of another site", () -> at(window, "/other") && window.bar.getVisibility() == View.VISIBLE);
         TEST.runOnMainSync(() -> assertEquals("localhost", window.address.getText().toString()));
         screen("app-outside");

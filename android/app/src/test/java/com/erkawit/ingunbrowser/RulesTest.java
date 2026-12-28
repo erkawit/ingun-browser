@@ -115,5 +115,25 @@ public class RulesTest {
         assertFalse(crime.stops("threat.ingun.example"));
     }
 
+    @Test
+    public void gamblingSites() throws Exception {
+        Crime crime = new Crime(java.nio.ByteBuffer.allocate(0));
+        assertFalse(crime.stops("ufa168.example") || crime.scans());
+        String text = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("../../shared/gambling.txt")), java.nio.charset.StandardCharsets.UTF_8);
+        crime.avoid(text.replaceAll("(?m)^//.*$", "").trim().replaceAll("\\s+", " "));
+        for (String bad : new String[] {"ufa168.example", "www.pgslot99.example", "casino.example", "1xbet.example", "my-huay.example", "slot88.example", "poker.example"}) {
+            assertTrue(bad, crime.stops(bad) && !crime.isKnown(bad));
+        }
+        for (String fine : new String[] {"google.com", "alphabet.example", "pokerogue.net", "wetten.overheid.nl", "timeslot.example", "office365.com", "word888.example", ""}) {
+            assertFalse(fine, crime.stops(fine));
+        }
+        org.json.JSONObject page = new org.json.JSONObject("{\"gambling\":true}");
+        assertEquals(Crime.GAMBLING, crime.why("https://word888.example/", page).what);
+        crime.allow("word888.example");
+        assertEquals(null, crime.why("https://word888.example/", page));
+        crime.avoid(null);
+        assertFalse(crime.stops("ufa168.example"));
+    }
+
     private static final byte[] THREAT = {-108, -81, -119, 64, 125};
 }

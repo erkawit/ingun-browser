@@ -81,6 +81,7 @@
     <string name="engine">Search engine</string>
     <string name="ask_where">Ask where to save each file</string>
     <string name="block">Block ads and trackers</string>
+    <string name="gambling">Warn before gambling sites</string>
     <string name="clear_data">Clear browsing data</string>
     <string name="clear_data_note">Deletes history, cookies and cache. You will be signed out of all sites.</string>
     <string name="cleared">Cleared</string>
@@ -208,6 +209,9 @@
     <string name="crime_plain_note">Others on the network could read or change this page, so strict protection stopped it.</string>
     <string name="crime_number">This site has no name, only a number</string>
     <string name="crime_number_note">Honest sites rarely open by an IP address, but dangerous ones often do, so strict protection stopped it.</string>
+    <string name="crime_gambling">Stopped. This looks like a gambling site</string>
+    <string name="crime_gambling_note">Gambling sites without a licence are illegal in Thailand, and many exist to take money or personal data. Do not send money or enter account numbers.</string>
+    <string name="crime_gambling_by">Checked on this device. The address was sent nowhere. You can turn this warning off in the settings.</string>
     <string name="crime_real">The real site is %1$s</string>
     <string name="crime_pass_odd">I know this site. Open it this time</string>
     <string name="crime_final">Strict protection of IngUn Antivirus allows no way to the sites on the list.</string>

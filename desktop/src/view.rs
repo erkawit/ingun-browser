@@ -271,7 +271,7 @@ fn finish_tab(host: &Rc<Host>, id: TabId, builder: WebViewBuilder) -> wry::Resul
         // Without a handler macOS would grant camera and microphone silently.
         .with_permission_handler(|_| PermissionResponse::Default)
         .with_navigation_handler(move |url| {
-            if crime::stops(&url) {
+            if crime::stops_on_the_way(&url) {
                 let _ = heading.send_event(Msg::Crime { id, url, popup: false });
                 return false;
             }
