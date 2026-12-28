@@ -41,6 +41,7 @@ const TEXT = {
   browsing: ['การใช้งาน', 'Browsing'], engine: ['เครื่องมือค้นหา', 'Search engine'], homepage: ['หน้าแรก', 'Home page'], homepageNote: ['เว้นว่างเพื่อใช้หน้าเริ่มต้นของ IngUn', 'Leave empty for the IngUn start page'],
   restore: ['เปิดแท็บเดิมเมื่อเริ่มโปรแกรม', 'Reopen my tabs on start'], downloadDir: ['โฟลเดอร์ดาวน์โหลด', 'Download folder'], askWhere: ['ถามที่เก็บไฟล์ก่อนดาวน์โหลด', 'Ask where to save each file'], askWhereNote: ['เริ่มที่โฟลเดอร์ที่เลือกครั้งล่าสุด โฟลเดอร์ดาวน์โหลดด้านบนไม่เปลี่ยนตาม', 'Starts in the folder you chose last. The download folder above stays the same'], choose: ['เลือก…', 'Choose…'],
   askPrograms: ['ถามทุกครั้งก่อนเก็บโปรแกรมที่ Windows ไม่รู้จัก', 'Always ask before keeping programs that Windows does not know'], askProgramsNote: ['เมื่อปิดไว้ IngUn Antivirus จะตรวจแล้วเก็บไฟล์ที่ไม่พบอันตรายให้เอง ถ้าไม่ได้ติดตั้งหรือตรวจไม่ได้จะยังถาม', 'When this is off, IngUn Antivirus checks the file and keeps it if it finds no threat. You are still asked if it is not installed or cannot check.'],
+  gambling: ['เตือนก่อนเข้าเว็บพนัน', 'Warn before gambling sites'], gamblingNote: ['หยุดก่อนเปิดเว็บที่ชื่อหรือหน้าเว็บบอกว่าเป็นเว็บพนัน และเข้าต่อได้ถ้าต้องการ ตรวจในเครื่องนี้', 'Stops before sites whose name or page shows gambling, with a way to go on. Checked on this computer.'],
   privacy: ['ความเป็นส่วนตัว', 'Privacy'], block: ['บล็อกโฆษณาและตัวติดตาม', 'Block ads and trackers'], blockNote: ['ช่วยให้เว็บโหลดเร็วขึ้นและใช้ RAM น้อยลง ปิดเฉพาะบางเว็บได้ที่รูปโล่', 'Pages load faster and use less memory. Use the shield button to turn it off for one site.'],
   account: ['บัญชีและรหัสผ่าน', 'Account and passwords'], fillLogin: ['กรอกรหัสผ่านที่บันทึกไว้', 'Fill in a saved password'], openAccount: ['เปิดหน้าบัญชี', 'Open account'],
   accountLead: ['บัญชีนี้อยู่ในเครื่องนี้เท่านั้น ใช้เก็บรหัสผ่านและกุญแจต่างๆ แบบเข้ารหัส ไม่มีการส่งไปที่เซิร์ฟเวอร์ใด', 'This account exists only on this computer. It keeps passwords and keys encrypted and sends nothing to any server.'],
@@ -76,6 +77,7 @@ const TEXT = {
   crime_open: ['หยุดไว้ก่อน เว็บนี้ขอรหัสผ่านโดยไม่เข้ารหัส', 'Stopped. This site asks for a password without encryption'], crime_open_n: ['ผู้ที่อยู่ในเครือข่ายเดียวกันอ่านสิ่งที่คุณกรอกได้ เช่น ใน Wi-Fi สาธารณะ', 'Others on the same network, such as public Wi-Fi, can read what you enter.'],
   crime_plain: ['เว็บนี้ไม่เข้ารหัสการเชื่อมต่อ', 'This site does not encrypt the connection'], crime_plain_n: ['ผู้อื่นในเครือข่ายอาจอ่านหรือเปลี่ยนหน้าเว็บนี้ได้ โหมดเข้มงวดจึงหยุดไว้ก่อน', 'Others on the network could read or change this page, so strict protection stopped it.'],
   crime_number: ['เว็บนี้ไม่มีชื่อ มีแต่หมายเลข', 'This site has no name, only a number'], crime_number_n: ['เว็บทั่วไปไม่เปิดด้วยหมายเลข IP แต่เว็บอันตรายมักใช้ โหมดเข้มงวดจึงหยุดไว้ก่อน', 'Honest sites rarely open by an IP address, but dangerous ones often do, so strict protection stopped it.'],
+  crime_gambling: ['หยุดไว้ก่อน เว็บนี้น่าจะเป็นเว็บพนัน', 'Stopped. This looks like a gambling site'], crime_gambling_n: ['เว็บพนันที่ไม่มีใบอนุญาตผิดกฎหมายในไทย และหลายเว็บใช้หลอกเอาเงินหรือข้อมูลส่วนตัว อย่าโอนเงินหรือกรอกเลขบัญชี', 'Gambling sites without a licence are illegal in Thailand, and many exist to take money or personal data. Do not send money or enter account numbers.'], gamblingBy: ['ตรวจในเครื่องนี้ ไม่ได้ส่งที่อยู่เว็บไปที่ใด ปิดคำเตือนนี้ได้ในการตั้งค่า', 'Checked on this device. The address was sent nowhere. You can turn this warning off in the settings.'],
   realSite: ['เว็บจริงคือ', 'The real site is'], passOdd: ['ฉันรู้จักเว็บนี้ เข้าเฉพาะครั้งนี้', 'I know this site. Open it this time'], strictCrime: ['โหมดเข้มงวดของ IngUn Antivirus ไม่ให้เข้าเว็บในรายชื่ออันตราย', 'Strict protection of IngUn Antivirus allows no way to the sites on the list.'], scannedBy: ['ตรวจในเครื่องนี้ด้วย IngUn Antivirus ไม่ได้ส่งที่อยู่เว็บไปที่ใด', 'Checked on this computer with IngUn Antivirus. The address was sent nowhere.'],
   consentTitle: ['ให้ IngUn เก็บรหัสผ่านและกุญแจของคุณไหม', 'May IngUn keep your passwords and keys?'],
   consentLead: ['IngUn จะเก็บชื่อผู้ใช้ รหัสผ่าน กุญแจ (key) และข้อมูลที่กรอกในแบบฟอร์ม ก็ต่อเมื่อคุณอนุญาตเท่านั้น', 'IngUn keeps user names, passwords, keys and what you type in forms only if you allow it.'],
@@ -440,7 +442,7 @@ function drawPage() {
       site && el('p', { className: 'real' }, icon('shield'), el('span', {}, t('realSite'), ' ', el('b', {}, site))),
       el('p', {}, el('button', { className: 'btn go', id: 'leaveCrime', onclick: () => post('leaveCrime') }, t('leaveCrime'))),
       strict ? el('p', { className: 'note' }, t('strictCrime')) : el('button', { className: 'pass', id: 'passCrime', onclick: () => post('passCrime') }, t(listed ? 'passCrime' : 'passOdd')),
-      !listed && el('p', { className: 'by' }, t('scannedBy'))));
+      !listed && el('p', { className: 'by' }, t(why === 'gambling' ? 'gamblingBy' : 'scannedBy'))));
     // The address that was typed or left behind must not look like that of this page.
     $('url').value = state.url;
     $('leaveCrime').focus();
@@ -726,6 +728,7 @@ function drawSettings({ values, engines, downloadDir, version, engine, system, a
     part('privacy', 'shield',
       row(t('account'), t('accountLead'), el('button', { className: 'btn', onclick: () => post('open', { url: 'ingun:account' }) }, t(has ? 'openAccount' : 'create'))),
       row(t('block'), t('blockNote'), toggle('block')),
+      row(t('gambling'), t('gamblingNote'), toggle('gambling')),
       row(t('consentSetting'), t('consentSettingNote'), el('input', { id: 'consentSetting', type: 'checkbox', checked: values.consent === 'yes', onclick: e => { e.preventDefault(); askConsent(values.consent === 'yes' ? 'stop' : 'ask'); } })),
       row(t('clearAll'), t('clearNote'), confirmButton(t('clearNow'), () => post('clear', { history: true, downloads: true, site: true })))),
     part('apps', 'pack', ...addons.map(([id, ready]) => id === 'downloader' && ready ? row('IngUn Downloader', `${t('downloaderNote')} · ${t('downloaderShares')} ${t('downloaderPrivate')}`,

@@ -3,15 +3,20 @@
 //! With IngUn Antivirus, sites are also scanned for signs that no list is needed for: the address before it is opened, and
 //! the page once it is there. All of that happens on this computer.
 //!
+//! Gambling sites are known by parts of their names and by what their pages say, unless the user turned that off.
+//!
 //! The list is searched where it lies in the program file, so only the few parts that a search touches use memory.
 
 use crate::{
-    address, antivirus,
+    address, antivirus, block,
     lookalike::{Page, Reason},
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::{cell::RefCell, collections::HashSet};
+use std::{
+    cell::{Cell, RefCell},
+    collections::HashSet,
+};
 use url::{Host, Url};
 
 const LIST: &[u8] = include_bytes!("../../shared/crime.bin");
@@ -19,6 +24,8 @@ const LIST: &[u8] = include_bytes!("../../shared/crime.bin");
 const SIZE: usize = 5;
 
 thread_local! {
+    /// Whether to ask before gambling sites.
+    static GAMBLING: Cell<bool> = const { Cell::new(true) };
     /// Sites the user chose to open anyway, until the app closes.
     static ALLOWED: RefCell<HashSet<String>> = RefCell::default();
 }
@@ -46,6 +53,7 @@ pub enum Why {
     /// It is on a list, and protection is strict or not.
     Listed(bool),
     Odd(Reason),
+    Gambling,
 }
 
 impl Why {
@@ -60,6 +68,7 @@ impl Why {
             Self::Odd(Reason::Open) => word("open"),
             Self::Odd(Reason::Plain) => word("plain"),
             Self::Odd(Reason::Number) => word("number"),
+            Self::Gambling => word("gambling"),
         }
     }
 }
@@ -78,11 +87,28 @@ pub fn why(url: &str) -> Option<Why> {
     if matches!(url.host(), Some(Host::Domain(_))) && is_known(host) {
         return Some(Why::Listed(rules.is_some_and(|r| r.strict)));
     }
-    rules?.name(host).map(Why::Odd)
+    let odd = rules.and_then(|r| r.name(host)).map(Why::Odd);
+    odd.or_else(|| (GAMBLING.get() && block::is_gambling(host)).then_some(Why::Gambling))
 }
 
 pub fn stops(url: &str) -> bool {
     why(url).is_some()
+}
+
+/// Whether to stop a page or a frame that is about to go to an address. The engines of macOS and Linux do not say which
+/// of them it is. Advertisements in frames often lead to gambling sites, which must not cost the user the page around them,
+/// so there the browser waits until the page itself has arrived.
+pub fn stops_on_the_way(url: &str) -> bool {
+    why(url).is_some_and(|why| cfg!(windows) || why != Why::Gambling)
+}
+
+pub fn avoid_gambling(on: bool) {
+    GAMBLING.set(on);
+}
+
+/// Whether open pages have to be looked at.
+pub fn scans() -> bool {
+    GAMBLING.get() || antivirus::rules().is_some()
 }
 
 /// Looks at what an open page says about itself. Gives its address and what is wrong with it.
@@ -90,19 +116,22 @@ pub fn scan(answer: &str) -> Option<(String, Why)> {
     #[derive(Deserialize)]
     struct Answer {
         url: String,
+        #[serde(default)]
+        gambling: bool,
         #[serde(flatten)]
         page: Page,
     }
     // The engines give the text that the script returned as JSON.
-    let Answer { url, page } = serde_json::from_str(&serde_json::from_str::<String>(answer).ok()?).ok()?;
+    let Answer { url, gambling, page } = serde_json::from_str(&serde_json::from_str::<String>(answer).ok()?).ok()?;
     let whole = Url::parse(&url).ok().filter(|_| address::is_web(&url))?;
     // The server of the end-to-end test has no name, and stands for a site somewhere else.
     let host = if cfg!(feature = "testing") && whole.path().starts_with("/scan-") { "shop.example" } else { whole.host_str()? };
     if whole.host_str().is_some_and(|h| ALLOWED.with_borrow(|a| a.contains(h))) {
         return None;
     }
-    let reason = antivirus::rules()?.page(host, whole.scheme() == "https", &page)?;
-    Some((url, Why::Odd(reason)))
+    let odd = antivirus::rules().and_then(|r| r.page(host, whole.scheme() == "https", &page)).map(Why::Odd);
+    let why = odd.or_else(|| (gambling && GAMBLING.get()).then_some(Why::Gambling))?;
+    Some((url, why))
 }
 
 /// Lets a site through until the app closes. With strict protection there is no way past the lists.
@@ -133,6 +162,12 @@ mod tests {
         for fine in ["https://ingun.example/", "https://notcrime.ingun.example/", "https://www.google.com/", "https://github.com/", "https://www.kasikornbank.com/", "https://www.coj.go.th/", "https://10.0.0.1/", "ingun:home"] {
             assert!(!stops(fine), "{fine}");
         }
+        assert_eq!(why("https://www.ufa168.example/"), Some(Why::Gambling));
+        avoid_gambling(false);
+        assert!(!stops("https://www.ufa168.example/"));
+        avoid_gambling(true);
+        allow("https://www.ufa168.example/");
+        assert!(!stops("https://www.ufa168.example/a"));
         allow("https://crime.ingun.example/");
         assert!(!stops("https://crime.ingun.example/other"));
         assert!(stops("https://www.crime.ingun.example/"));

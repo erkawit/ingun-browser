@@ -26,6 +26,8 @@ WINDOWS, MAC = sys.platform == "win32", sys.platform == "darwin"
 
 PAGES = {
     "/": "<title>หน้าแรกทดสอบ</title><link rel=icon href=/icon.svg><h1>แมว</h1><a id=next href=/two>two</a>",
+    "/scan-bet": "<title>เว็บตรง สล็อต บาคาร่า</title><meta name=description content='สมัครรับเครดิตฟรี ฝากถอนออโต้'><p>ยินดีต้อนรับ</p>",
+    "/scan-bet-news": "<title>ตำรวจบุกจับเว็บพนัน</title><meta name=description content='สล็อต บาคาร่า เว็บตรง เครดิตฟรี สมัครง่าย'><p>ข่าว</p>",
     "/scan-shop": "<title>Shop</title><p>Follow us on Facebook</p><form><input name=q><input type=password style='display:none'></form>",
     "/scan-login": "<title>Facebook</title><form><input name=user><input type=password></form>",
     "/scan-password": "<title>Old forum</title><form><input name=user><input type=password></form>",
@@ -65,13 +67,14 @@ PAGES = {
         <div id=box><a href=https://ufa168.example/><img src=/icon.svg width=90 height=30></a><button>ปิด</button></div>
         <div id=wrap><a id=counted href="https://count.example/go?to=https%3A%2F%2Fpgslot99.example%2F"><img src=/icon.svg width=90 height=30></a><div id=root></div></div>
         <a id=short rel=nofollow href=https://short.example/x><img src=/icon.svg alt="สมัคร บาคาร่า" width=90 height=30></a>
+        <div id=wall><a href=https://word888.example/><img src=/icon.svg width=90 height=30></a><a href=https://name199.example/><img src=/icon.svg width=90 height=30></a><a href=https://other355.example/><img src=/icon.svg width=90 height=30></a></div>
         <a id=talk href=https://ufa168.example/>เว็บตรง เครดิตฟรี</a>
         <iframe id=frame src=https://casino.example/ width=90 height=30></iframe>
         <iframe id=scam src=https://crime.ingun.example/frame width=90 height=30></iframe>
         <script>addEventListener('load', () => setTimeout(() => {
             document.body.insertAdjacentHTML('beforeend', '<div id=late><a href=https://www.lsm99.example/><img src=/icon.svg width=90 height=30></a></div>');
         }, 500));
-        window.shown = () => ['text', 'plain', 'other', 'box', 'wrap', 'counted', 'short', 'talk', 'frame', 'late'].filter(i => { const e = document.getElementById(i); return e && e.getClientRects().length > 0; }).join();</script>""",
+        window.shown = () => ['text', 'plain', 'other', 'box', 'wrap', 'counted', 'short', 'wall', 'talk', 'frame', 'late'].filter(i => { const e = document.getElementById(i); return e && e.getClientRects().length > 0; }).join();</script>""",
 }
 
 
@@ -502,7 +505,8 @@ def main():
         time.sleep(1)
 
     def first_window():
-        d = b.wait("a maximized window", lambda d: d["maximized"])
+        # The engine starts for the first time on this computer, which took over 40 seconds once on Windows.
+        d = b.wait("a maximized window", lambda d: d["maximized"], 90)
         b.wait_eval("an interface as large as the window", f"Math.abs(innerWidth-{d['size'][0]})<2&&Math.abs(innerHeight-{d['size'][1]})<2", True, ui=True)
 
     def leave_smaller():
@@ -1280,11 +1284,37 @@ def main():
         assert b.eval("window.open('https://ufa168.example/')===null") is True, "pages must not open gambling sites"
         assert b.dump()["dump"]["problem"] == "", "a frame of the page is no reason to leave it"
         screenshot(shots, "gambling")
-        for name, want in [("everything with blocking off", "text,plain,other,box,wrap,counted,short,talk,frame,late"), ("hidden again", "text,plain,other,wrap")]:
+        for name, want in [("everything with blocking off", "text,plain,other,box,wrap,counted,short,wall,talk,frame,late"), ("hidden again", "text,plain,other,wrap")]:
             b.eval("window.old=1")
             b.send("blockHere")
             b.wait_eval(name + " after loading again", "window.old?'':shown()", want)
         b.wait("loaded", lambda d: not tab(d)["loading"])
+        # Asked before a gambling site opens, by its name and by what its page says. This has to come before the step
+        # that lets the server's address through.
+        stopped = lambda d: d["dump"]["problem"] == "crime" and d["dump"]["why"]["why"] == "gambling"
+        ways = [f"{site}/scan-bet"]
+        if not MAC:
+            # Such names lead to this computer, but not on macOS.
+            ways.append(site.replace("127.0.0.1", "slot99.localhost") + "/one")
+        for way in ways:
+            b.open(site + "/two", "Two")
+            b.eval(f"location.href='{way}',1")
+            b.wait("warning at " + way, stopped)
+            b.wait_eval("way past it", "!!$('passCrime')", True, ui=True)
+            screenshot(shots, "gambling-warning")
+            b.eval("$('leaveCrime').click(),1", ui=True)
+            b.wait("back", lambda d: tab(d)["title"] == "Two" and not d["dump"]["problem"] and not tab(d)["loading"])
+        b.send("go", text=f"{site}/scan-bet-news")
+        b.wait("news", lambda d: tab(d)["title"].startswith("ตำรวจ") and not tab(d)["loading"])
+        time.sleep(2)
+        assert not b.dump()["dump"]["problem"], "news about gambling is no gambling site"
+        b.send("set", key="gambling", value=False)
+        b.send("go", text=ways[-1])
+        b.wait("open without the question", lambda d: d["dump"]["url"] == ways[-1] and not tab(d)["loading"] and not d["dump"]["problem"])
+        time.sleep(2)
+        assert not b.dump()["dump"]["problem"]
+        b.send("set", key="gambling", value=True)
+        b.open(site + "/two", "Two")
 
     def crime():
         b.open(site + "/two", "Two")
@@ -1611,7 +1641,7 @@ def main():
     for name, run in [
         ("first window", first_window), ("ask before keeping passwords", consent), ("start page", start_page), ("navigate", navigate), ("toolbar buttons", toolbar_buttons), ("in-page address", in_page_address), ("tabs", tabs),
         ("sleeping tabs", sleeping), ("popup blocking", popups), ("bookmarks", bookmarks), ("address bar", address_bar),
-        ("shortcuts", shortcuts), ("edit menu", edit_menu), ("printing", printing), ("printing previews", printing_previews), ("find in page", find), ("zoom", zoom), ("downloads", download), ("documents and programs", office_files), ("other IngUn apps", addons), ("IngUn Downloader", downloader), ("ask where to save", ask_where), ("ad blocking", blocking), ("gambling advertisements", gambling), ("fraud sites", crime), ("capture", capture), ("pdf", pdf), ("account", account), ("stop keeping passwords", stop_keeping), ("theme", theme),
+        ("shortcuts", shortcuts), ("edit menu", edit_menu), ("printing", printing), ("printing previews", printing_previews), ("find in page", find), ("zoom", zoom), ("downloads", download), ("documents and programs", office_files), ("gambling advertisements", gambling), ("other IngUn apps", addons), ("IngUn Downloader", downloader), ("ask where to save", ask_where), ("ad blocking", blocking), ("fraud sites", crime), ("capture", capture), ("pdf", pdf), ("account", account), ("stop keeping passwords", stop_keeping), ("theme", theme),
         ("private window", private), ("history", history), ("dead link", dead_link), ("second launch", second_launch),
     ]:
         step(name, run)

@@ -107,6 +107,7 @@ final class Session {
     void applySettings() {
         blocker.enabled = store.on("block", true);
         blocker.allowed = store.allowedSites();
+        crime.avoid(store.on("gambling", true) ? gamblingWords : null);
     }
 
     /** Hides gambling advertisements in every page of a view. The property turns that on and off for a page. */

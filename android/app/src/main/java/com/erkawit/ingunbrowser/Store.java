@@ -133,7 +133,7 @@ final class Store extends SQLiteOpenHelper {
     /** The names are the ones that the desktop app uses. */
     JSONObject settingsForBackup() throws JSONException {
         return new JSONObject().put("theme", text("theme", "system")).put("engine", engine()).put("memory", text("memory", "balanced"))
-            .put("block", on("block", true)).put("block_off", new JSONArray(allowedSites()));
+            .put("block", on("block", true)).put("gambling", on("gambling", true)).put("block_off", new JSONArray(allowedSites()));
     }
 
     void takeSettings(JSONObject from) {
@@ -142,6 +142,7 @@ final class Store extends SQLiteOpenHelper {
             if (!from.optString(name).isEmpty()) edit.putString(name, from.optString(name));
         }
         edit.putBoolean("block", from.optBoolean("block", true));
+        edit.putBoolean("gambling", from.optBoolean("gambling", true));
         JSONArray sites = from.optJSONArray("block_off");
         Set<String> allowed = allowedSites();
         for (int i = 0; sites != null && i < sites.length(); i++) allowed.add(sites.optString(i));
