@@ -173,6 +173,10 @@ WebView2 leaves some downloads without an end, so `desktop/src/app/downloads.rs`
 programs that it does not know or finds dangerous until someone answers, and WebView2 does not say so. The browser then asks whether
 to keep the file. It does not turn the check off, because that would also let known malware through.
 
+If IngUn Antivirus is there, it checks a held file instead: a clean one is kept without a question, a dangerous one goes to quarantine,
+and the user is asked only about the rest. `ask_programs` in the settings brings the question back. A kept file still has the mark
+that makes SmartScreen look at it when it is started.
+
 A tab that starts with a download is closed by the engine, which reports nothing more about that download, not even whether it holds
 the file back. The browser asks about every program from such a tab, also about safe ones. The engine deletes a held file by
 its name when it ends, so a kept one gets another name, such as `tool (1).exe`.

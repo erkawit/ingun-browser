@@ -953,6 +953,29 @@ def main():
             for x in b.dump()["downloads"]:
                 if x["path"].endswith(("letter.txt", "DANGER.txt")):
                     b.send("downloadRemove", id=x["id"])
+            if WINDOWS:
+                # It also decides about programs that SmartScreen holds back, in the same tab and from one that the engine closes.
+                blank = "a.target='_blank';"
+                last = lambda d: (pathlib.Path(d["downloads"][-1]["path"]), d["downloads"][-1]["state"], d["downloads"][-1]["verdict"])
+                for name, more, ask, end in (("safe.exe", "", False, "done"), ("safe2.exe", blank, False, "done"), ("DANGER.exe", "", False, "done"), ("DANGER2.exe", blank, False, "done"), ("asked.exe", "", True, "active")):
+                    b.send("set", key="ask_programs", value=ask)
+                    b.send("go", text=f"{site}/two?{name}")
+                    b.wait("a new page", lambda d: tab(d)["url"].endswith("/two?" + name) and tab(d)["title"] == "Two" and not tab(d)["loading"])
+                    count = len(b.dump()["downloads"])
+                    b.eval(f"(()=>{{const a=document.createElement('a');a.href='/files/{name}';{more}document.body.append(a);a.click()}})(),1")
+                    d = b.wait(name + " starts", lambda d: len(d["downloads"]) == count + 1)
+                    if ask:
+                        b.send("open", url="ingun:downloads")
+                        b.wait_eval("the question", f"{row(name)}?.className", "file held", ui=True, timeout=30)
+                        b.eval(f"{row(name)}.querySelectorAll('.choice')[1].click(),1", ui=True)
+                        b.wait("deleted", lambda d: last(d)[1] == "stopped")
+                    else:
+                        want = "taken Test.Danger" if "DANGER" in name else "clean"
+                        d = b.wait(name + " is decided", lambda d: last(d)[1:] == (end, want))
+                        assert last(d)[0].exists() == (want == "clean"), last(d)
+                    b.send("downloadRemove", id=d["downloads"][-1]["id"])
+                    b.wait("removed", lambda d: len(d["downloads"]) == count)
+                b.send("set", key="ask_programs", value=False)
         finally:
             remove_stand_ins(place)
             if MAC:
