@@ -70,6 +70,7 @@ public class BrowserTest {
                 }
             }
         }).start();
+        Updates.base = null;
         // The question at the first start would cover the pages.
         TEST.getTargetContext().getSharedPreferences("settings", 0).edit().putString("consent", "no").commit();
         app = ActivityScenario.launch(BrowserActivity.class);

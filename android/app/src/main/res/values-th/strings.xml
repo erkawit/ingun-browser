@@ -258,4 +258,26 @@
     <string name="hand_unset">ถามเมื่อดาวน์โหลดครั้งถัดไป</string>
     <string name="hand_failed">IngUn Downloader ไม่ได้รับวิดีโอนี้</string>
     <string name="media_found">วิดีโอและเสียงในหน้านี้ (%d)</string>
+    <string name="update_new">มีรุ่นใหม่พร้อมใช้งาน</string>
+    <string name="update_urgent">ต้องอัปเดตเพื่อความปลอดภัย</string>
+    <string name="update_ready">พร้อมอัปเดตแล้ว</string>
+    <string name="update_version">รุ่น %s</string>
+    <string name="update_from">คุณใช้ %s</string>
+    <string name="update_urgent_note">รุ่นที่คุณใช้มีช่องโหว่ที่แก้แล้วในรุ่นนี้ อัปเดตก่อนใช้งานต่อ แท็บที่เปิดอยู่จะกลับมาหลังอัปเดต</string>
+    <string name="update_ready_note">Android จะให้คุณยืนยัน แล้วแอปจะปิดระหว่างอัปเดต เปิดแอปอีกครั้งแล้วแท็บเดิมจะกลับมา แต่ข้อความที่พิมพ์ค้างไว้ในหน้าเว็บจะหาย</string>
+    <string name="update_allow_note">ครั้งแรก Android ต้องให้คุณอนุญาตให้ IngUn Browser ติดตั้งแอปก่อน แตะ “อัปเดต” เปิดสวิตช์อนุญาต แล้วย้อนกลับมาที่นี่ ถ้าแอปปิดไป ให้เปิดใหม่อีกครั้ง</string>
+    <string name="update_installing">กำลังส่งให้ Android ติดตั้ง…</string>
+    <string name="update_failed">อัปเดตไม่สำเร็จ ตรวจสอบอินเทอร์เน็ตแล้วลองใหม่ หรือดาวน์โหลดเองจากเว็บ</string>
+    <string name="update_loading">กำลังดาวน์โหลด %d%%</string>
+    <string name="update_get">ดาวน์โหลด</string>
+    <string name="update_now">อัปเดต</string>
+    <string name="update_retry">ลองอีกครั้ง</string>
+    <string name="update_page">ดาวน์โหลดจากเว็บ</string>
+    <string name="update_without">ใช้ต่อโดยไม่อัปเดต</string>
+    <string name="update_check">ตรวจหาอัปเดต</string>
+    <string name="update_check_note">ตรวจหารุ่นใหม่ให้เองทุก 6 ชั่วโมงขณะเปิดใช้</string>
+    <string name="update_checking">กำลังตรวจ…</string>
+    <string name="update_none">ใช้รุ่นล่าสุดอยู่แล้ว</string>
+    <string name="update_found">มีรุ่นใหม่</string>
+    <string name="update_offline">ตรวจไม่ได้ ลองใหม่ภายหลัง</string>
 </resources>

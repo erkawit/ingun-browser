@@ -33,7 +33,7 @@
 - หน้าพิมพ์ในตัวพร้อมตัวอย่างก่อนพิมพ์ และบันทึกเป็น PDF (Windows)
 - รวม แยก ลบ และสลับหน้า PDF จากแถบภาพย่อ แล้วบันทึกเป็นไฟล์ใหม่ (Windows และ Linux)
 - Capture หน้าเว็บเฉพาะส่วนที่เห็นหรือยาวจนสุดหน้า เป็น PNG หรือ PDF
-- แจ้งรุ่นใหม่ที่มุมขวาบน ดาวน์โหลดและอัปเดตได้ในโปรแกรม (Windows, macOS และ Linux)
+- แจ้งรุ่นใหม่ที่มุมขวาบน ดาวน์โหลดและอัปเดตได้ในโปรแกรม บน Android ระบบจะให้ยืนยันก่อนติดตั้งทุกครั้ง
 - ติดตั้งเว็บเป็นแอปบนหน้าจอมือถือ มีไอคอน ชื่อ และหน้าต่างของตัวเองโดยไม่มีแถบที่อยู่ ใช้ล็อกอินร่วมกับเบราว์เซอร์ (Android)
 - ธีมสว่างและมืด ภาษาไทยและอังกฤษ
 - คีย์ลัดแบบ Firefox บนเดสก์ท็อป
@@ -95,13 +95,18 @@ GitHub Actions builds and tests all platforms for each pull request. The install
 
 ### Releases and updates
 
-Set the version in `desktop/Cargo.toml` and describe it in `desktop/package/release.json`, in Thai and English. `safe` is the
+Set the version in `desktop/Cargo.toml` and `android/app/build.gradle` (there also raise `versionCode`), and describe it in `desktop/package/release.json`, in Thai and English. `safe` is the
 oldest version without a known security problem: apps older than that have to update before they can be used again, so raise it
 only for a security fix. Then create a release with the tag `v<version>` on GitHub, marked as a pre-release. The workflow tests
 everything again, adds the files and `update.json`, and makes it the latest release.
 
 The app reads `update.json` a few seconds after it starts and then every 6 hours, with the system's curl and over HTTPS only.
 It runs a downloaded file only if its size and SHA-256 match. `desktop/tests/update.py` updates an installed app for real.
+
+On Android `Updates.java` does the same while the app is on the screen, without curl. It hands the file to Android's package
+installer, which asks the user each time and refuses a file that is signed with another key. The first time, the user also has to
+allow the app to install others. Versions before 0.9.0 cannot do this and need one last download by hand. `android/update.sh`
+updates an installed app for real.
 
 ### The installers
 

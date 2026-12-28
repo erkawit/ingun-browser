@@ -258,4 +258,26 @@
     <string name="hand_unset">Ask at the next download</string>
     <string name="hand_failed">IngUn Downloader did not take this video</string>
     <string name="media_found">Videos and music on this page (%d)</string>
+    <string name="update_new">A new version is here</string>
+    <string name="update_urgent">A security update is required</string>
+    <string name="update_ready">Ready to update</string>
+    <string name="update_version">Version %s</string>
+    <string name="update_from">You have %s</string>
+    <string name="update_urgent_note">Your version has a security problem that this one fixes. Update to carry on. Your tabs come back afterwards.</string>
+    <string name="update_ready_note">Android asks you to confirm, and the app closes while it is updated. Open it again to get your tabs back. Text you have not sent on a page is lost.</string>
+    <string name="update_allow_note">The first time, Android wants your permission for IngUn Browser to install apps. Tap Update, turn on the permission, then come back here. If the app closes, open it again.</string>
+    <string name="update_installing">Handing the update to Android…</string>
+    <string name="update_failed">The update did not work. Check your connection and try again, or get it from the website.</string>
+    <string name="update_loading">Downloading %d%%</string>
+    <string name="update_get">Download</string>
+    <string name="update_now">Update</string>
+    <string name="update_retry">Try again</string>
+    <string name="update_page">Get it from the website</string>
+    <string name="update_without">Go on without it</string>
+    <string name="update_check">Check for updates</string>
+    <string name="update_check_note">Looks for new versions every 6 hours while it is open</string>
+    <string name="update_checking">Checking…</string>
+    <string name="update_none">You have the latest version</string>
+    <string name="update_found">A new version is available</string>
+    <string name="update_offline">Could not check. Try again later</string>
 </resources>
