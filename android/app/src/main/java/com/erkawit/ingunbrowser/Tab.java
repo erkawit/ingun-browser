@@ -3,6 +3,8 @@ package com.erkawit.ingunbrowser;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.webkit.WebView;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /** One tab. It has a web view only while it is awake. */
 final class Tab {
@@ -25,6 +27,12 @@ final class Tab {
     Lookalike.Reason scanned;
     /** The page has a password field. */
     boolean hasLogin;
+    /** Videos and music that the page plays, with the address of the page or frame that has each. */
+    final Map<String, String> media = new LinkedHashMap<>();
+    /** The page plays protected videos, which cannot be saved. */
+    boolean isProtected;
+    /** The address that a form was last sent to. Written by WebView's network threads. */
+    volatile String posted;
     /** The view reports logins. */
     boolean watched;
     /** The name typed in the first step of a two-step login. */
@@ -33,6 +41,25 @@ final class Tab {
     Tab(String url, boolean isPrivate) {
         this.url = url;
         this.isPrivate = isPrivate;
+    }
+
+    void foundMedia(String url, String page) {
+        if (media.size() >= 30 || !Address.isWeb(url) || url.length() > 8000) return;
+        // A playlist often leads to others in folders below it, for each quality. The first one has them all.
+        for (String known : media.keySet()) if (isBelow(known, url)) return;
+        media.putIfAbsent(url, page);
+    }
+
+    static boolean isBelow(String playlist, String url) {
+        String path = playlist.split("[?#]", 2)[0];
+        if (!path.matches("(?i).*\\.(m3u8|mpd)")) return false;
+        String folder = path.substring(0, path.lastIndexOf('/') + 1);
+        return url.startsWith(folder) && url.split("[?#]", 2)[0].indexOf('/', folder.length()) >= 0;
+    }
+
+    void forgetMedia() {
+        media.clear();
+        isProtected = false;
     }
 
     void sleep() {
@@ -50,6 +77,7 @@ final class Tab {
         view = null;
         watched = false;
         hasLogin = false;
+        forgetMedia();
         crime = null;
         scanned = null;
     }

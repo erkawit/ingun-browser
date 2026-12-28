@@ -49,6 +49,9 @@ pub struct Settings {
     pub last_dir: String,
     /// Other IngUn apps that the user does not want to use from the browser.
     pub addons_off: Vec<String>,
+    /// Whether IngUn Downloader takes over downloads: "always", "choose" for only when the user picks it, "no", or empty
+    /// until the user was asked.
+    pub downloader: String,
     /// Where the encrypted copy of the account goes. Empty means there is none.
     pub backup_file: String,
     /// Zoom per site, 1.0 is not stored.
@@ -76,6 +79,7 @@ impl Default for Settings {
             ask_programs: false,
             last_dir: String::new(),
             addons_off: Vec::new(),
+            downloader: String::new(),
             backup_file: String::new(),
             zoom: HashMap::new(),
         }
@@ -119,11 +123,14 @@ pub struct Download {
     pub id: u64,
     pub url: String,
     pub path: PathBuf,
-    /// active, done or failed
+    /// active, done, failed, stopped or given (to IngUn Downloader)
     pub state: String,
     pub time: u64,
     #[serde(skip)]
     pub private: bool,
+    /// The page it was started from. Only while the app runs.
+    #[serde(skip)]
+    pub page: String,
     /// What IngUn Antivirus said, see `antivirus::check`. "checking" while it looks.
     #[serde(default)]
     pub verdict: String,
@@ -380,7 +387,7 @@ mod tests {
         let dir = temp("downloads");
         let mut s = Store::open(dir.clone());
         for private in [true, false] {
-            s.add_download(Download { id: 1, url: String::new(), path: "x".into(), state: "done".into(), time: 0, private, verdict: String::new() });
+            s.add_download(Download { id: 1, url: String::new(), path: "x".into(), state: "done".into(), time: 0, private, page: String::new(), verdict: String::new() });
         }
         s.flush();
         assert_eq!(Store::open(dir).downloads.len(), 1);

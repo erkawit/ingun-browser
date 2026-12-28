@@ -56,7 +56,7 @@ fn hand_over(port: u16, token: &str, urls: &[String]) -> Option<()> {
     (&reply == b"ok").then_some(())
 }
 
-fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
+pub fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
     let mut options = fs::OpenOptions::new();
     options.write(true).create(true).truncate(true);
     #[cfg(unix)]

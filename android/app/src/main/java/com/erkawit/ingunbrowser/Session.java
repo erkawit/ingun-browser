@@ -32,6 +32,7 @@ final class Session {
     final String loginScript;
     final String fillScript;
     final String pageScript;
+    final String mediaScript;
     private final String gamblingScript;
     private final String gamblingWords;
     final List<Tab> tabs = new ArrayList<>();
@@ -53,6 +54,7 @@ final class Session {
         loginScript = read(context, "login.js");
         fillScript = read(context, "fill.js");
         pageScript = read(context, "page.js");
+        mediaScript = read(context, "media.js").trim();
         gamblingScript = read(context, "gambling.js");
         gamblingWords = read(context, "gambling.txt").replaceAll("(?m)^//.*$", "").trim().replaceAll("\\s+", " ");
         // PDF files that were left when the app ended. Newer ones may still be open.
@@ -81,6 +83,7 @@ final class Session {
         loginScript = browser.loginScript;
         fillScript = browser.fillScript;
         pageScript = browser.pageScript;
+        mediaScript = browser.mediaScript;
         gamblingScript = browser.gamblingScript;
         gamblingWords = browser.gamblingWords;
         file = null;

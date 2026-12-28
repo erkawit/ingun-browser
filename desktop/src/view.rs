@@ -41,6 +41,8 @@ const LOGIN_SCRIPT: &str = concat!("(", include_str!("../../shared/login.js"), "
 pub const LOGIN_LEFT_SCRIPT: &str = "[...document.querySelectorAll('input[type=password]')].some(e=>e.offsetWidth>0)";
 /// Fills a login in the way that a person's typing does, so that frameworks such as React notice.
 pub const FILL_SCRIPT: &str = include_str!("../../shared/fill.js");
+/// Notices the videos in a page and in its frames, to offer them for IngUn Downloader. Only WebKit takes messages from frames.
+const MEDIA_SCRIPT: &str = concat!("{const s=window===top?window.ipc:window.webkit?.messageHandlers?.ipc;if(s)(", include_str!("../../shared/media.js"), ")(o=>s.postMessage(JSON.stringify(o)))}");
 /// Hides gambling advertisements. The property is how the app turns that on and off for the page.
 fn ads_script(blocking: &str) -> String {
     let (words, script) = (block::gambling_words(), include_str!("../../shared/gambling.js"));
@@ -236,6 +238,7 @@ fn finish_tab(host: &Rc<Host>, id: TabId, builder: WebViewBuilder) -> wry::Resul
         .with_initialization_script_for_main_only(PAGE_SCRIPT, true)
         .with_initialization_script_for_main_only(LOGIN_SCRIPT, true)
         .with_initialization_script_for_main_only(ads_script(&host.blocking.borrow()), true)
+        .with_initialization_script_for_main_only(MEDIA_SCRIPT, false)
         .with_ipc_handler(move |request| {
             let url = request.uri().to_string();
             let _ = page.send_event(Msg::Page(id, url, request.into_body()));
@@ -304,7 +307,7 @@ pub fn download_name(suggested: &std::path::Path, url: &str) -> String {
     plain.unwrap_or_else(|| safe_name(&name))
 }
 
-fn decode(text: &str) -> String {
+pub fn decode(text: &str) -> String {
     let kept = text.replace('+', "%2B").replace('&', "%26").replace('=', "%3D");
     url::form_urlencoded::parse(kept.as_bytes()).next().map(|(name, _)| name.into_owned()).unwrap_or_default()
 }
@@ -361,6 +364,34 @@ pub const PAGE_SCAN: &str = include_str!("../../shared/page.js");
 /// 1 when the page used the last shortcut, 0 when it did not and 2 when it has not seen it yet.
 pub const KEY_SCRIPT: &str = "window.__ingun?__ingun.key():0";
 
+/// A `Cookie` header. Values that would not fit in one are left out.
+pub fn cookie_line(pairs: impl Iterator<Item = (String, String)>) -> String {
+    let plain = |s: &str| !s.contains([';', '\r', '\n']);
+    pairs.filter(|(n, v)| plain(n) && plain(v)).map(|(n, v)| if n.is_empty() { v } else { format!("{n}={v}") }).collect::<Vec<_>>().join("; ")
+}
+
+/// Whether the engine would send a cookie to an address. A domain with a dot in front includes the hosts below it.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn cookie_fits(domain: &str, path: &str, secure: bool, target: &url::Url) -> bool {
+    let (host, domain) = (target.host_str().unwrap_or_default(), domain.to_lowercase());
+    let host_fits = match domain.strip_prefix('.') {
+        Some(bare) => host == bare || host.ends_with(&domain),
+        None => host == domain,
+    };
+    let path_fits = target.path().strip_prefix(path).is_some_and(|rest| path.ends_with('/') || rest.is_empty() || rest.starts_with('/'));
+    host_fits && path_fits && (!secure || target.scheme() == "https")
+}
+
+/// Whether an answer is a list of the parts of a video, by its type or its address.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn is_playlist(url: &str, kind: &str) -> bool {
+    let kind = kind.split(';').next().unwrap_or_default().trim().to_ascii_lowercase();
+    let path = url.split(['?', '#']).next().unwrap_or_default().to_ascii_lowercase();
+    matches!(kind.as_str(), "application/vnd.apple.mpegurl" | "application/x-mpegurl" | "audio/mpegurl" | "audio/x-mpegurl" | "application/dash+xml")
+        || path.ends_with(".m3u8")
+        || path.ends_with(".mpd")
+}
+
 pub fn is_recordable(url: &str) -> bool {
     address::is_web(url)
 }
@@ -382,6 +413,28 @@ mod tests {
         assert_eq!(name("แมว+a (12).tar.gz", "https://a.example/%E0%B9%81%E0%B8%A1%E0%B8%A7+a.tar.gz"), "แมว+a.tar.gz");
         assert_eq!(name("file (1).bin", "https://a.example/file%20(1).bin"), "file (1).bin");
         assert_eq!(name("report (2024).pdf", "https://a.example/get"), "report (2024).pdf");
+    }
+
+    #[test]
+    fn cookies_go_only_where_the_engine_sends_them() {
+        let fits = |domain, path, secure, url| cookie_fits(domain, path, secure, &url::Url::parse(url).unwrap());
+        assert!(fits(".a.example", "/", true, "https://cdn.a.example/x"));
+        assert!(fits(".a.example", "/", false, "http://a.example/x"));
+        assert!(fits("a.example", "/x", false, "https://a.example/x/y"));
+        assert!(!fits("a.example", "/", false, "https://cdn.a.example/x"));
+        assert!(!fits(".a.example", "/", false, "https://bada.example/x"));
+        assert!(!fits("a.example", "/", true, "http://a.example/x"));
+        assert!(!fits("a.example", "/x", false, "https://a.example/xy"));
+        let pairs = [("a", "1"), ("b", "2;3"), ("c", "4")].map(|(n, v)| (n.to_owned(), v.to_owned()));
+        assert_eq!(cookie_line(pairs.into_iter()), "a=1; c=4");
+    }
+
+    #[test]
+    fn playlists() {
+        assert!(is_playlist("https://a.example/get?id=1", "application/vnd.apple.mpegURL; charset=utf-8"));
+        assert!(is_playlist("https://a.example/live/Index.M3U8?t=1", ""));
+        assert!(!is_playlist("https://a.example/a.mp4", "video/mp4"));
+        assert!(!is_playlist("https://a.example/a?b=.mpd", "text/html"));
     }
 
     #[test]

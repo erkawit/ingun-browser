@@ -1,13 +1,14 @@
 {
-  "version": "0.8.0",
+  "version": "0.9.0",
   "safe": "0.3.2",
   "notes": {
     "th": [
       {
-        "title": "มีรุ่น Linux แล้ว",
+        "title": "ทำงานร่วมกับ IngUn Downloader",
         "items": [
-          "ไฟล์ .deb สำหรับ Ubuntu, Debian และ Linux Mint ไฟล์ .rpm สำหรับ Fedora และ openSUSE และ .tar.gz สำหรับระบบอื่น",
-          "ใช้ได้ทั้งเครื่อง x64 และ ARM64 และอัปเดตได้ในโปรแกรมเหมือนบน Windows และ Mac"
+          "เมื่อติดตั้ง IngUn Downloader ไว้ เบราว์เซอร์จะถามครั้งเดียวว่าจะให้แอพดาวน์โหลดแทนทุกครั้ง เฉพาะเมื่อคุณเลือก หรือไม่ใช้ เปลี่ยนได้ในการตั้งค่า",
+          "ปุ่มวิดีโอบนแถบเครื่องมือแสดงวิดีโอและเสียงที่ฝังในหน้าเว็บ และส่งให้แอพดาวน์โหลดเมื่อคุณเลือก (Android อยู่ในเมนู)",
+          "หน้าต่างส่วนตัวดาวน์โหลดเองเสมอ และถ้าแอพไม่ตอบ เบราว์เซอร์จะดาวน์โหลดให้ตามปกติ"
         ]
       },
       {
@@ -21,10 +22,11 @@
     ],
     "en": [
       {
-        "title": "Now for Linux",
+        "title": "Works with IngUn Downloader",
         "items": [
-          "A .deb file for Ubuntu, Debian and Linux Mint, an .rpm file for Fedora and openSUSE, and a .tar.gz file for others",
-          "For x64 and ARM64 computers, with updates inside the app as on Windows and Mac"
+          "With IngUn Downloader installed, the browser asks once whether the app takes over downloads always, only when you choose it, or never. You can change this in the settings",
+          "The video button in the toolbar lists the videos and music embedded in a page and hands over the ones you pick (in the menu on Android)",
+          "Private windows always download by themselves, and if the app does not answer, the browser downloads as usual"
         ]
       },
       {

@@ -37,11 +37,9 @@ final class Downloads {
 
     private Downloads() {}
 
-    /** Asks for the place first when the user wants that. */
-    static void start(BrowserActivity browser, WebView view, CookieManager cookies, String url, String agent, String disposition, String type) {
+    /** Asks for the place first when the user wants that. The tab may be gone by then, so the page comes along. */
+    static void start(BrowserActivity browser, WebView view, String page, CookieManager cookies, String url, String agent, String disposition, String type) {
         String name = URLUtil.guessFileName(url, disposition, type);
-        // The tab may be gone when the user has answered.
-        String page = view.getUrl();
         SharedPreferences settings = browser.session.store.settings;
         if (!settings.getBoolean("ask_where", false)) {
             browser.withStorage(() -> start(browser, view, cookies, url, agent, name, type, page, null));

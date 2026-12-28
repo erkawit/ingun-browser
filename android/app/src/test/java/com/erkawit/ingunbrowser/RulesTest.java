@@ -42,6 +42,23 @@ public class RulesTest {
     }
 
     @Test
+    public void otherSitesGetOnlyTheOrigin() {
+        assertEquals("https://a.example/watch?v=1", Handoff.referrer("https://me:pw@a.example/watch?v=1#t", "https://a.example/f.mp4"));
+        assertEquals("https://a.example/?q", Handoff.referrer("https://a.example?q", "https://a.example/f.mp4"));
+        assertEquals("https://a.example/", Handoff.referrer("https://a.example/watch?v=1", "https://cdn.example/f.mp4"));
+        assertEquals("", Handoff.referrer("https://a.example/", "http://a.example/f.mp4"));
+        assertEquals("", Handoff.referrer("about:blank", "https://a.example/f.mp4"));
+        assertEquals("", Handoff.referrer("", "https://a.example/f.mp4"));
+    }
+
+    @Test
+    public void playlistsLeadToOthers() {
+        assertTrue(Tab.isBelow("https://a.example/v/master.m3u8?t=1", "https://a.example/v/720/index.m3u8"));
+        assertFalse(Tab.isBelow("https://a.example/v/one.m3u8", "https://a.example/v/two.m3u8"));
+        assertFalse(Tab.isBelow("https://a.example/v/one.mp4", "https://a.example/v/b/two.mp4"));
+    }
+
+    @Test
     public void searches() {
         for (String text : new String[] {"แมว น่ารัก", "1.5", "10.5", "what is rust.", "a:b", "me@example.com", "javascript:alert(1)", "example.com:99999"}) {
             assertTrue(text, go(text).startsWith("https://www.google.com/search?q="));

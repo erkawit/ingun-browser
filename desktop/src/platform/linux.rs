@@ -1,11 +1,11 @@
 //! WebKitGTK and GTK.
 
-use crate::{Msg, Proxy, Source, TabId, block, capture::{Piece, Sink, Slice}, keys, pdf::Asker, running::{self, Transfer}, store::Settings, view::{self, Host}};
+use crate::{Msg, Proxy, Source, TabId, block, capture::{Piece, Sink, Slice}, keys, pdf::Asker, running::{self, Asked, Transfer}, store::Settings, view::{self, Host}};
 use gtk::{gdk, gio, glib, glib::translate::{IntoGlib, ToGlibPtr}, prelude::*};
 use muda::ContextMenu;
 use std::{cell::{Cell, RefCell}, ffi::CString, io, path::{Path, PathBuf}, process::{Command, Stdio}, ptr, rc::{Rc, Weak}};
 use tao::{platform::unix::WindowExtUnix, window::Window};
-use webkit2gtk::{DownloadExt, PolicyDecisionExt, ResponsePolicyDecisionExt, SettingsExt, URIRequestExt, URIResponseExt, WebContextExt, WebViewExt};
+use webkit2gtk::{CookieManagerExt, DownloadExt, PolicyDecisionExt, ResponsePolicyDecisionExt, SettingsExt, URIRequestExt, URIResponseExt, WebContextExt, WebViewExt, WebsiteDataManagerExt};
 use webkit2gtk_sys as ffi;
 use wry::{NewWindowOpener, NewWindowResponse, WebView, WebViewBuilder, WebViewBuilderExtUnix, WebViewExtUnix};
 
@@ -221,6 +221,16 @@ impl Transfer for Operation {
     fn stop(&self) {
         self.cancel();
     }
+
+    fn kind(&self) -> String {
+        self.response().and_then(|r| r.mime_type()).map(String::from).unwrap_or_default()
+    }
+
+    fn asked(&self) -> Option<Asked> {
+        let request = self.request()?;
+        let referrer = request.http_headers().and_then(|h| h.one("Referer")).map(String::from).unwrap_or_default();
+        Some(Asked { posted: request.http_method().is_some_and(|m| m != "GET"), referrer })
+    }
 }
 
 /// Menus of the interface push the page down.
@@ -233,6 +243,22 @@ pub fn set_theme(_view: &WebView, dark: bool) {
         settings.set_gtk_application_prefer_dark_theme(dark);
     }
 }
+
+/// The identity of the engine and its cookies for an address, ready for a request.
+pub fn identity(view: &WebView, url: &str, done: impl FnOnce(String) + 'static) -> String {
+    let webview = view.webview();
+    match webview.website_data_manager().and_then(|m| WebsiteDataManagerExt::cookie_manager(&m)) {
+        Some(manager) => manager.cookies(url, gio::Cancellable::NONE, move |found| {
+            let pairs = found.unwrap_or_default().into_iter().filter_map(|mut c| Some((c.name()?.to_string(), c.value()?.to_string())));
+            done(crate::view::cookie_line(pairs));
+        }),
+        None => done(String::new()),
+    }
+    WebViewExt::settings(&webview).and_then(|s| s.user_agent()).map(String::from).unwrap_or_default()
+}
+
+/// Only the engine of Windows reports what frames inside other frames load.
+pub fn watch_media(_on: bool) {}
 
 pub fn is_playing(view: &WebView) -> bool {
     view.webview().is_playing_audio()
@@ -308,8 +334,11 @@ pub fn reveal(path: &Path) {
     }
 }
 
-/// The other apps have no Linux version. The tests put stand-ins in a folder.
+/// Only IngUn Downloader has a Linux version. The tests put stand-ins in a folder.
 pub fn addon(addon: &crate::addons::Addon) -> Option<PathBuf> {
+    if addon.id == "downloader" && !cfg!(feature = "testing") {
+        return ["/usr/bin".into(), dirs::home_dir()?.join(".local/bin")].iter().map(|d: &PathBuf| d.join("ingun-downloader")).find(|p| p.is_file());
+    }
     let folder = std::env::var_os("INGUN_ADDONS").filter(|_| cfg!(feature = "testing"))?;
     Some(Path::new(&folder).join(addon.id)).filter(|p| p.is_file())
 }

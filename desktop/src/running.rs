@@ -8,10 +8,25 @@ pub trait Transfer {
     /// Bytes so far and in all. The second is 0 while the size is unknown.
     fn bytes(&self) -> (u64, u64);
     fn stop(&self);
+    /// The type that the site gave, if the engine tells.
+    fn kind(&self) -> String {
+        String::new()
+    }
+    /// How the engine asked for the file, if it tells.
+    fn asked(&self) -> Option<Asked> {
+        REQUESTS.with_borrow(|r| r.iter().rev().find(|(url, _)| *url == self.url()).map(|(_, a)| a.clone()))
+    }
     /// What its file tells. `alone` is for a download whose tab the engine closed, which the engine says nothing more about.
     fn file(&self, _alone: bool) -> Look {
         Look::Busy
     }
+}
+
+#[derive(Clone, Default)]
+pub struct Asked {
+    /// With a form, whose contents only the engine has.
+    pub posted: bool,
+    pub referrer: String,
 }
 
 /// What the file of a download tells about it.
@@ -26,6 +41,8 @@ pub enum Look {
 }
 
 thread_local! {
+    /// The latest requests that may become downloads, for engines whose downloads do not tell this themselves.
+    static REQUESTS: RefCell<Vec<(String, Asked)>> = const { RefCell::new(Vec::new()) };
     /// The number is 0 until the app has heard of the download.
     static RUNNING: RefCell<Vec<(u64, Operation)>> = const { RefCell::new(Vec::new()) };
 }
@@ -59,6 +76,22 @@ pub fn wait(url: String, answer: Answer) {
 
 pub fn waiting(url: &str) -> Option<Answer> {
     WAITING.with_borrow_mut(|w| w.iter().position(|(u, _)| u == url).map(|i| w.remove(i).1))
+}
+
+#[cfg(windows)]
+pub fn requested(url: String, asked: Asked) {
+    REQUESTS.with_borrow_mut(|r| {
+        r.retain(|(u, _)| *u != url);
+        if r.len() >= 30 {
+            r.remove(0);
+        }
+        r.push((url, asked));
+    });
+}
+
+/// The type of a download and how the engine asked for it.
+pub fn facts(id: u64) -> Option<(String, Asked)> {
+    RUNNING.with_borrow(|r| r.iter().find(|(i, _)| *i == id).map(|(_, o)| (o.kind(), o.asked().unwrap_or_default())))
 }
 
 /// The engine is about to start a download.

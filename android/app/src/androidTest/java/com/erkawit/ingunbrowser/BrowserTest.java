@@ -41,6 +41,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
+import org.json.JSONException;
+import org.json.JSONObject;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -84,6 +86,7 @@ public class BrowserTest {
 
     @After
     public void stop() throws IOException {
+        Handoff.pretend = false;
         app.close();
         server.close();
     }
@@ -108,6 +111,8 @@ public class BrowserTest {
                 body += "<p id=text>news</p><a id=plain href=https://ufa168.example/>source</a><div id=box><a href=https://ufa168.example/><img src=/icon.png width=90 height=30></a><button>x</button></div>"
                     + "<iframe id=frame src=https://casino.example/ width=90 height=30></iframe><a id=scam href=https://crime.ingun.example/a>scam</a>"
                     + "<script>window.shown=()=>['text','plain','box','frame'].filter(i=>document.getElementById(i).getClientRects().length>0).join()</script>";
+            } else if (path.equals("/video")) {
+                body += "<video src='http://localhost:" + server.getLocalPort() + "/film.mp4?key=1' preload=auto></video>";
             } else if (path.equals("/login")) {
                 body += "<form action=/welcome><input name=user><input type=password name=secret><button>go</button></form>";
             } else if (path.equals("/tall")) {
@@ -800,6 +805,123 @@ public class BrowserTest {
         assertTrue(song.get(3).intent.getStringExtra("ingun.path").endsWith("/Download"));
         assertEquals(R.string.addon_extract, Addons.tasks(all, "a.zip", file.get(), null).get(1).name);
         assertTrue(Addons.tasks(java.util.Collections.emptySet(), "a.zip", file.get(), null).isEmpty());
+    }
+
+    /** Stands in for IngUn Downloader. */
+    private static final class Downloader extends Instrumentation.ActivityMonitor {
+        final java.util.List<JSONObject> jobs = new java.util.concurrent.CopyOnWriteArrayList<>();
+        /** Without one, the app closes without an answer. */
+        volatile String answer;
+
+        @Override
+        public Instrumentation.ActivityResult onStartActivity(Intent intent) {
+            if (!Handoff.ADD.equals(intent.getAction())) return null;
+            assertEquals("com.ingun.downloader", intent.getComponent().getPackageName());
+            try {
+                jobs.add(new JSONObject(intent.getStringExtra("ingun.job")));
+            } catch (JSONException e) {
+                throw new AssertionError(e);
+            }
+            return answer == null ? new Instrumentation.ActivityResult(Activity.RESULT_CANCELED, null)
+                : new Instrumentation.ActivityResult(Activity.RESULT_OK, new Intent().putExtra("ingun.answer", answer));
+        }
+
+        JSONObject next(String kind) {
+            long end = SystemClock.uptimeMillis() + 20_000;
+            while (jobs.isEmpty() && SystemClock.uptimeMillis() < end) SystemClock.sleep(50);
+            assertFalse("no job for IngUn Downloader", jobs.isEmpty());
+            JSONObject job = jobs.remove(0);
+            assertEquals(kind, job.optString("kind"));
+            return job;
+        }
+    }
+
+    /** How many downloads the browser itself has started. */
+    private static int ownDownloads() {
+        android.app.DownloadManager downloads = TEST.getTargetContext().getSystemService(android.app.DownloadManager.class);
+        try (android.database.Cursor rows = downloads.query(new android.app.DownloadManager.Query())) {
+            return rows.getCount();
+        }
+    }
+
+    private void download() {
+        eval("{const a=document.createElement('a');a.href='/icon.png';a.download='handed.png';a.click()}");
+    }
+
+    @Test
+    public void downloadsGoToIngUnDownloaderWhenTheUserWantsIt() throws Exception {
+        Handoff.pretend = true;
+        Downloader downloader = new Downloader();
+        TEST.addMonitor(downloader);
+        try {
+            open("one");
+            eval("document.cookie='visit=1'");
+            int before = ownDownloads();
+            download();
+            SystemClock.sleep(1000);
+            screen("app-downloader");
+            assertTrue("nothing is sent before the user agrees", downloader.jobs.isEmpty());
+            downloader.answer = "{\"v\":1,\"state\":\"accepted\",\"token\":\"abc\"}";
+            press(R.string.hand_always);
+            assertTrue(downloader.next("state").getBoolean("default"));
+            JSONObject job = downloader.next("file");
+            assertEquals(site + "/icon.png", job.getString("url"));
+            assertEquals(site + "/one", job.getString("referrer"));
+            assertTrue(job.getString("name"), job.getString("name").endsWith(".png"));
+            assertTrue(job.getString("cookie"), job.getString("cookie").contains("visit=1"));
+            assertFalse(job.getBoolean("private"));
+
+            downloader.answer = "{\"v\":1,\"state\":\"cancelled\"}";
+            download();
+            assertEquals("abc", downloader.next("file").getString("token"));
+            SystemClock.sleep(1000);
+            assertEquals("the browser stays out of it", before, ownDownloads());
+
+            downloader.answer = null;
+            download();
+            downloader.next("file");
+            waitFor("the browser's own download", a -> ownDownloads() == before + 1);
+
+            app.onActivity(a -> Handoff.set(a, "no"));
+            assertFalse(downloader.next("state").getBoolean("default"));
+            download();
+            waitFor("the browser's own download", a -> ownDownloads() == before + 2);
+            assertTrue(downloader.jobs.isEmpty());
+
+            app.onActivity(a -> {
+                a.session.store.settings.edit().putString(Handoff.SETTING, "always").commit();
+                a.show(a.addTab(site + "/two", true, null));
+            });
+            waitForPage("two");
+            download();
+            waitFor("a private download", a -> ownDownloads() == before + 3);
+            assertTrue(downloader.jobs.isEmpty());
+        } finally {
+            TEST.removeMonitor(downloader);
+        }
+    }
+
+    @Test
+    public void videosInPagesGoToIngUnDownloader() throws Exception {
+        Handoff.pretend = true;
+        Downloader downloader = new Downloader();
+        downloader.answer = "{\"v\":1,\"state\":\"accepted\"}";
+        TEST.addMonitor(downloader);
+        try {
+            open("video");
+            waitFor("the video", a -> a.session.active.media.size() == 1);
+            assertTrue("only the user hands one over", downloader.jobs.isEmpty());
+            app.onActivity(a -> a.showMedia(a.session.active));
+            press("film.mp4 · localhost");
+            JSONObject job = downloader.next("media");
+            assertTrue(job.getString("url").endsWith("/film.mp4?key=1"));
+            assertEquals("another site gets only the origin", site + "/", job.getString("referrer"));
+            assertEquals(site + "/video", job.getString("page"));
+            open("one");
+            assertEquals(0, (int) get(a -> a.session.active.media.size()));
+        } finally {
+            TEST.removeMonitor(downloader);
+        }
     }
 
     @Test

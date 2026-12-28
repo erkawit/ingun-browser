@@ -1,4 +1,4 @@
-use crate::{Msg, Proxy, Source, block, capture::{self, Piece, Sink, Slice}, running::{self, Transfer}, store::Settings, view::Host};
+use crate::{Msg, Proxy, Source, block, capture::{self, Piece, Sink, Slice}, running::{self, Asked, Transfer}, store::Settings, view::Host};
 use block2::{Block, RcBlock};
 use muda::ContextMenu;
 use objc2::{
@@ -13,7 +13,7 @@ use objc2_core_foundation::CFData;
 use objc2_core_graphics::{
     CGBitmapContextCreate, CGColorSpace, CGContext, CGDataProvider, CGImageAlphaInfo, CGPDFBox, CGPDFDocument, CGPDFPage,
 };
-use objc2_foundation::{NSBundle, NSData, NSDictionary, NSError, NSObjectNSKeyValueCoding, NSNumber, NSPoint, NSProgressReporting, NSRect, NSSize, NSString, NSURL, NSURLResponse};
+use objc2_foundation::{NSArray, NSBundle, NSData, NSDictionary, NSError, NSHTTPCookie, NSObjectNSKeyValueCoding, NSNumber, NSPoint, NSProgressReporting, NSRect, NSSize, NSString, NSURL, NSURLResponse};
 use objc2_web_kit::{WKContentRuleList, WKContentRuleListStore, WKDownload, WKPDFConfiguration, WKWebView};
 use std::{
     cell::{Cell, RefCell},
@@ -21,6 +21,7 @@ use std::{
     io,
     path::{Path, PathBuf},
     process::Command,
+    ptr::NonNull,
     rc::Rc,
 };
 use tao::{platform::macos::WindowExtMacOS, window::Window};
@@ -227,6 +228,12 @@ impl Transfer for Operation {
     fn stop(&self) {
         unsafe { self.cancel(None) };
     }
+
+    fn asked(&self) -> Option<Asked> {
+        let request = unsafe { self.originalRequest() }?;
+        let referrer = request.valueForHTTPHeaderField(&NSString::from_str("Referer")).map(|r| r.to_string()).unwrap_or_default();
+        Some(Asked { posted: request.HTTPMethod().is_some_and(|m| m.to_string() != "GET"), referrer })
+    }
 }
 
 /// While a menu is open, the interface lies over the page and is clear next to the menu.
@@ -302,6 +309,23 @@ pub fn freeze(_view: &WebView) {}
 
 /// Pages follow the window's appearance.
 pub fn set_theme(_view: &WebView, _dark: bool) {}
+
+/// The identity of the engine and its cookies for an address, ready for a request.
+pub fn identity(view: &WebView, url: &str, done: impl FnOnce(String) + 'static) -> String {
+    let (target, done) = (url::Url::parse(url).ok(), Cell::new(Some(done)));
+    let handler = RcBlock::new(move |all: NonNull<NSArray<NSHTTPCookie>>| {
+        let Some(done) = done.take() else { return };
+        // SAFETY: WebKit passes a valid list.
+        let all = unsafe { all.as_ref() }.to_vec();
+        let fits = |c: &Retained<NSHTTPCookie>| target.as_ref().is_some_and(|t| crate::view::cookie_fits(&c.domain().to_string(), &c.path().to_string(), c.isSecure(), t));
+        done(crate::view::cookie_line(all.iter().filter(|c| fits(c)).map(|c| (c.name().to_string(), c.value().to_string()))));
+    });
+    unsafe { view.webview().configuration().websiteDataStore().httpCookieStore().getAllCookies(&handler) };
+    user_agent().unwrap_or_default()
+}
+
+/// Only the engine of Windows reports what frames inside other frames load.
+pub fn watch_media(_on: bool) {}
 
 /// There is no public way to ask; the page is asked instead before a tab sleeps.
 pub fn is_playing(_view: &WebView) -> bool {

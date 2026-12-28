@@ -117,6 +117,16 @@ pub fn tab(thai: bool, id: u32, tab: &TabFacts) -> Menu {
     menu.item("เปิดแท็บที่ปิดไป", "Reopen closed tab", "", json!({"c": "reopen"})).build()
 }
 
+/// The videos of a page, to pick one for IngUn Downloader.
+pub fn media(thai: bool, tab: u32, videos: &[(String, &str)]) -> Menu {
+    let title = if thai { "ดาวน์โหลดด้วย IngUn Downloader" } else { "Download with IngUn Downloader" };
+    let mut menu = Builder::new(thai).item_if(false, title, title, json!({"c": ""}));
+    for (name, url) in videos {
+        menu = menu.item(name, name, "", json!({"c": "mediaGet", "id": tab, "url": url}));
+    }
+    menu.build()
+}
+
 pub fn capture(thai: bool) -> Menu {
     let act = |full: bool, kind: &str| json!({"c": "capture", "full": full, "as": kind});
     Builder::new(thai)

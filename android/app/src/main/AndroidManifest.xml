@@ -20,6 +20,7 @@
         <package android:name="com.ingun.explorer"/>
         <package android:name="com.ingun.compress"/>
         <package android:name="com.ingun.media"/>
+        <package android:name="com.ingun.downloader"/>
     </queries>
 
     <application
@@ -49,6 +50,11 @@
                 <category android:name="android.intent.category.BROWSABLE"/>
                 <data android:scheme="http"/>
                 <data android:scheme="https"/>
+            </intent-filter>
+            <!-- IngUn Downloader wishes to become the default. That only makes the browser ask. -->
+            <intent-filter>
+                <action android:name="com.ingun.browser.DOWNLOADER"/>
+                <category android:name="android.intent.category.DEFAULT"/>
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.WEB_SEARCH"/>

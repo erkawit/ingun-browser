@@ -13,6 +13,7 @@ mod app;
 mod block;
 mod capture;
 mod crime;
+mod handoff;
 mod import;
 mod keys;
 mod lookalike;
@@ -80,6 +81,12 @@ pub enum Msg {
     Kept(u64, bool),
     /// What IngUn Antivirus said about a download.
     Checked(u64, String),
+    /// The cookies for a job that goes to IngUn Downloader, and what became of the job.
+    JobCookies(u64, String),
+    JobDone(u64, handoff::Outcome),
+    /// A video that the engine noticed: its address and that of the page or frame it is for.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    Media(TabId, String, String),
     FilterReady,
     /// The slow part of a request to the account is done.
     Account(WinId, app::account::Answer),

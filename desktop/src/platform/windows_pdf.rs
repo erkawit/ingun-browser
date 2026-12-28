@@ -69,6 +69,11 @@ pub fn catch_pdf(webview: &ICoreWebView2, opened: bool) -> Result<()> {
         let (Some(webview), Some(args)) = (webview, args) else { return Ok(()) };
         let event: Value = serde_json::from_str(&text(|p| unsafe { args.ParameterObjectAsJson(p) })).unwrap_or_default();
         let id = &event["requestId"];
+        let asked = &event["request"];
+        crate::running::requested(asked["url"].as_str().unwrap_or_default().into(), crate::running::Asked {
+            posted: asked["method"].as_str().is_some_and(|m| m != "GET"),
+            referrer: asked["headers"]["Referer"].as_str().unwrap_or_default().into(),
+        });
         let fills_tab = frame.borrow().is_empty() || event["frameId"] == json!(*frame.borrow());
         // An answer that only sends the tab on to another address is not its first page.
         let moved = event["responseStatusCode"].as_u64().is_some_and(|s| (300..400).contains(&s));
@@ -207,10 +212,11 @@ pub fn hook_viewer(webview: &ICoreWebView2, id: u32, proxy: &crate::Proxy) -> Re
             LAST_VIEWER.set(session.clone());
             in_session(webview, &session, w!("Runtime.enable"), &json!({}), |_| {});
             in_session(webview, &session, w!("Runtime.addBinding"), &json!({"name": "ingunPrint"}), |_| {});
-            in_session(webview, &session, w!("Runtime.evaluate"), &json!({"expression": VIEWER_SCRIPT}), |_| {});
             in_session(webview, &session, w!("Target.setAutoAttach"), &json!({"autoAttach": true, "waitForDebuggerOnStart": false, "flatten": true}), |_| {});
         } else if let Some(viewer) = viewers.iter_mut().find(|v| !parent.is_empty() && v.session == parent) {
             viewer.frame = session;
+            // The app reads the file through this frame, so until now the button could only be the engine's own.
+            in_session(webview, &viewer.session, w!("Runtime.evaluate"), &json!({"expression": VIEWER_SCRIPT}), |_| {});
         }
     }))?;
     let known = viewers.clone();

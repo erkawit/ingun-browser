@@ -248,4 +248,14 @@
     <string name="guard_odd">น่าสงสัย: %s</string>
     <string name="guard_deleted">IngUn Antivirus ลบ %1$s แล้ว เพราะเป็นอันตราย: %2$s</string>
     <string name="guard_suspicious">IngUn Antivirus พบว่า %1$s น่าสงสัย: %2$s</string>
+    <string name="addon_downloader">ดาวน์โหลดแบบแบ่งส่วน หยุดแล้วต่อได้ และเก็บวิดีโอที่ฝังในหน้าเว็บ</string>
+    <string name="hand">ดาวน์โหลดด้วย IngUn Downloader</string>
+    <string name="hand_title">ให้ IngUn Downloader ดาวน์โหลดแทนไหม</string>
+    <string name="hand_note">เบราว์เซอร์จะส่งที่อยู่ไฟล์ หน้าเว็บ และคุกกี้ของเว็บที่เก็บไฟล์ให้แอพในเครื่องนี้ แท็บส่วนตัวดาวน์โหลดเองเสมอ เปลี่ยนได้ในการตั้งค่า</string>
+    <string name="hand_always">ให้ดาวน์โหลดแทนทุกครั้ง</string>
+    <string name="hand_choose">เฉพาะเมื่อฉันเลือก</string>
+    <string name="hand_no">ไม่ใช้</string>
+    <string name="hand_unset">ถามเมื่อดาวน์โหลดครั้งถัดไป</string>
+    <string name="hand_failed">IngUn Downloader ไม่ได้รับวิดีโอนี้</string>
+    <string name="media_found">วิดีโอและเสียงในหน้านี้ (%d)</string>
 </resources>

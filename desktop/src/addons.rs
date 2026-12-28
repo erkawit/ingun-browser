@@ -13,11 +13,12 @@ pub struct Addon {
     pub exe: &'static str,
 }
 
-pub const ALL: [Addon; 4] = [
+pub const ALL: [Addon; 5] = [
     Addon { id: "antivirus", key: "IngUn Antivirus_is1", exe: "IngUnAntivirus.exe" },
     Addon { id: "explorer", key: "{6E1E2B57-3C0C-4E0B-9C53-1A6E0F2D7A41}_is1", exe: "IngUnExplorer.exe" },
     Addon { id: "compress", key: "{2F0B6C1E-8D3A-4B57-9E43-7C51D0A9E6B2}_is1", exe: "IngUnCompress.exe" },
     Addon { id: "media", key: "{199D62D2-1FC2-4553-AC06-5BADB55EDD5D}_is1", exe: "IngUnMedia.exe" },
+    Addon { id: "downloader", key: "{A3D5B0F4-6E0C-4C1B-8B57-2F9D61C7E48A}_is1", exe: "IngUnDownloader.exe" },
 ];
 
 /// What IngUn Compress unpacks.
@@ -28,6 +29,11 @@ const MEDIA: &[&str] = &[
     "vob", "webm", "wmv", "aac", "ac3", "aif", "aiff", "alac", "amr", "ape", "caf", "dsf", "dts", "flac", "m4a", "m4b", "mka", "mp2", "mp3", "oga",
     "ogg", "opus", "wav", "weba", "wma", "wv", "m3u", "m3u8", "pls",
 ];
+
+/// IngUn Downloader, which has a setting of its own instead of the switch of the others.
+pub fn downloader() -> Option<std::path::PathBuf> {
+    ALL.iter().find(|a| a.id == "downloader").and_then(platform::addon)
+}
 
 fn has_ending(name: &str, endings: &[&str]) -> bool {
     name.rsplit_once('.').is_some_and(|(stem, ending)| !stem.is_empty() && endings.contains(&ending.to_ascii_lowercase().as_str()))
@@ -54,9 +60,14 @@ pub fn tasks(name: &str, ready: &[&str]) -> Vec<&'static str> {
     tasks
 }
 
-/// Whether an address leads straight to music or a video. The Mac version of IngUn Media only takes files.
+/// Whether IngUn Media can play an address. Its Mac version only takes files.
 pub fn plays(url: &str) -> bool {
-    !cfg!(target_os = "macos") && url::Url::parse(url).is_ok_and(|u| matches!(u.scheme(), "http" | "https") && has_ending(u.path().rsplit('/').next().unwrap_or_default(), MEDIA))
+    !cfg!(target_os = "macos") && is_media(url)
+}
+
+/// Whether an address leads straight to music or a video.
+pub fn is_media(url: &str) -> bool {
+    url::Url::parse(url).is_ok_and(|u| matches!(u.scheme(), "http" | "https") && has_ending(u.path().rsplit('/').next().unwrap_or_default(), MEDIA))
 }
 
 /// Hands a file, folder or address to the app for this task. False when the app is off, missing or does not start.
