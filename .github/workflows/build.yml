@@ -65,6 +65,9 @@ jobs:
           Copy-Item desktop/target/release/ingun-setup.exe dist/IngUn-Browser-Setup-x64.exe
           Move-Item dist/IngUnBrowser.exe dist/IngUn-Browser-Portable-x64.exe
           Get-ChildItem dist
+      # The test machines have the Visual C++ runtime, so without this check nobody would see that the app needs it.
+      - name: Starts without the Visual C++ runtime
+        run: python desktop/tests/imports.py dist/IngUn-Browser-Portable-x64.exe dist/IngUn-Browser-Setup-x64.exe stage/setup.exe desktop/vendor/pdfium-windows.z
       - name: Install and uninstall
         shell: pwsh
         run: |

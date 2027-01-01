@@ -1,22 +1,22 @@
 {
-  "version": "0.10.0",
+  "version": "0.10.1",
   "safe": "0.3.2",
   "notes": {
     "th": [
       {
-        "title": "ปลอดภัยและอัปเดตง่ายขึ้น",
+        "title": "เปิดได้บน Windows ทุกเครื่อง",
         "items": [
-          "เตือนก่อนเข้าเว็บพนันทั้งจากลิงก์และที่อยู่ที่พิมพ์เอง เข้าต่อได้ถ้าต้องการ และปิดได้ในการตั้งค่า",
-          "แอปบน Android แจ้งเมื่อมีรุ่นใหม่ และดาวน์โหลดกับอัปเดตได้ในแอป เริ่มใช้ได้ตั้งแต่รุ่นถัดจากนี้"
+          "แก้ปัญหาแอพและตัวติดตั้งเปิดไม่ขึ้นบน Windows ที่ไม่มี Visual C++ Redistributable โดยขึ้นข้อความว่าไม่พบ VCRUNTIME140_1.dll ตอนนี้ไม่ต้องติดตั้งอะไรเพิ่มแล้ว (Windows)",
+          "ถ้ารุ่น 0.10.0 เปิดไม่ขึ้นบนเครื่องของคุณ ให้ดาวน์โหลดตัวติดตั้งรุ่นนี้จากหน้าดาวน์โหลดแล้วติดตั้งทับหนึ่งครั้ง (Windows)"
         ]
       }
     ],
     "en": [
       {
-        "title": "Safer, and easier to update",
+        "title": "Starts on every Windows computer",
         "items": [
-          "Warns before gambling sites, from links and typed addresses alike. You can go on anyway, or turn it off in the settings",
-          "The Android app tells you about new versions and updates inside the app, starting with the version after this one"
+          "Fixes the app and its installer not starting on Windows without the Visual C++ Redistributable, with a message that VCRUNTIME140_1.dll was not found. Nothing else needs to be installed now (Windows)",
+          "If version 0.10.0 does not start on your computer, download this version's installer from the download page and install it over the old one once (Windows)"
         ]
       }
     ]
